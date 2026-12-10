@@ -41,6 +41,9 @@ Models and what each does:
 5. Scope. The AI proposed cutting chat, object storage and several other items before any research was done. I postponed the cut until the research packages show what each item costs.
 6. Accounts. The AI suggested skipping sign-in because the brief does not ask for it. I kept it: blocking a sender of a malicious file needs an identity.
 
+7. Stack choices from the research package. The research author recommended a Vite single-page app, plain pnpm workspaces and a hand-written queue table. I chose Next.js for its larger support base, Nx because my starter already uses it and that gets the skeleton up faster, and the pg-boss library for the queue: it uses the same locking idea and leaves less code of ours to maintain.
+8. New official NestJS packages. The AI advised against the official MCP, storage and idempotency packages because they were six days old. I took them: they come from the framework's own maintainers, and a first-party package is a better bet than our own glue for the same job.
+
 ## Where the AI overruled itself or was corrected by evidence
 
 1. Reusing my earlier LLM layer. One of my projects already has a provider layer with budgets and retries. The AI recommended against lifting it, because it drives a command line client as a subprocess, and this brief asks for the OpenAI Agents SDK. That was right and I agreed.

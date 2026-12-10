@@ -20,6 +20,14 @@ Reasons: the engine returns the same output for the same input, costs a fraction
 
 What this costs: two moving parts in the pipeline, and a result whose base quality depends on the engine for the language pair.
 
+### Our own translation engine, because YouTube's auto-translated captions cannot be relied on
+
+YouTube can serve captions already translated into another language, which looks like a free shortcut for this product. In our probe on 2026-12-10 the request for an auto-translated track was refused with HTTP 429 three times out of three, from a residential address, while the original caption track of the same video downloaded every time. A second tool got an IP block on its first attempt at the same thing. The service therefore fetches only the original track and translates it with an engine it runs itself.
+
+### A YouTube link may not work from a cloud machine
+
+YouTube blocks most addresses that belong to cloud providers, and the maintainers of the transcript tools say there is no fix. Fetching by link was verified from a residential address only. On a cloud VM the link may fail with a "source blocked" error, and the file upload is the path that always works. A channel owner can also authorize access to their own videos through the official YouTube API.
+
 ### Memoized requests, no translation memory
 
 The same request to the engine is never sent twice: results are stored under a key built from the text hash, the language pair, the engine and its version. A retried job after a container kill finds its finished blocks there and pays nothing for them.

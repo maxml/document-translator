@@ -29,6 +29,9 @@ Tickets with a link have a file. The rest are planned: their scope is one line h
 | DT-022 | Model gateway: provider interface, a fake for tests, one retry layer, error classification, token and cost accounting, a cost cap per document | DT-010, DT-020 |
 | DT-023 | Chunker and per-chunk document context | DT-012, DT-020 |
 | DT-024 | Translation stage and the agent stage built on the OpenAI Agents SDK with tools | DT-022, DT-023 |
+| DT-025 | Hosted fallback translation engine behind the same adapter, enabled only when its key is configured | DT-022 |
+| DT-026 | User glossary: a table of correct terms, protected before the engine and corrected conservatively after it, with its version in the memoize key | DT-022 |
+| DT-027 | One internal document structure that every input is converted into, and output written back in the structure the user supplied | DT-020 |
 
 ## EP-03 Formats (planned)
 
@@ -37,6 +40,8 @@ Tickets with a link have a file. The rest are planned: their scope is one line h
 | DT-030 | PDF adapter: extract, write back, detect scanned and encrypted files | DT-014 |
 | DT-031 | Subtitle adapter (SRT and VTT) as the second format, timestamps preserved | DT-030 |
 | DT-032 | YouTube intake: URL to subtitle file through a wrapped external tool | DT-011, DT-031 |
+| DT-033 | Link to your own video: the channel owner authorizes access through the official YouTube API, everyone else uploads a file | DT-032 |
+| DT-034 | Speech recognition for videos with no captions (deferred; the first version rejects them with a clear message) | DT-032 |
 
 ## EP-04 Front doors (planned)
 
