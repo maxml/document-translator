@@ -1,39 +1,53 @@
 ---
 id: DT-012
-title: Investigate chunking and document context for coherent translation
+title: Record how a long document is split into units and kept coherent across the seams
 status: proposed
-priority: P0
+priority: P1
 size: M
 risk: low
 epic: EP-01
-depends_on: [DT-010]
-owns: [docs/research/chunking.md, docs/adr/**]
-must_not_touch: []
+depends_on: [DT-002]
+owns: [docs/adr/0019-*, tools/probes/unit-size/**, docs/decisions/DT-012.md, docs/prompts/DT-012.md]
+must_not_touch: [apps/**, packages/**, services/**]
 ---
 ## Goal
 
-Decide how a document that does not fit one request is split, and what context travels with each piece so the translation stays consistent across the seams.
+The answer to the brief's question "how do you translate a document that doesn't fit in one context window, and keep it coherent across the seams" is a record with a measured unit size limit and a stated mechanism for coherence.
 
 ## Context
 
-Chunking advice written for retrieval only partly applies. Boundaries that follow structure and sentences carry over, and so does attaching document context to each chunk. Overlap does not: in translation, overlapping text would be translated twice, so a neighbouring chunk can only be shown as read-only context. Retrieval-sized chunks are also too small. Here chunk size trades coherence against the cost of retrying a failed chunk and the output token limit.
+DECISIONS.md, "Machine translation does the translating, the LLM improves it", changes what the question means here. The translating is done by a machine translation engine that segments sentences itself and translates each without its neighbours, so no context window is filled with the document. What can still go wrong is different: a very long sentence without punctuation (auto captions) that the engine truncates or garbles, and terminology that drifts from one unit to the next because the engine does not remember its own choices.
 
-A document that fits the context window can be placed whole in the cached prefix of the prompt, with one chunk requested at a time.
+Advice written for retrieval carries over only in part. Boundaries that follow structure and sentences carry over. Overlap between chunks does not: overlapping text would be translated twice and appear twice in the output.
 
-The owner also asked whether a hosted service exists that takes a link and returns the split or translated text, so the service would not own this problem.
+"No limit on the engine's API" was observed. That says nothing about the limit of the model input behind it. The limit used by the unit splitter (DT-023) and the thresholds of the length-ratio check (DT-058) come from the run this ticket makes, so both depend on this ticket: a 5000-character sentence with no punctuation is sent through the engine, and the output is checked for coverage of the input by length ratio and by the numbers-and-identifiers check.
+
+Coherence across units is carried by the improvement stage (DT-080) through a document-level term sheet, and by the user glossary (DT-026). The record says which seam problems each of them addresses and which remain.
 
 ## Acceptance
 
-A1. The report lists hosted services that accept a document or a link and handle splitting themselves, with limits, price and what control they leave over terminology. It states plainly whether any of them fits the assessment, which requires the translation to be done by an LLM behind the service's own interface.
+A1. The system shall contain accepted record 0019 that passes the checker from DT-002 and compares: splitting by size alone, splitting by structure with a sentence-safe and word-safe fallback, and sending the whole document as one request. → command: `node tools/adr/check.mjs` exits 0 and lists 0019 as accepted
 
-A2. Three strategies are compared by measurement on the same three documents (a structured PDF, a long transcript without punctuation, a document with tables): split by size, split by structure with a sentence-safe fallback, and whole document in a cached prefix. Measured for each: share of sentences cut, terminology consistency across seams for ten tracked terms, tokens in and out, and wall time.
+A2. When `tools/probes/unit-size/run.sh` is run, the system shall send unpunctuated inputs of increasing length up to 5000 characters through the pinned engine and print, per length, the output-to-input length ratio and the result of the numbers-and-identifiers check. → command: `tools/probes/unit-size/run.sh` exits 0, and `node tools/adr/check.mjs --compare-output 0019` reports no difference
 
-A3. The per-chunk context is specified: document summary, heading path, glossary subset, previous chunk with its accepted translation. The report shows which part sits in the cached prefix and which part changes per request.
+A3. The system shall state in record 0019 the hard maximum of a unit in characters and the length-ratio thresholds, each derived from the rows printed by A2, and the same values shall be the defaults in `packages/config/src/slices/units.ts` (DT-023) and `packages/config/src/slices/translate.ts` (DT-058). → command: `node tools/adr/check.mjs --require 0019 unit-maximum,ratio-thresholds` exits 0, and `node tools/probes/unit-size/compare-defaults.mjs` exits 0
 
-A4. The chunk size is given in tokens with the reasoning, and the report states how a chunk boundary is chosen for a transcript that has no punctuation.
+A4. The system shall state in record 0019 why overlap between units is rejected for translation, with the duplicate-output argument. → command: `node tools/adr/check.mjs --require 0019 no-overlap` exits 0
 
-A5. An ADR records the strategy and the rejected ones with the measured numbers.
+A5. The system shall state in record 0019 how a boundary is chosen in a transcript without punctuation (word boundaries, with timing kept per segment), with the measured punctuation rate of the sample caption tracks. → command: `node tools/adr/check.mjs --require 0019 unpunctuated-boundary` exits 0
+
+A6. The system shall state in record 0019 which seam problems are handled and by what (terminology by the term sheet and the glossary, names by the improvement stage) and which are not handled (pronoun and tense agreement across units), so the limit of the design is declared. → command: `node tools/adr/check.mjs --require 0019 seams-handled,seams-not-handled` exits 0
+
+## Test plan
+
+The probe starts the engine container pinned by the same digest as the stack, records the container id and stops it by that id. Inputs are generated by the script from a committed seed, so the run is repeatable.
+
+`compare-defaults.mjs` in A3 is the reader test for the record: it reads the values from the record and from the configuration slices and fails when they differ. It prints "slice not present" and exits 0 for a slice that does not exist yet, and compares from the moment the slice exists, so no later ticket has to switch it on.
 
 ## Out of scope
 
-Translation memory across documents.
+The splitter (DT-023), the check and its thresholds in code (DT-058), the stage (DT-024), the improvement stage (DT-080). Translation memory across documents, which is rejected in DECISIONS.md, "Memoized requests, no translation memory".
+
+## Open questions
+
+- Whether one maximum fits every language pair. Default: one value taken from the worst pair in the run; a pair whose ratio breaks earlier than the others by a wide margin would get its own value in the slice.
