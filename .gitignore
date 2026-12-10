@@ -3,13 +3,42 @@
 .env.*
 !.env.example
 
+.npmrc
+
+# Local configuration of editors and agents. An MCP client configuration can hold a bearer token.
+.mcp.json
+.cursor/
+.claude/settings.local.json
+
 # Dependencies and build output
 node_modules/
 dist/
+out/
 .next/
 .nx/
+.swc/
 coverage/
 tmp/
+storybook-static/
+*.tsbuildinfo
+.eslintcache
+**/generated/prisma/
+
+# Test and analysis output
+test-results/
+playwright-report/
+reports/
+.stryker-tmp/
+
+# Python tooling of the engines and probes
+__pycache__/
+.venv/
+
+# Runtime files of probes and local stacks
+*.pid
+.container-id
+work/
+volumes/
 
 # Editors and operating system files
 .DS_Store
