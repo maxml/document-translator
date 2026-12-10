@@ -1,0 +1,18 @@
+# Secrets and local configuration. Only .env.example is tracked.
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+.nx/
+coverage/
+tmp/
+
+# Editors and operating system files
+.DS_Store
+.idea/
+.vscode/
+*.log
