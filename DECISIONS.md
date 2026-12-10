@@ -52,6 +52,18 @@ git clone --recurse-submodules <repository url>
 
 The brief does not ask for sign-in. It is here because an upload that is confirmed malicious ends with the file deleted and the sender blocked, and that needs an identity. The MCP server uses the same accounts.
 
+### A personal access token for MCP clients, no OAuth
+
+The MCP specification describes authorization through OAuth 2.1: the server answers 401 with a pointer to its metadata, the client discovers the authorization server, registers itself and runs an authorization code flow with PKCE. This service does not implement that. A user signs in to the web interface, creates a personal access token and puts it into the client's configuration as an `Authorization: Bearer` header on the MCP endpoint.
+
+What the token gives. The server stores only the SHA-256 of the token and shows the plaintext once. Every MCP request passes one guard that looks the token up by hash, compares in constant time and resolves the account; the same guard function serves the web door, so a blocked account is refused on both. A missing, unknown, revoked or expired token and a token of a blocked account get 401. A request with a foreign `Origin` gets 403. Each tool acts as the token's account and sees only that account's jobs.
+
+Why not OAuth. The service has one kind of client, a developer's own editor or agent acting for the developer's own account, and both clients the brief names accept a static header. OAuth would add an authorization server, client registration, consent and token refresh, and none of it changes what a reviewer can do with the service. The cost of the simpler choice is real: a token in a configuration file is a long-lived secret on the user's disk, it has no scopes narrower than the account, and a client that supports only the OAuth flow cannot connect. Expiry, revocation, a per-token rate limit and "last used" in the token list bound the first of these.
+
+The guard was run on NestJS with each of the three HTTP adapters, with the official MCP client: the refusals, the tool list, a tool call with the account's identity and a second account's call behave the same on all three. A live run from an editor configured from the README alone is recorded separately.
+
+With more time: the OAuth flow of the specification next to the token, so that a client can connect without the user handling a secret.
+
 ### Files on a Docker volume first
 
 Uploaded and produced files live on a named volume behind a storage interface. Moving to S3-compatible object storage is a driver change. The trigger for moving is a second API instance or a deployment where the host disk is not durable.
