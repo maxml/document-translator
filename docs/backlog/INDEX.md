@@ -42,6 +42,7 @@ Tickets with a link have a file. The rest are planned: their scope is one line h
 | DT-032 | YouTube intake: URL to subtitle file through a wrapped external tool | DT-011, DT-031 |
 | DT-033 | Link to your own video: the channel owner authorizes access through the official YouTube API, everyone else uploads a file | DT-032 |
 | DT-034 | Speech recognition for videos with no captions (deferred; the first version rejects them with a clear message) | DT-032 |
+| DT-035 | Verify the YouTube link path from a cloud address and decide what to do if it is blocked (deferred; the first version states the limitation and offers file upload) | DT-032 |
 
 ## EP-04 Front doors (planned)
 
