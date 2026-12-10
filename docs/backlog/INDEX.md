@@ -29,6 +29,7 @@ Tickets with a link have a file. The rest are planned: their scope is one line h
 | DT-022 | Model gateway: provider interface, a fake for tests, one retry layer, error classification, token and cost accounting, a cost cap per document | DT-010, DT-020 |
 | DT-023 | Chunker and per-chunk document context | DT-012, DT-020 |
 | DT-024 | Translation stage and the agent stage built on the OpenAI Agents SDK with tools | DT-022, DT-023 |
+| DT-004 | Clickable prototype of every screen next to the design document, reviewed before any UI is built | DT-003 |
 | DT-025 | Hosted fallback translation engine behind the same adapter, enabled only when its key is configured | DT-022 |
 | DT-026 | User glossary: a table of correct terms, protected before the engine and corrected conservatively after it, with its version in the memoize key | DT-022 |
 | DT-027 | One internal document structure that every input is converted into, and output written back in the structure the user supplied | DT-020 |

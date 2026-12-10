@@ -28,6 +28,10 @@ YouTube can serve captions already translated into another language, which looks
 
 YouTube blocks most addresses that belong to cloud providers, and the maintainers of the transcript tools say there is no fix. Fetching by link was verified from a residential address only. On a cloud VM the link may fail with a "source blocked" error, and the file upload is the path that always works. A channel owner can also authorize access to their own videos through the official YouTube API.
 
+### The user names the source language, detection is the fallback
+
+The upload form and the MCP tool both take an optional source language. When it is given, it is used as is. When it is left empty, the service detects the language and shows what it chose. Detection on its own was the first proposal; it was reordered because a person who knows their document's language should not have to wait for a guess or correct one, and because detection is weakest on the short and mixed-language texts that subtitles often are.
+
 ### Memoized requests, no translation memory
 
 The same request to the engine is never sent twice: results are stored under a key built from the text hash, the language pair, the engine and its version. A retried job after a container kill finds its finished blocks there and pays nothing for them.
