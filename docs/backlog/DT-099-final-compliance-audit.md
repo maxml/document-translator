@@ -40,7 +40,7 @@ A4. Every feature the README describes is exercised once, and any that does not 
 
 A5. Every number in `DECISIONS.md` (cost per document, p95 latency, quality metric) is recomputed by the auditor from the raw data or by rerunning the measurement, and the recomputed value is written next to the published one.
 
-A6. `PROMPTS.md` contains at least three cases where AI output was rejected or corrected, and `DECISIONS.md` states what was cut and why, the trade-offs, and what three more weeks would add.
+A6. `PROMPTS.md` contains at least three cases where AI output was rejected or corrected, and `DECISIONS.md` states what was cut and why, the trade-offs, and what three more weeks would add. Both files were started on the first day and grew with the work, so the auditor checks each statement in them against the repository as it is now: a decision the code no longer follows is a finding. → command: `grep -n -i -e "not measured yet" -e "before submission" PROMPTS.md DECISIONS.md` returns nothing
 
 A7. The test suite passes with no provider key in the environment. → command: the suite's command, with the key unset, exits 0
 
