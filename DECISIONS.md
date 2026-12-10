@@ -64,6 +64,14 @@ The guard was run on NestJS with each of the three HTTP adapters, with the offic
 
 With more time: the OAuth flow of the specification next to the token, so that a client can connect without the user handling a secret.
 
+### The interface package, the administrator screen and account settings come before the YouTube link
+
+Everything the brief requires is built first. After that there is not time for all of the rest, so the order of the second group was chosen on purpose. First: the interface package with Storybook running as its own service, the one screen of the administrator application with roles and service health, and the account settings with the plan and its limits. Second: translating from a YouTube link and choosing a glossary.
+
+Why this order. The interface package is needed by the web screens anyway, so it is already on the path, and the administrator screen and the settings are small. The YouTube link is the riskier piece: it depends on an outside service that can refuse a request from a cloud address, and a reviewer would see that refusal as a failure of this service. A file as input always works.
+
+What it costs. If no time is left for the second half, a product meant for people who run YouTube channels ships without the YouTube link and takes subtitle files only. If that happens, the README says so in its limitations and this section is updated with what was left out.
+
 ### Files on a Docker volume first
 
 Uploaded and produced files live on a named volume behind a storage interface. Moving to S3-compatible object storage is a driver change. The trigger for moving is a second API instance or a deployment where the host disk is not durable.
@@ -75,22 +83,55 @@ Translation quality is scored on a golden dataset by an LLM judge from a differe
 ## What was cut or left outside
 
 - Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes what they need (structured logs with a trace id, health endpoints, metrics), and connecting them at production time is configuration.
-- The full list of cuts is settled after the research packages report what each item costs. It is written here before submission, with the reason for each.
+- Scanned PDFs. A PDF with no text layer is rejected with a specific message. The PDF engine has no OCR, and the one project that visibly translated a scan was dropped to keep one engine and one licence story.
+- OAuth for MCP clients. A personal access token is used; see the section above.
+- Speech recognition for videos without captions. The service translates captions that exist.
+- A hosted fallback translation engine for weak language pairs. The engine runs locally, and a weak pair is reported to the user as weak.
+- Linking one's own video through the official YouTube API with the owner's consent. It is the answer to the cloud address problem and needs an application review by YouTube that does not fit the time.
+- Changing glossaries beyond the choice between the system glossary and the account's own: adding a term straight into a shared glossary, changing a value in one's own copy that keeps following the original, and approval of additions by an administrator. Described as backlog tickets.
+- Paid plans. Limits belong to the account's plan and the settings screen shows them; the button to get more is present and inert. The page behind it and a monthly subscription are backlog tickets.
+- The administrator application beyond its first screen. Accounts and roles, jobs, usage and cost, the system glossary and settings are backlog tickets, and they wait for a market study: without it there is no basis for choosing what the usage screen should count.
+- A mobile layout. The interface is built for a desktop width.
+- A market study of this product: competitors and why the market would care. A backlog ticket.
+- Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
+
+This list is updated before submission with anything else that did not fit, with the reason for each. TODO(placeholder): final pass over this list.
 
 ## Numbers
 
+Every number below comes from a run whose command and raw output are in the repository. Until the run exists the entry says "not measured yet".
+
 ### Cost per document
 
-Not measured yet.
+Not measured yet. TODO(placeholder): model cost per document from the ledger for the three reference documents (a Markdown transcript, a short PDF, a long PDF), with the number of model calls, the tokens, the share of blocks served from the memo, and the command that prints it.
 
 ### p95 latency
 
-Not measured yet.
+Not measured yet. TODO(placeholder): p95 of the time from accepted upload to finished job per document type, and p95 of the API routes under an open load model, with the load profile, the machine and the command.
 
 ### Translation quality
 
-Not measured yet.
+Not measured yet. TODO(placeholder): the one chosen metric with its number, the dataset size, and what the metric cannot tell.
+
+### What was measured before any product code
+
+These come from the probes under `docs/research/` and are the reasons for several decisions above.
+
+- A worker killed with SIGKILL: the queue hands the same job to another worker 6 seconds later with the test settings, and the ledger ends with one reservation and one settlement.
+- A stale worker is not fenced by the queue library on its own. With the guard this project adds, 18 of 18 interleavings end correctly; without it, 5 fail.
+- Upload protection: with the framework's stock file interceptor a 500 MiB body is read in full before the refusal, on every HTTP adapter. With this project's checks the refusal comes after 0.1 to 26.4 MiB, slow headers are closed at 5 seconds and a slow body at 20.
+- PDF: translating by page ranges took 176.8 s against 89.2 s for the whole file with nearly identical output.
+- The machine translation engine returned a nonsense answer on 8 of 572 lines.
 
 ## With three more weeks
 
-Written before submission.
+TODO(placeholder): rewrite before submission from what was actually left out. The list as it stands:
+
+1. The OAuth flow of the MCP specification next to the personal token.
+2. Linking one's own YouTube video through the official API, which removes the dependence on fetching captions from a server address.
+3. The glossary as a shared, improving asset: additions straight into a glossary with administrator approval, and personal copies that follow the original.
+4. A calibrated quality judge: human labels for a sample of the golden set, so that the score means something in absolute terms.
+5. OCR for scanned PDFs and speech recognition for videos without captions.
+6. The administrator application in full, after a market study says what to count.
+7. Object storage and a second API instance, with the upload path moved off the local volume.
+8. Paid plans with the limits they lift.
