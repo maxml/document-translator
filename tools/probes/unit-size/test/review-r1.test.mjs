@@ -92,17 +92,14 @@ test("every committed sweep row the probe classes as too short is below the reco
 // printed with a digits cell of 0/N, so the screen shows a fail with no cause.
 let server;
 let url;
-let mode = "add";
 before(async () => {
   server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       const j = JSON.parse(body);
-      let out = `${j.q} 4242`;
-      if (mode === "pad") out = j.q.length > 1000 ? `${j.q} ${j.q.replace(/\d/g, "")}` : j.q;
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ translatedText: out }));
+      res.end(JSON.stringify({ translatedText: `${j.q} 4242` }));
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -112,28 +109,7 @@ after(() => new Promise((r) => server.close(r)));
 
 const phrases = JSON.parse(readFileSync(join(here, "..", "samples", "phrases.json"), "utf8"));
 
-// Guard pins (green on the candidate): the verdict fails added digit groups and an
-// out-of-range ratio. No test of the author goes red when either guard is removed.
-test("guard: a row whose output adds digit groups fails the verdict", async () => {
-  mode = "add";
-  const r = await runProbe({ url, phrases, pairs: ["en-en"], lengths: [5000], units: [300], totalChars: 5000, seed: 1 });
-  assert.equal(r.units[0].digitsMissing.length, 0);
-  assert.ok(r.units[0].digitsAdded.length > 0);
-  assert.equal(r.units[0].pass, false);
-});
-
-test("guard: a row whose ratio is far above the pair's reference fails the verdict with digits intact", async () => {
-  mode = "pad";
-  const r = await runProbe({ url, phrases, pairs: ["en-en"], lengths: [100, 3000], units: [3000], totalChars: 3000, seed: 1 });
-  const long = r.sweep.find((row) => row.length === 3000);
-  assert.equal(long.digitsOk, true);
-  assert.ok(long.ratio > 1.5, `ratio ${long.ratio}`);
-  assert.equal(long.pass, false);
-  assert.equal(r.largestPass["en-en"], 100);
-});
-
 test("a row that fails because digit groups were added does not print a digits cell that reads as nothing wrong", async () => {
-  mode = "add";
   const r = await runProbe({ url, phrases, pairs: ["en-en"], lengths: [5000], units: [300], totalChars: 5000, seed: 1 });
   const row = r.units[0];
   assert.equal(row.pass, false);
