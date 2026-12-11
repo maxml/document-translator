@@ -44,7 +44,7 @@ A store of translated paragraphs that is searched for near matches was rejected.
 
 Writing a PDF layout engine is outside what this service is about. An open source project does extraction and writing back, and this repository adds an adapter around it. The cost is a dependency on that project's release rhythm and licence, both recorded in its ADR.
 
-The engines run from images pinned by digest, because building them from source took minutes and did not reproduce. Their source is attached as submodules at the matching tag, so the code that runs can be read and audited from this repository. The stack does not read the submodules at build or at run time, so a plain clone starts the same way; the clone command with submodules is:
+The PDF engine and the translation engine run from images pinned by digest, because building them from source took minutes and did not reproduce. The source of the PDF engine is attached as a submodule at the matching tag, so the code this repository adapts can be read and audited here. The stack does not read the submodules at build or at run time, so a plain clone starts the same way; the clone command with submodules is:
 
 ```
 git clone --recurse-submodules <repository url>

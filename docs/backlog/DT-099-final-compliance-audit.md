@@ -56,7 +56,7 @@ gh repo edit maxml/document-translator --visibility public --accept-visibility-c
 
 `docs/audit/check.mjs` is the reader of the compliance table: it parses the table, counts rows against the assessment file, and refuses a met row with an empty evidence cell. It is written as the first step of the audit and has a test on a fixture table with a missing row and an unevidenced met row.
 
-The deny list used in A5 and A6 is kept outside the repository, because a list of private names in a public repository would publish them. It holds the names and the path prefixes of the author's machine; a path inside a container is no finding. A5 has no check of its own: it runs the gate of DT-002, whose tests cover the history mode.
+The deny list used in A5 and A6 is kept outside the repository, because a list of private names in a public repository would publish them. It holds the names and the paths of the author's machine, one term per line (the format of DT-002); a path inside a container is no finding. A5 has no check of its own: it runs the gate of DT-002, whose tests cover the history mode.
 
 Mutation for A5: run the two commands without `ENTRY_DENY_LIST`, or on a clone made with `--depth 1`; the gate exits non-zero both times and no pass is recorded.
 

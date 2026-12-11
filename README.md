@@ -21,7 +21,7 @@ cp .env.example .env        # put your OpenAI API key into OPENAI_API_KEY
 docker compose up --build
 ```
 
-A clone without `--recurse-submodules` starts the same way: the stack pulls its engines as images pinned by digest, and the submodules hold the matching source for audit and licence.
+A clone without `--recurse-submodules` starts the same way: the stack pulls its engines as images pinned by digest, and the submodule holds the matching source of the PDF engine for audit and licence. The start also works without the copy of `.env.example`; the copy is where the OpenAI key goes.
 
 Still to be written here: the addresses of the web application, the API, the administrator application and Storybook; the first-start time and the disk and memory the stack needs; how to create the first account.
 
@@ -148,4 +148,4 @@ These follow from decisions already made and from measurements; the ones about b
 
 ## Licences
 
-The translation engine and the PDF engine are separate open source projects under AGPL-3.0, run as their own services from images pinned by digest, with their source attached as submodules. TODO(placeholder): the licence of this repository and the notices file.
+The translation engine and the PDF engine are separate open source projects under AGPL-3.0, run as their own services from images pinned by digest; the source of the PDF engine is attached as a submodule. TODO(placeholder): the licence of this repository and the notices file.

@@ -6,7 +6,7 @@ priority: P0
 size: M
 risk: low
 epic: EP-00
-depends_on: [DT-002]
+depends_on: [DT-001, DT-002]
 owns: [docs/adr/0003-*, docs/adr/0005-*, docs/adr/0014-*, tools/probes/database/**, tools/probes/data-access/**, tools/probes/test-runner/**, docs/research/stack/**, docs/decisions/DT-009.md, docs/prompts/DT-009.md]
 must_not_touch: [apps/**, packages/**]
 ---
