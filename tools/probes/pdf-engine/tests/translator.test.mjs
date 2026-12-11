@@ -83,6 +83,15 @@ test('a sleep is logged as ticks, one per second, before the call', async () => 
   assert.ok(r.events.at(-1).t - r.events[0].t >= 1.9);
 });
 
+test('the exempt string is answered without the sleep', async () => {
+  const server = await fakeTranslator((b, res) => res.end(JSON.stringify({ translatedText: 'x' })));
+  const r = await run(server, { PROBE_SLEEP_SECONDS: '5', PROBE_SLEEP_SKIP: 'Hello' }, 'Hello');
+  server.close();
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.events.filter((e) => e.event === 'tick').length, 0);
+  assert.ok(r.events.at(-1).t - r.events[0].t < 3);
+});
+
 test('a translator error exits non-zero, prints nothing and logs the failure', async () => {
   const server = await fakeTranslator((b, res) => { res.statusCode = 500; res.end('no'); });
   const r = await run(server, {}, 'x');
