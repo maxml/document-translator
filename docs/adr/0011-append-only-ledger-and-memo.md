@@ -73,19 +73,19 @@ Which policy applies is decided by the stage of the call: engine stages resend, 
 - Bad, it requires a second query model and a second store that cannot take part in the unit of work transaction, and a cost report needs a projection.
 - Rejected because: a second store and query model cannot join the unit of work transaction, and a cost report needs a projection.
 ## Questions asked and results
-| Question | Option | Result |
-| --- | --- | --- |
-| Q1 Application role permissions | Append-only ledger and memo table in PostgreSQL | `app role INSERT: ok`; `app role SELECT: 1 row`; `refusals: 3`; `row after the refusals: {"event":"reserved","rows":1}`; `application role privileges on ledger: {"SELECT":true,"INSERT":true,"UPDATE":false,"DELETE":false,"TRUNCATE":false,"REFERENCES":false,"TRIGGER":false}` |
-| Q2 Owner role writes | Append-only ledger and memo table in PostgreSQL | `owner UPDATE: succeeded, 1 row`; `owner DELETE: succeeded, 1 row`; `append-only holds for: the application role only; the migrator role is not constrained by the grants` |
-| Q3 Call identity key | Append-only ledger and memo table in PostgreSQL | `same call and event twice: P2002`; `same call at the next attempt: inserted` |
-| Q4 Crash before recording, then retry | Append-only ledger and memo table in PostgreSQL | `C1 crash before anything was recorded, then a retry: {"outcome":"settled","external calls":1,"open reservations":[]}` |
-| Q5 Crash after external call, retry calls again | Append-only ledger and memo table in PostgreSQL | `C2 crash after the external call, retry calls again: {"outcome":"settled","first attempt":"crashed after the call","external calls":2,"open reservations":[0]}` |
-| Q6 Crash after external call, retry flags the call | Append-only ledger and memo table in PostgreSQL | `C3 crash after the external call, retry flags the call: {"outcome":"outcome unknown, not called again","retry outcome":"outcome unknown, not called again","external calls":1,"open reservations":[0]}` |
-| Q7 Request repeated after settlement | Append-only ledger and memo table in PostgreSQL | `C4 the same request again after it settled: {"outcome":"memo hit","first outcome":"settled","external calls":1,"open reservations":[]}` |
-| Q8 Failed unit of work | JSON lines file | `J1 after the failed unit of work: {"file lines":1,"database rows":0,"diverged":true}` |
-| Q9 Two file writers | JSON lines file | `J2 two writers, 2000 lines each: {"lines":4000,"parse errors":0,"writer 0":2000,"writer 1":2000}` |
-| Q10 Old file line rewrite | JSON lines file | `J3 an old line rewritten by the account that writes the file: {"succeeded":true}` |
-| Q11 Open reservations scan | JSON lines file | `J4 open reservations found by a full scan of the file: 1` |
+| Question | Option | Result | Output |
+| --- | --- | --- | --- |
+| Q1 Application role permissions | Append-only ledger and memo table in PostgreSQL | `app role INSERT: ok`; `app role SELECT: 1 row`; `refusals: 3`; `row after the refusals: {"event":"reserved","rows":1}`; `application role privileges on ledger: {"SELECT":true,"INSERT":true,"UPDATE":false,"DELETE":false,"TRUNCATE":false,"REFERENCES":false,"TRIGGER":false}` | run-output.txt:app role INSERT; run-output.txt:app role SELECT; run-output.txt:refusals:; run-output.txt:application role privileges on ledger |
+| Q2 Owner role writes | Append-only ledger and memo table in PostgreSQL | `owner UPDATE: succeeded, 1 row`; `owner DELETE: succeeded, 1 row`; `append-only holds for: the application role only; the migrator role is not constrained by the grants` | run-output.txt:owner UPDATE; run-output.txt:owner DELETE; run-output.txt:append-only holds for |
+| Q3 Call identity key | Append-only ledger and memo table in PostgreSQL | `same call and event twice: P2002`; `same call at the next attempt: inserted` | run-output.txt:same call and event twice; run-output.txt:same call at the next attempt |
+| Q4 Crash before recording, then retry | Append-only ledger and memo table in PostgreSQL | `C1 crash before anything was recorded, then a retry: {"outcome":"settled","external calls":1,"open reservations":[]}` | run-output.txt:C1 crash before anything was recorded |
+| Q5 Crash after external call, retry calls again | Append-only ledger and memo table in PostgreSQL | `C2 crash after the external call, retry calls again: {"outcome":"settled","first attempt":"crashed after the call","external calls":2,"open reservations":[0]}` | run-output.txt:C2 crash after the external call |
+| Q6 Crash after external call, retry flags the call | Append-only ledger and memo table in PostgreSQL | `C3 crash after the external call, retry flags the call: {"outcome":"outcome unknown, not called again","retry outcome":"outcome unknown, not called again","external calls":1,"open reservations":[0]}` | run-output.txt:C3 crash after the external call |
+| Q7 Request repeated after settlement | Append-only ledger and memo table in PostgreSQL | `C4 the same request again after it settled: {"outcome":"memo hit","first outcome":"settled","external calls":1,"open reservations":[]}` | run-output.txt:C4 the same request again |
+| Q8 Failed unit of work | JSON lines file | `J1 after the failed unit of work: {"file lines":1,"database rows":0,"diverged":true}` | run-output.txt:J1 after the failed unit of work |
+| Q9 Two file writers | JSON lines file | `J2 two writers, 2000 lines each: {"lines":4000,"parse errors":0,"writer 0":2000,"writer 1":2000}` | run-output.txt:J2 two writers |
+| Q10 Old file line rewrite | JSON lines file | `J3 an old line rewritten by the account that writes the file: {"succeeded":true}` | run-output.txt:J3 an old line rewritten |
+| Q11 Open reservations scan | JSON lines file | `J4 open reservations found by a full scan of the file: 1` | run-output.txt:J4 open reservations found |
 ## Not tested
 The event store; the cap check under concurrent reservations; growth and partitioning; latency and throughput; other PostgreSQL versions; JSON lines across processes or on a network file system; the migrator being constrained by a trigger; timing. Section C's J2 used two threads of one process on a local file system.
 ## Known differences not measured
