@@ -22,7 +22,7 @@ This project requires that PROMPTS.md and DECISIONS.md are written from the firs
 
 The existing files were written ahead of the code, and a paragraph that is not true yet carries the marker `TODO(placeholder)`. Such a paragraph is replaced without an edit to the first fragment: a ticket's fragment declares the heading it belongs to and that it replaces the marked paragraph there, and the generator puts the fragment's content in the place of that paragraph. The root files keep changing until this ticket lands, so no line here pins them to a named commit or a recorded hash. The property is about the moment of landing: the files assembled from the first fragments equal the root files as they are on the branch this ticket lands on at that moment, with nothing lost, and a diff shows it. If the root files change while this ticket is in work, the first fragments are taken again from the newer files before it lands. Every check and generator of this ticket that searches for the marker or writes it builds the string at run time from two parts, so its own source holds no hit for the search of DT-099 A4. Test fixtures follow the same rule: a test that needs a file with a marked paragraph writes it into a temporary directory when it runs, and no file committed under `tools/gen/` contains the marker.
 
-`.env.example` exists too, with a header comment and the provider key. The generator takes the file over: the header comment and the comment of each variable come from the configuration slices, and the first generated file lists the provider key with its comment as the existing file does. README.md is written by hand and is no output of a generator; DT-070 updates it.
+`.env.example` exists too, with a header comment, the provider key and the database users and passwords that DT-001 added as local development values. The generator takes the file over: the header comment and the comment of each variable come from the configuration slices, and the first generated file lists the provider key and the database entries, values and local-only comments included, as the existing file does. A value is written only for a variable its slice marks as having a local development value, and the database credentials are the only ones. README.md is written by hand and is no output of a generator; DT-070 updates it.
 
 Discovery conventions, each backed by a generated barrel:
 
@@ -44,7 +44,7 @@ The table of user-facing messages, `docs/design/messages.json`, is generated too
 
 ## Acceptance
 
-A1. The system shall generate `.env.example` from the configuration slices in `packages/config/src/slices/`, listing every declared variable with its comment and nothing else, and the generated file shall keep the header comment and the `OPENAI_API_KEY` entry of the file that exists today. → command: `node tools/gen/env-example.mjs --check` exits 0, and exits non-zero after a variable is added to a slice without regenerating
+A1. The system shall generate `.env.example` from the configuration slices in `packages/config/src/slices/`, listing every declared variable with its comment, a value only where the slice marks a local development value, and nothing else, and the generated file shall keep the header comment, the empty `OPENAI_API_KEY` entry and the database entries with their local development values of the file DT-001 leaves, so that a copy of it still starts the stack. → command: `node tools/gen/env-example.mjs --check` exits 0, and exits non-zero after a variable is added to a slice without regenerating; the start of DT-001 A2 runs on the generated file
 
 A2. When a directory or file that follows one of the conventions listed in Context is added and the barrel generator is run, the system shall register it, and no hand-edited file outside the added path shall change, for every convention in the list. → test: tools/gen/barrels.spec.mjs::each convention registers a new entry without editing a shared file
 
@@ -85,4 +85,4 @@ The directories and ports behind each convention (their owning tickets). What th
 ## Open questions
 
 - Sections of the two documents. Default: the second-level headings the two files have today; a new section needs a change to the generator's list, so a section cannot appear by a typo.
-- Whether a ticket with nothing to record must still add fragments. Default: no; DT-071 lists the tickets that added none, so an omission is visible.
+- Whether a ticket with nothing to record must still add fragments. Default: the decision fragment `docs/decisions/DT-NNN.md` is mandatory, one line when there is nothing to record, because the checks that wait for a ticket read that file as the sign that it has landed; the prompt fragment is optional, and DT-071 lists the tickets that added none.

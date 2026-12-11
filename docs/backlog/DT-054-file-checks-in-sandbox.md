@@ -28,7 +28,7 @@ This package is an inspector of the quarantine (DT-050). It exports `packages/fi
 
 A1. The system shall accept a PDF only when all of these hold: `%PDF-` at offset 0, size under the cap, page count under the cap, the structural check passes in the sandbox within its deadline, no active content, and no user password. Each failure shall have its own code: `not_a_pdf`, `empty_file`, `file_too_large`, `page_limit`, `damaged_pdf`, `active_content`, `password_protected`, `unsafe_to_process`. → test: packages/file-checks/src/pdf-acceptance.int.spec.ts::each failed condition gives its own code
 
-A2. When a PDF is checked, the system shall read the page count with a cheap read before any full parse, so that a file of 300000 empty pages is refused with `page_limit` within the stated time; and when the count is accepted, the system shall lower the job's `deadline_at`, in the fenced write that stores the verdict, to the job deadline the deadlines module gives for that count, through `narrowJobDeadline` (DT-020 A2). → test: packages/file-checks/src/page-cap.int.spec.ts::three hundred thousand pages are refused by the cheap page count, and the job of an accepted 200-page fixture carries the deadline for 200 pages in place of the one for its page limit
+A2. When a PDF is checked, the system shall read the page count with a cheap read before any full parse, so that a file of 300000 empty pages is refused with `page_limit` within the stated time; and when the count is accepted, the system shall lower the job's `deadline_at`, in the fenced write that stores the verdict, to the moment the job was created plus the job deadline the deadlines module gives for that count, through `narrowJobDeadline` (DT-020 A2), which keeps the earlier moment and never fails the write. → test: packages/file-checks/src/page-cap.int.spec.ts::three hundred thousand pages are refused by the cheap page count, the job of an accepted 200-page fixture carries its creation time plus the deadline for 200 pages in place of the one for its page limit, and a fixture one page under the limit whose check is delayed by 200 seconds stores its verdict at the first delivery
 
 A3. If the pages of a PDF are images, then the system shall reject it with `scanned_pdf`, deciding by image coverage per page, so a scan with a hidden text layer is rejected and a text PDF with illustrations is accepted. → test: packages/file-checks/src/scanned.int.spec.ts::a scan with a hidden text layer is rejected and an illustrated text PDF is accepted
 
@@ -54,7 +54,7 @@ Asserted case inside A4: the manifest names the stricter runtime as an option, w
 
 Mutation for A1: accept the header anywhere in the first 1024 bytes; the offset case goes red.
 
-Mutation for A2: read the page count with the full structural check; the page cap test goes red on time. Second mutation: leave the job's deadline as intake set it; the 200-page case goes red on the deadline for 400 pages.
+Mutation for A2: read the page count with the full structural check; the page cap test goes red on time. Second mutation: leave the job's deadline as intake set it; the 200-page case goes red on the deadline for 400 pages. Third mutation: count the narrowed deadline from the moment of the check; the 200-page case goes red on a moment later than creation plus the deadline.
 
 Mutation for A3: decide by presence of extractable text; the hidden text layer case goes red.
 

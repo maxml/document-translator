@@ -42,7 +42,7 @@ A6. When `tools/probes/memo-duplicates/run.sh` is run, the system shall count du
 
 ## Test plan
 
-The research report behind this ticket, with its sources, is kept under `docs/research/translation-engines/` and is listed with the rerun commands of its probes by the research index (DT-002 A4).
+The research report behind this ticket, with its sources, is kept under `docs/research/translation-engines/` and is listed with the rerun commands of its probes by the research index (DT-002 A4). Before the files this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-015.md`. The passages and the translated output of the runs sit under `tools/probes/translation-engines/samples/` and `tools/probes/memo-duplicates/samples/`, which this ticket lists in `docs/sample-paths/DT-015.json`; the records quote counts and no translated text.
 
 The probe starts each engine in a container, records the container id and stops it by that id. Passages are committed with the script; the hosted services are not called.
 

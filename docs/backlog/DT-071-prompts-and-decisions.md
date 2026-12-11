@@ -36,7 +36,7 @@ The root files exist before any code. README.md, DECISIONS.md and PROMPTS.md wer
 
 A1. The system shall give in the assembled DECISIONS.md the cost per document, the p95 latency and the translation quality number, each with the command that produced it, the path of its raw data under `docs/evidence/`, the machine and load conditions, and what dominates the cost; recomputing each from the raw data shall give the published value. → command: `node tools/docs-check/numbers.mjs` exits 0 and prints published and recomputed values side by side
 
-A2. If a ticket in the backlog index is deferred, dropped or not finished at submission, then the system shall list it in DECISIONS.md under what was cut, with the reason and what the first version does instead, and if such a ticket builds a screen of the inventory and is missing from `docs/design/screens.cut.json` (DT-076 A3), then the check shall fail and name it. → command: `node tools/docs-check/cuts.mjs` exits 0 after comparing `docs/backlog/INDEX.md` and the status line of every ticket file with the section
+A2. If a ticket in the backlog index is deferred, dropped or not finished at submission, then the system shall list it in DECISIONS.md under what was cut, with the reason and what the first version does instead, and if such a ticket builds a screen of the inventory and is missing from `docs/design/screens.cut.json` (DT-076 A3), or if a ticket that is finished has no `docs/decisions/DT-NNN.md`, then the check shall fail and name it. → command: `node tools/docs-check/cuts.mjs` exits 0 after comparing `docs/backlog/INDEX.md` and the status line of every ticket file with the section
 
 A3. The system shall state in DECISIONS.md these trade-offs, each as its own heading: machine translation with model improvement against the brief's wording "using an LLM"; the JavaScript Agents SDK against the Python package the brief names; runtime parts in submodules; accounts in the first version; files on one host's volume with no replication; the uncalibrated judge; observability and delivery operated outside the repository, with no names; our own translation engine because requests for auto-translated captions were refused with HTTP 429 three times out of three; PDF extraction and layout done inside the PDF engine, with the internal document structure built beside it from the bridged strings. → command: `node tools/docs-check/sections.mjs DECISIONS.md trade-offs` exits 0 and lists nine headings
 
@@ -62,7 +62,7 @@ The last grep of A8 keeps the final audit's published command passable. A finish
 
 Mutation for A1: change one digit of a published number in a copy of the fragment; the numbers check goes red.
 
-Mutation for A2: mark a finished ticket as deferred in a copy of the index; the cuts check goes red until the section lists it.
+Mutation for A2: mark a finished ticket as deferred in a copy of the index; the cuts check goes red until the section lists it. Second mutation: remove the decision fragment of one finished ticket in a copy of the tree; the check goes red and names the ticket.
 
 Mutation for A3: remove the heading about the PDF engine from the fragment that holds it; the sections check goes red with eight headings.
 
@@ -70,7 +70,7 @@ Mutation for A8: edit one word of the assembled DECISIONS.md by hand; the comple
 
 ## Must not
 
-Write a number that was not measured. Present a cut as a feature. Edit PROMPTS.md or DECISIONS.md by hand. Name a product or service of the observability stack or the delivery pipeline that is not part of this repository. Give a private project or tool of the author by name, or describe one beyond the level the root files carry today, which is the standard DT-099 A6 judges by; the AI models used and how work was routed between them are what the brief asks PROMPTS.md for and are no such detail.
+Write a number that was not measured. Present a cut as a feature. Edit PROMPTS.md or DECISIONS.md by hand. Name a product or service of the observability stack or the delivery pipeline that is not part of this repository. Give a private project or tool of the author by name, or describe one beyond the level the first fragments carry, which is the standard DT-099 A6 judges by; the AI models used and how work was routed between them are what the brief asks PROMPTS.md for and are no such detail.
 
 ## Out of scope
 
@@ -79,4 +79,4 @@ The README (DT-070). Producing the measurements (DT-060, DT-061, DT-064). The ge
 ## Open questions
 
 - How much of the working log goes into PROMPTS.md. Default: the decisions with their rejected alternatives, and no raw transcripts; a rejected case that needs its transcript to be understood would be quoted in a few lines.
-- Whether a ticket may own more than one fragment. Default: yes, any file whose name starts with the ticket id, which is what this ticket's `owns` assumes; if the generator of DT-007 allows one file per ticket only, the closing sections become sections of one fragment.
+- Whether a ticket may own more than one fragment. Default: yes, any file whose name starts with the ticket id, which is what this ticket's `owns` assumes, beside the mandatory `docs/decisions/DT-NNN.md`, which every ticket writes under exactly that name; if the generator of DT-007 allows one file per ticket only, the closing sections become sections of one fragment.

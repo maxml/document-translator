@@ -36,6 +36,8 @@ A5. The system shall describe in record 0015 what this repository exposes to ope
 
 ## Test plan
 
+Before the probes this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-037.md`.
+
 Each probe script works in its own folder, installs its own dependencies, records the id of every container or process it starts with the start time, and stops only what it recorded. Build times are compared within the tolerance the record states, with the machine and the load average next to them; the yes and no columns and the package counts are compared exactly.
 
 Mutation for A4: drop the trace id when the job is put on the queue; the run goes red on the handler's log lines.

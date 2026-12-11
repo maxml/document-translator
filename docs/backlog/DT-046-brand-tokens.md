@@ -26,13 +26,13 @@ The audience (DECISIONS.md, "Who this is for") publishes in several languages, a
 
 ## Acceptance
 
-A1. The system shall define colour, type, radius and spacing tokens in one file in `packages/ui` and export them as CSS variables in the one stylesheet of the package, which an application imports in its root layout; the styling configuration, if the workspace uses a utility framework, shall live in the package and read the same tokens, so that no application holds a preset, a configuration or a stylesheet of its own (the rule DT-076 A2 checks). → test: packages/ui/src/tokens.spec.ts::every token is exported as a CSS variable of the package stylesheet and the package's styling configuration holds no value that is not a token
+A1. The system shall define colour, type, radius and spacing tokens in one file in `packages/ui` and export them as CSS variables in the one stylesheet of the package, which an application imports in its root layout; the styling configuration, if the workspace uses a utility framework, shall live in the package and read the same tokens, so that no application holds a preset or a stylesheet of its own, and at most the one-line configuration file its framework requires, which re-exports the package's (the rule DT-076 A2 checks). → test: packages/ui/src/tokens.spec.ts::every token is exported as a CSS variable of the package stylesheet and the package's styling configuration holds no value that is not a token
 
 A2. If a text and background pair used by a component has a contrast ratio under 4.5 to 1 for body text or 3 to 1 for large text, then the system shall fail the contrast check and name the pair. → command: `pnpm nx run ui:check-contrast` exits 0
 
 A3. The system shall ship a free typeface whose licence file is in the package and which has glyphs for every character of the Ukrainian alphabet in each weight the tokens use, and the typography story shall render a Ukrainian sample. → test: packages/ui/src/typography.spec.ts::each weight covers the Ukrainian alphabet and the typography story file declares the Ukrainian sample; the story is built and served by DT-076 A1, which creates the Storybook target of the package
 
-A4. If a component or an application file uses a raw colour value instead of a token, then the system shall fail lint and name the file. → command: `pnpm nx run ui:check-no-raw-colors` exits 0
+A4. If a file of `packages/ui` uses a raw colour value where a token exists, then the system shall fail lint and name the file; the application trees are judged by their own tickets (DT-041 A6, DT-077 A6). → command: `pnpm nx run ui:check-no-raw-colors` exits 0 on `packages/ui`
 
 A5. The system shall contain no logo file and no typeface file of the company, and shall show the name as text. → command: `git ls-files | grep -i -e wordmark -e "stark.*\.svg" -e "stark.*\.woff"` prints nothing
 
@@ -40,7 +40,7 @@ A6. The system shall give every base component (button, input, select, file drop
 
 ## Test plan
 
-The research report on the brand, with its sources, is kept under `docs/research/branding/` and is listed by the research index (DT-002 A4).
+The research report on the brand, with its sources, is kept under `docs/research/branding/` and is listed by the research index (DT-002 A4). Before the report is committed, the entry gate of DT-002 is run on it (`node tools/adr/entry-gate.mjs docs/research/branding`, DT-002 A4), and its output is committed in `docs/decisions/DT-046.md`. The typography story and the glyph coverage test, the files of this ticket that hold Ukrainian text, are listed in `docs/sample-paths/DT-046.json`.
 
 The glyph coverage test reads the font files with a font parser and checks the code points; it does not render. The contrast check computes ratios from the token values for the pairs each component declares.
 

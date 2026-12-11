@@ -26,7 +26,7 @@ The procedure is run from a fresh clone and never from a working copy, so a file
 
 ## Acceptance
 
-A1. When the repository is cloned into an empty directory with the README's clone command and `docker compose up --build` is run with no `.env` edit beyond the provider key, the system shall start, and a second clone made without submodules shall start in the same way. → command: `docs/audit/procedure/run.sh start` exits 0 and saves the transcripts of both clones under `docs/audit/procedure/start/`
+A1. When the repository is cloned into an empty directory with the README's clone command, `.env.example` is copied to `.env` with no edit beyond the provider key, and `docker compose up --build` is run, the system shall start, and a second clone made without submodules shall start in the same way. → command: `docs/audit/procedure/run.sh start` exits 0 and saves the transcripts of both clones under `docs/audit/procedure/start/`
 
 A2. When a PDF is uploaded through the web interface in a browser, the system shall return a translated PDF that opens, and when the Markdown sample of the system glossary (`packages/glossary/samples/terms.md`, DT-096 A6) is uploaded in the same way, the system shall return a translated Markdown file, and the result screen and `GET /jobs/:id/glossary` shall name the glossary `system` with its version and list at least one replacement whose form is in the seed. → command: `docs/audit/procedure/run.sh formats` exits 0, saves a screenshot of each result and both output files under `docs/audit/procedure/formats/`, and prints the glossary, its version and the count of replacements of the Markdown job, which is at least 1
 

@@ -32,6 +32,8 @@ A3. The system shall state in record 0010 the trigger for moving to object stora
 
 ## Test plan
 
+Before the probe this ticket brings in is committed, the entry gate of DT-002 is run on it (`node tools/adr/entry-gate.mjs tools/probes/volume`, DT-002 A4), and its output is committed in `docs/decisions/DT-016.md`.
+
 The probe starts its own container, records its id and stops it by that id. The kill in the middle of a write is made with SIGKILL on the recorded container id while a large file is being streamed.
 
 Mutation for A2, part of the run itself: the write made straight to the final name is the mutant, and the run prints a partial file at that name for it and nothing for the write through a temporary name.

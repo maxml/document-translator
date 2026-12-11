@@ -40,6 +40,8 @@ A6. When `tools/probes/chrf/run.sh` is run, the system shall compute chrF with t
 
 ## Test plan
 
+Before the probes this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-019.md`.
+
 Each probe script installs its own dependencies in its folder, starts what it needs, records the process id with its start time or the container id, and stops only what it recorded. No probe in this ticket calls a paid provider: the agents run uses a scripted fake behind the model provider interface.
 
 A2 is the run that backs the brief's hard requirement together with our accounting. If the SDK cannot be driven through a provider we supply, record 0002 says so and the choice is reopened before DT-068 starts.

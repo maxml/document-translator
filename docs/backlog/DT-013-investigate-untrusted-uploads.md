@@ -46,7 +46,7 @@ A7. When `tools/probes/load-model/run.sh` is run, the system shall reproduce the
 
 ## Test plan
 
-The research report behind this ticket, with its sources, is kept under `docs/research/upload-safety/` and is listed with the rerun commands of its probes by the research index (DT-002 A4).
+The research report behind this ticket, with its sources, is kept under `docs/research/upload-safety/` and is listed with the rerun commands of its probes by the research index (DT-002 A4). Before the files this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-013.md`.
 
 Probe scripts build their hostile files by hand from code in the repository. The only malware-like content is the standard antivirus test string. Every container a script starts is recorded by id and stopped by that id, and every process by its pid together with its start time.
 

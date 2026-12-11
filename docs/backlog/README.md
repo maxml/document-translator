@@ -31,7 +31,7 @@ Field values:
 
 Ownership has one exception to "one path, one ticket", the takeover. A ticket that sets up a tree (DT-001 for `apps/**`, `compose/**` and the first packages, DT-004 for the screen inventory, DT-040 for the upload route) owns what it creates until another ticket that depends on it names a narrower path of that tree in its own `owns`. From the moment the second ticket starts, that path belongs to it alone, and the first ticket no longer changes it. `INDEX.md` lists every takeover by path. Two tickets that do not depend on each other never own the same path.
 
-A check judges only files that can comply. It enters CI in the ticket where the files it judges exist and can pass, or it treats the files of a ticket that has not landed as pending, which it decides from the presence of that ticket's decision fragment `docs/decisions/DT-NNN.md`. A check never requires a later ticket to edit a file it does not own.
+A check judges only files that can comply. It enters CI in the ticket where the files it judges exist and can pass, or it treats the files of a ticket that has not landed as pending, which it decides from the presence of that ticket's decision fragment `docs/decisions/DT-NNN.md`. A check never requires a later ticket to edit a file it does not own. A check that cannot be made sound in CI (one that needs the full history, or a file kept outside the repository) is run by hand in the ticket that owns it, and its output is committed in that ticket's decision fragment.
 
 Sections, in this order: Goal, Context, Acceptance, Test plan, Must not, Out of scope, Open questions. Leave out a section that has nothing to say.
 
@@ -41,4 +41,6 @@ The description holds the problem statement only. Results and measurements are r
 
 ## Decision and prompt fragments
 
-Every ticket owns two fragment files, `docs/decisions/DT-NNN.md` and `docs/prompts/DT-NNN.md`. A ticket that makes a choice, cuts something, measures a number, or rejects or corrects a piece of generated work writes it into its fragment in the same change. `DECISIONS.md` and `PROMPTS.md` in the repository root are assembled from the fragments by a generator and are not edited by hand.
+Every ticket owns two fragment files, `docs/decisions/DT-NNN.md` and `docs/prompts/DT-NNN.md`. A ticket that makes a choice, cuts something, measures a number, or rejects or corrects a piece of generated work writes it into its fragment in the same change. The decision fragment is mandatory and is added no later than the ticket's last commit: a ticket with nothing to record writes one line that says so, because the checks that wait for a ticket read the presence of exactly that file as "this ticket has landed". The prompt fragment is written when there is something to record.
+
+A ticket that commits text in a language other than English (a sample document, a fixture, the output of a run) also owns `docs/sample-paths/DT-NNN.json`, a list of the paths inside its own files that hold such text. Those files together are the one registry of where non-English text may live (DT-001 A8). The file belongs to the ticket by its name and is not repeated in `owns`. `DECISIONS.md` and `PROMPTS.md` in the repository root are assembled from the fragments by a generator and are not edited by hand.

@@ -57,7 +57,7 @@ A7. The system shall state in record 0014 the TypeScript version the workspace p
 
 ## Test plan
 
-The research reports on the stack and on how far each layer was examined, with their sources, are kept under `docs/research/stack/` and are listed with the rerun commands of the probes by the research index (DT-002 A4).
+The research reports on the stack and on how far each layer was examined, with their sources, are kept under `docs/research/stack/` and are listed with the rerun commands of the probes by the research index (DT-002 A4). Before the files this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-009.md`.
 
 Each probe script installs its own dependencies in its folder, starts its own PostgreSQL container, records the container id and stops it by that id. The output of the quoted run is committed next to the script, with the machine, the core count and the load average at each step.
 

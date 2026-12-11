@@ -7,8 +7,8 @@ size: M
 risk: low
 epic: EP-07
 depends_on: [DT-013, DT-040, DT-065]
-owns: [tools/load/**, docs/evidence/load/**, docs/decisions/DT-061.md, docs/prompts/DT-061.md]
-must_not_touch: [apps/**, packages/**]
+owns: [tools/load/**, docs/evidence/load/**, packages/config/src/slices/deadlines.ts, packages/config/src/deadlines/table.spec.ts, packages/config/src/slices/pdf.ts, docs/decisions/DT-061.md, docs/prompts/DT-061.md]
+must_not_touch: [apps/**, packages/queue/**, packages/db/**]
 ---
 ## Goal
 
@@ -20,7 +20,7 @@ The brief: "Concurrency: two users and one 200-page document arriving at the sam
 
 The load tool and the load model are chosen in ADR 0022. For an upload service, where arrivals do not wait for earlier requests to finish, the run uses an open model with a constant arrival rate. A closed model slows its own arrival rate when the server stalls and reports a p95 that hides the stall. An open model can overrun the generator instead, so every run also reports dropped iterations and failures.
 
-Two numbers from this ticket feed configuration elsewhere: the memory limit of the PDF engine service in its compose fragment (DT-030), and the page cap (DT-054, with its behaviour on both sides of the cap proved in DT-065). A third feeds the deadlines module (DT-095): the time a 200-page and a 400-page PDF take in one engine run, from which the run deadline and the job deadlines are set. This ticket measures and records; the owning tickets change their files.
+Two numbers from this ticket feed configuration elsewhere: the memory limit of the PDF engine service in its compose fragment (DT-030), and the page cap (DT-054, with its behaviour on both sides of the cap proved in DT-065). A third feeds the deadlines module (DT-095): the time a 200-page and a 400-page PDF take in one engine run, from which the run deadline and the job deadlines are set. This ticket measures, records and writes the values in itself. It takes over the base values of `packages/config/src/slices/deadlines.ts` with their table test `packages/config/src/deadlines/table.spec.ts` from DT-095, and the default memory limit in `packages/config/src/slices/pdf.ts` from DT-030 (the takeover rule of the backlog README). It changes values only: the rules, the relations, the page ceiling of 400 and the 2-hour maximum deadline of a text job stay as their tickets wrote them, the text file ceiling is raised to what the measured time per unit fits under that maximum, and `assertDeadlines` must still pass.
 
 A PDF goes through the engine once, with the improvement of flagged blocks inside the bridge calls (DT-039), so one run is what the latency and the memory figures describe. The only timing known before this ticket is from `tools/probes/pdf-engine/`: about 90 seconds for nine pages on a loaded machine, which is indicative and is not a published number.
 
@@ -36,7 +36,7 @@ A2. While one 200-page PDF is being translated, the system shall keep the p95 ti
 
 A3. When the translation engine container is restarted in the middle of a run, the system shall finish every job that was in flight or fail it with a specific code, and the summary shall report tail latency and peak memory of the engine for the run. → command: `tools/load/run.sh engine-restart` exits 0 with zero jobs left in a non-terminal state
 
-A4. The system shall measure the peak memory of the PDF engine service after a restart of that service before each run, for 3, 50, 200 and 400 pages, together with the wall-clock time of each run, and shall record the value from which the compose memory limit is set, the per-page allowance that follows from the times with the run and job deadlines the rules of the deadlines module then give, and the number of writes refused with `stale_attempt` in each run; in the same conditions it shall measure `prepare` of a text file of the text file ceiling (5 MiB, DT-095), its total time, the number of units it wrote, the duration of its slowest batch and the number of `fenced_write_timeout` and `connection_wait_timeout` results, shall compare the total with the `prepare` handler deadline the deadlines module gives for that size and fail the run when the total is above it, and shall record the per-row allowance and the bytes per unit that follow. → command: `tools/load/run.sh pdf-memory` writes `docs/evidence/load/<run>/pdf-memory.json` with one peak and one duration per page count, the proposed limit, the proposed per-page allowance with the deadlines derived from it, and `stale_attempt_refusals` per run, and `docs/evidence/load/<run>/prepare.json` with the total time, the `prepare` handler deadline for that size read from the module, the unit count, the slowest batch, both timeout counts and the proposed per-row allowance and bytes per unit, the total being under the deadline and the slowest batch under half the fenced transaction timeout
+A4. The system shall measure the peak memory of the PDF engine service after a restart of that service before each run, for 3, 50, 200 and 400 pages, together with the wall-clock time of each run, and shall record the value from which the compose memory limit is set, the per-page allowance that follows from the times with the run and job deadlines the rules of the deadlines module then give, and the number of writes refused with `stale_attempt` in each run; in the same conditions it shall measure `prepare` of a text file of the text file ceiling (170 kB as shipped, DT-095), its total time, the number of units it wrote, the duration of its slowest batch and the number of `fenced_write_timeout` and `connection_wait_timeout` results, shall compare the total with the `prepare` handler deadline the deadlines module gives for that size and fail the run when the total is above it, and shall record the per-row allowance, the bytes per unit and the time per unit of the job that follow; and the measured values (the memory limit, the per-page allowance, the per-row allowance, the bytes per unit and the allowance per unit), with the text file ceiling set to the largest round size whose job deadline fits under the maximum deadline of a text job at the measured allowance per unit, shall be written into the two configuration files this ticket takes over, with the table test updated to them and each value's source run named beside it. → command: `pnpm nx test config` passes on the updated table and relations, `node tools/load/applied.mjs docs/evidence/load/<run>` exits 0 after finding each of the five shipped values and the text file ceiling equal to the proposed value of the run, and `tools/load/run.sh pdf-memory` writes `docs/evidence/load/<run>/pdf-memory.json` with one peak and one duration per page count, the proposed limit, the proposed per-page allowance with the deadlines derived from it, and `stale_attempt_refusals` per run, and `docs/evidence/load/<run>/prepare.json` with the total time, the `prepare` handler deadline for that size read from the module, the unit count, the slowest batch, both timeout counts and the proposed per-row allowance and bytes per unit, the total being under the deadline and the slowest batch under half the fenced transaction timeout
 
 A5. The system shall write raw per-request and per-job rows for every run under `docs/evidence/load/`, with the machine, core count, memory, load average at start and end, and image digests, and a recompute command shall derive the published p95 from the rows alone. → command: `node tools/load/recompute.mjs docs/evidence/load/<run>` prints the same p95 as the run's summary and exits 0
 
@@ -52,7 +52,7 @@ A5 is the reader test for the raw rows as a durable record: DT-071 takes the DEC
 
 Mutation for A1: switch the executor to a closed model with the same script; the stall check goes red because the stalled run starts fewer requests. Second mutation: seed the accounts of `small-stream` on the `free` plan; the run is marked not publishable on its refusal count and the command goes red. Third mutation: count a refused submission as a completed job; `free-plan-limit` goes red on a peak above 2.
 
-Mutation for A4: give `prepare` a fixed deadline of 120 seconds in a temporary copy of the module; the run goes red on a total above the deadline.
+Mutation for A4: give `prepare` a fixed deadline of 1 second in a temporary copy of the module; the run goes red on a total above the deadline, since no `prepare` of that file ends in a second. Second mutation: leave one shipped value as it was after the run; the applied check goes red and names it.
 
 Mutation for A2: raise the bound in the scenario file after a run exists; the bound check goes red.
 
@@ -62,7 +62,7 @@ Mutation for A5: delete one raw file; the recompute command exits non-zero.
 
 ## Out of scope
 
-Tuning the service to reach a target. A distributed load generator. Load against a deployed environment. Cost per document (DT-064). Changing the compose memory limit or the page cap, which belong to DT-030 and DT-054.
+Tuning the service to reach a target. A distributed load generator. Load against a deployed environment. Cost per document (DT-064). Changing the page cap or the page ceiling (DT-054, DT-095), a rule or a relation of the deadlines module, or the compose fragment of the PDF engine, which reads its limit from the configuration this ticket updates.
 
 ## Open questions
 

@@ -85,7 +85,7 @@ What happens to the bytes after they are received (DT-050). Content checks (DT-0
 
 ## Open questions
 
-- The size cap, which is the size limit of the uploading account's plan (A1, DT-078), read after the guard has resolved the account from the request headers and before any body byte, with the server ceiling of the intake config slice bounding it for every account. Default: 25 MiB for PDF and 5 MiB for Markdown and subtitle files on the one plan this version ships.
+- The size cap, which is the size limit of the uploading account's plan (A1, DT-078), read after the guard has resolved the account from the request headers and before any body byte, with the server ceiling of the intake config slice bounding it for every account. Default: 25 MiB for PDF and 170 kB for Markdown and subtitle files on the one plan this version ships.
 - The body deadline. Default: 300 seconds in the deadlines module, sized from the 25 MiB cap at a minimum rate of about 0.7 Mbit/s; the header deadline is 10 seconds. A larger cap or slower clients to serve would raise it, and nothing else depends on it.
 - Slot counts. Default: 4 upload slots in total and 2 for one account, both server values of the edge. They bound uploads being received and are unrelated to the plan's limit on translations at once, which counts jobs in flight and is enforced at intake (DT-078 A7).
 - The grace period before the socket is closed after an over-limit answer. Default: 3 seconds, the value used in the adapter run; it lets a listening client read the 413 and lets an attacker hold a socket that long. A measured need for more connections would shorten it.

@@ -28,7 +28,6 @@ Runs after, when they ship: DT-003, DT-009, DT-011, DT-032, DT-048, DT-052, DT-0
 - DT-052 cut: the scanner statement of A5 becomes "uploads are checked for type, structure and size and are not scanned for malware", and the block statement is dropped with DT-053.
 - DT-053 cut with DT-052 shipped: the statement becomes "a file the scanner matches is deleted and refused; no account is blocked", and the lift steps are dropped.
 - DT-062 cut: the testing guide of A4 lists no file attack suite, and names the per-ticket tests that cover hostile files.
-
 - DT-077 cut: the README names no administrator application and no address for it; shipped, the quick start names its address and how the first administrator is created. DT-079 cut: the README does not mention a Settings screen. DT-026 cut: the README says that every translation runs with the system glossary and names no glossary of the account. DT-048 cut: the README names no history screen and no tokens screen, and the token is created with the command of DT-066 alone. DT-097 cut: the README names no glossary screen and no glossary choice on the form.
 
 The README is the runbook: how to build, run, configure, test and troubleshoot. The brief also asks it for the architecture and the decisions, so it has a short section for each that names the components, the two doors and the main decisions and links to where the full text lives: `memory/architecture/README.md` for the architecture, the ADR index for the reasons, and `docs/README.md` as the index of everything else (DT-094, whose A5 checks the length of those two sections and the links). The README names the services a reviewer can open after the start command, each with its address: the translator, the administrator application (DT-077) and the Storybook of the interface package (DT-076).
@@ -39,7 +38,7 @@ The README exists already: it was written ahead of the code, with the marker `TO
 
 ## Acceptance
 
-A1. When the quick start commands are extracted from the README and run in an empty directory, the system shall clone with submodules, start with `docker compose up --build` and translate the sample PDF and the sample Markdown file, with no step that is not written in the README. → command: `tools/readme/run-blocks.sh quickstart` exits 0
+A1. When the quick start commands are extracted from the README and run in an empty directory, the system shall clone with submodules, copy `.env.example` to `.env`, start with `docker compose up --build` and translate the sample PDF and the sample Markdown file, with no step that is not written in the README. → command: `tools/readme/run-blocks.sh quickstart` exits 0
 
 A2. The system shall state in the README who the product is for, show the architecture with both doors on one core (the diagrams of DT-003 when it shipped, text and one Mermaid diagram otherwise), link every decision record that exists, and explain where the agent stage sits, why an agent earns its place there over a plain completion, and why the translating itself is not done by a model although the brief's minimum product says "using an LLM". → command: `node tools/readme/check.mjs --sections audience,architecture,decisions,agent-placement,engine-versus-llm` exits 0
 
@@ -53,7 +52,7 @@ A6. The system shall state the three product acceptance criteria in the README, 
 
 A7. If the README describes a feature that has no entry in `tools/readme/features.json` with a command that exercises it, then the system shall fail the check and name the feature heading. → test: tools/readme/check.spec.mjs::a feature heading without a command fails
 
-A8. If the README carries a number that the assembled DECISIONS.md does not carry with its source, a machine path, or the name of a product or service that is not part of this repository and is not required to run it, then the system shall fail the check and name the line. → command: `node tools/readme/check.mjs --no-private --numbers-from DECISIONS.md` exits 0
+A8. If the README carries a number that the assembled DECISIONS.md does not carry with its source, or the name of a product or service that is not part of this repository and is not required to run it, then the system shall fail the check and name the line. → command: `node tools/readme/check.mjs --no-private --numbers-from DECISIONS.md` exits 0
 
 ## Test plan
 

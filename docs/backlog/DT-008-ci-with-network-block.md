@@ -28,7 +28,7 @@ A1. When a commit is pushed, the system shall run lint, type check, unit and int
 
 A2. While the test step runs, the system shall have no route to any public host, having pulled beforehand every image listed by `tools/ci/images.sh`, and a test that opens a socket to a public host shall fail the step. → command: `tools/ci/network-block.sh --self-test` exits 0 after a probe test that connects to a public address fails and a test that uses a pre-pulled image passes
 
-A3. When a commit is pushed, the system shall clone it twice into empty directories, once with submodules and once without, and start the stack in each with `docker compose up --build --wait`. → command: the `ci` workflow log shows both clone jobs with every service healthy
+A3. When a commit is pushed, the system shall clone it twice into empty directories, once with submodules and once without, copy `.env.example` to `.env` in each, and start the stack in each with `docker compose up --build --wait`. → command: the `ci` workflow log shows both clone jobs with every service healthy
 
 ## Test plan
 

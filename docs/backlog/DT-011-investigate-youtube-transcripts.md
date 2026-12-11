@@ -42,7 +42,7 @@ A6. The system shall give in record 0018 the adapter contract the implementation
 
 ## Test plan
 
-The research report behind this ticket, with its sources, is kept under `docs/research/transcripts/` and is listed with the rerun command of its probe by the research index (DT-002 A4).
+The research report behind this ticket, with its sources, is kept under `docs/research/transcripts/` and is listed with the rerun command of its probe by the research index (DT-002 A4). Before the files this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-011.md`. Caption samples in a language other than English sit under `tools/probes/transcripts/samples/`, which this ticket lists in `docs/sample-paths/DT-011.json`.
 
 The recorded mode needs no network and runs in CI. The live mode is a manual command, because a scheduled call to the live site from CI can get the address blocked.
 

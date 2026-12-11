@@ -54,6 +54,8 @@ A6. When `tools/probes/sessions/run.sh` is run, the system shall show for a serv
 
 ## Test plan
 
+Before the probes this ticket brings in are committed, the entry gate of DT-002 is run on them (`node tools/adr/entry-gate.mjs <paths>`, DT-002 A4), and its output is committed in `docs/decisions/DT-005.md`.
+
 Each probe script installs its own dependencies in its folder, starts what it needs, records the process id with its start time or the container id, and stops only what it recorded. Timings are compared within the tolerance the record states, and the record gives the machine and load conditions of the quoted run. Byte counts and statuses are compared exactly.
 
 The adapter run takes about an hour on a loaded machine, most of it the slow attacks against the profile with the framework's limits only. Its output is committed next to the script so the comparison in the checker has something to compare with. The MCP run takes under a minute and commits its three client output files.
