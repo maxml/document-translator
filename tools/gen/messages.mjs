@@ -75,6 +75,8 @@ export async function generate(root) {
       const read = readCodes(namespace, path);
       for (const code of read.codes) catalogue.codes.add(code);
       errors.push(...read.errors);
+      if (catalogue.codes.size === 0 && read.errors.length === 0)
+        errors.push(`${path}: no code could be read from this catalogue file`);
     } catch (error) {
       errors.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -193,6 +195,24 @@ function readCodes(namespace, path) {
         } else {
           codes.push(item.code);
         }
+      }
+    } else if (
+      Array.isArray(value) &&
+      value.length > 0 &&
+      value.every((item) => typeof item === 'string')
+    ) {
+      for (const item of value) {
+        if (validCode(item)) {
+          codes.push(item);
+        } else {
+          errors.push(`${where}: code "${item}" ${badFormat}`);
+        }
+      }
+    } else if (typeof value === 'function' && typeof value.code === 'string') {
+      if (validCode(value.code)) {
+        codes.push(value.code);
+      } else {
+        errors.push(`${where}: code "${value.code}" ${badFormat}`);
       }
     }
   }
