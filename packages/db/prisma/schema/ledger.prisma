@@ -1,0 +1,21 @@
+// Append-only ledger events; corrections are written as new rows.
+model LedgerEvent {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId               String    @map("job_id") @db.Uuid
+  subjectId           String    @map("subject_id")
+  turnIndex           Int       @default(0) @map("turn_index")
+  stage               String
+  attempt             Int
+  event               String
+  status              String?
+  errorCode           String?   @map("error_code")
+  model               String?
+  estimatedCostMicros BigInt    @default(0) @map("estimated_cost_micros")
+  tokensIn            BigInt    @default(0) @map("tokens_in")
+  tokensOut           BigInt    @default(0) @map("tokens_out")
+  costMicros          BigInt?   @map("cost_micros")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([jobId, subjectId, turnIndex, stage, attempt, event], map: "ledger_events_call_event_key")
+  @@map("ledger_events")
+}
