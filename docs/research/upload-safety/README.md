@@ -4,7 +4,7 @@ This report backs three decisions: how an uploaded file is received, held and in
 
 ## How to rerun
 
-Each probe has a `run.sh`, prints its result and exits 0 only when the claim holds. The output of the last run is committed next to the script as `expected-output.txt`.
+Each probe has a `run.sh`, prints its result and exits 0 only when the claim holds. The output of the last run is committed next to the script as `output/expected-output.txt`.
 
 | Probe | Command | What it shows |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Links. A strict gateway that rebuilds the address from parsed parts passed 30 of
 
 The machine has the states receiving, quarantined, inspecting, inspected, releasing, released, rejected and abandoned, and two volumes: bytes land in a quarantine volume and move to a released volume only after a clean verdict. The probe writes in a fixed order: the row first in the state receiving, then the bytes under the row id, then the state change. It stores the verdict and the hash of the inspected bytes on the row in one write before the bytes of a rejected file are deleted. Release copies the bytes, hashes the copy and compares it with the stored hash. A rejection of a malicious file and the block of the sender are one transaction, and every state change writes an audit row in the same transaction.
 
-Result of the last run (`tools/probes/upload-quarantine/expected-output.txt`): 19 scenarios, 13 kill points, 0 failures. At every kill point recovery ended in a terminal state, no file was left without a row, and no malicious verdict was left without its rejection and the block. A kill after the file was renamed but before the state changed ends in "abandoned": the sender's upload is dropped without penalty and may be sent again. A scanner outage is a retry and never a verdict: the upload waits in quarantine until the scanner is back. Bytes appended to a file while the process was down are caught by the hash check and end in a rejection that does not block the sender.
+Result of the last run (`tools/probes/upload-quarantine/output/expected-output.txt`): 19 scenarios, 13 kill points, 0 failures. At every kill point recovery ended in a terminal state, no file was left without a row, and no malicious verdict was left without its rejection and the block. A kill after the file was renamed but before the state changed ends in "abandoned": the sender's upload is dropped without penalty and may be sent again. A scanner outage is a retry and never a verdict: the upload waits in quarantine until the scanner is back. Bytes appended to a file while the process was down are caught by the hash check and end in a rejection that does not block the sender.
 
 The scanner in the probe is a stand-in that knows only the test string. It shows how a verdict flows through the machine and says nothing about detection.
 
@@ -67,3 +67,7 @@ The closed model sends a new request only after the last answer, so during the s
 ## Open items
 
 The lab measured a hostile-file corpus with older tools; the product's pinned versions must be run against the hostile list of the file attack plan. The quarantine probe uses a stand-in scanner and a memory-backed database; the product uses the real scanner and a persistent one, and the claim tested is the order of writes and the recovery, not scanner behaviour. A `StreamMaxLength` of 100 MB and a limit of 25 MiB per file were lab values and the product's limits are set by the tickets that implement the edge.
+
+## Sources
+
+Every document the claims above rest on is listed with its address and the quoted sentence in `sources.md` next to this file.

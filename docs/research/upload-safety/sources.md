@@ -1,4 +1,4 @@
-# Sources for the upload safety research
+# Sources
 
 Every claim in the report that rests on a document points to one of these. The text of each page was fetched on 2026-12-10 and checked against the quoted sentence; a claim that could not be confirmed this way is marked "not confirmed" in the report and is not used as an argument.
 
