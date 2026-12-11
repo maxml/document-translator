@@ -49,6 +49,7 @@ export async function setupLedgerEnv(): Promise<Env> {
 }
 
 export async function teardownLedgerEnv(env: Env): Promise<void> {
+  if (!env) return; // setup failed: nothing to tear down, and the setup error is the one to report
   let failed = false;
   let first: unknown;
   const step = async (fn: () => Promise<unknown>): Promise<void> => {
