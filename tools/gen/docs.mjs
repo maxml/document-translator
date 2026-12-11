@@ -52,6 +52,7 @@ export async function baseline(argv) {
   for (const kind of KINDS) {
     const initialPath = `${kind.dir}/000-initial.md`;
     const base = await readIfExists(join(root, initialPath));
+    if (base === null && (await readIfExists(join(root, kind.rootFile))) === null) continue;
     if (base === null) {
       process.stderr.write(`docs: ${initialPath} does not exist\n`);
       return 1;
