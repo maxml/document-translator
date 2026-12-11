@@ -1,0 +1,34 @@
+### probe: queue-heartbeat
+date: 2026-12-11T10:35:43Z
+node: v24.14.1
+npm: 11.12.1
+docker: Docker version 29.7.2, build a7dcaa6
+postgres image: postgres:19
+postgres image id: sha256:d4bc84774caeb69f85d1453368c340824392d6ca9bca20ba8594b7f47ffa39e2
+### registry read 2026-12-11
+pg-boss: pinned 12.41.0, registry latest 12.41.0
+pg: pinned 8.23.1, registry latest 8.23.1
+load: 19.14
+load: 20.25
+load above 20, waiting 10s before: start postgres
+load above 20, waiting 10s before: start postgres
+container: started, id recorded
+queue schema migrated
+application role granted on the queue schema
+load: 20.49
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+### heartbeat probe (HEARTBEAT=on)
+heartbeat: on
+expiry window seconds: 10
+handler seconds: 30
+queue options: {"retryLimit":3,"retryDelay":0,"expireInSeconds":600,"heartbeatSeconds":10}
+deliveries: 1
+handlers finished: 1
+item after the run: {"state":"completed","retry_count":0}
+worker killed with: SIGKILL
+delivered again to the second worker: {"attempt":1}
+seconds until delivered again: 9.5
+### result: every step exited 0
+container: stopped by recorded id
