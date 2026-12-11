@@ -60,6 +60,11 @@ const scenarios = [
     between: (root, id) => appendFileSync(path.join(root, 'quarantine', id), 'tampered'),
     expect: { state: 'rejected', verdict: 'reject_integrity', blocked: false },
   },
+  {
+    name: 'kill after inspection, bytes changed, recovery killed after the verdict', file: 'honest', user: 'gina', env: { KILL_AT: 'after-inspected-before-release' }, killed: true,
+    between: (root, id) => appendFileSync(path.join(root, 'quarantine', id), 'tampered'), recoverKilledAt: 'after-integrity-verdict-before-delete',
+    expect: { state: 'rejected', verdict: 'reject_integrity', blocked: false },
+  },
 ];
 
 const fmt = (s, key = 'uploads') => {
@@ -76,9 +81,13 @@ for (const sc of scenarios) {
   mkdirSync(path.join(root, 'quarantine'));
   mkdirSync(path.join(root, 'released'));
   const first = run(root, ['put', input(sc.file), sc.user], sc.env);
-  const killedOk = sc.killed ? first.signal === 'SIGKILL' : first.signal === null && first.code === 0;
-  const before = snap(root);
+  let killedOk = sc.killed ? first.signal === 'SIGKILL' : first.signal === null && first.code === 0;
+  let before = snap(root);
   if (sc.between) sc.between(root, before.uploads[0].id);
+  if (sc.recoverKilledAt) { // the recovery itself is killed at this step; the state to recover from is what that leaves
+    killedOk &&= run(root, ['recover'], { KILL_AT: sc.recoverKilledAt }).signal === 'SIGKILL';
+    before = snap(root);
+  }
   const bad = check(before, 'any');
   const rec = run(root, ['recover'], sc.env?.SCANNER ? { SCANNER: sc.env.SCANNER } : {});
   const after = snap(root);
@@ -115,7 +124,7 @@ if (!refusedOk) failures++;
 lines.push(`blocked sender uploads again | no kill | answer ${refused}, rows ${sB.uploads.length}, ${files2(sB)} | ${refusedOk ? 'invariants hold' : 'FAILED'}`);
 
 console.log(lines.join('\n'));
-console.log(`${scenarios.length + 1} scenarios, ${kills.length} kill points, failures ${failures}`);
+console.log(`${scenarios.length + 1} scenarios, ${kills.length + scenarios.filter((s) => s.recoverKilledAt).length} kill points, failures ${failures}`);
 await admin.end();
 rmSync(work, { recursive: true, force: true });
 process.exit(failures ? 1 : 0);

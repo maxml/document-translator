@@ -89,6 +89,14 @@ export class Machine {
     return { result: await this.drive(id) };
   }
 
+  // The verdict is on the row first; only then are the bytes deleted. A kill in between leaves a rejected row with
+  // bytes, which the recovery sweep removes, never a releasing row with no bytes.
+  async rejectIntegrity(id, rule, files) {
+    await this.setState(id, 'rejected', { verdict: 'reject_integrity', rule });
+    await this.hook('after-integrity-verdict-before-delete');
+    for (const f of files) rmSync(f, { force: true });
+  }
+
   // Idempotent: advances an upload from wherever it stands, so recovery is the same call.
   async drive(id) {
     for (;;) {
@@ -129,17 +137,13 @@ export class Machine {
             copyFileSync(qpath, `${rpath}.tmp`);
             await this.hook('mid-release');
             if (sha(readFileSync(`${rpath}.tmp`)) !== u.sha256) {
-              rmSync(`${rpath}.tmp`, { force: true });
-              rmSync(qpath, { force: true });
-              await this.setState(id, 'rejected', { verdict: 'reject_integrity', rule: 'bytes_changed_after_inspection' });
+              await this.rejectIntegrity(id, 'bytes_changed_after_inspection', [`${rpath}.tmp`, qpath]);
               return 'reject_integrity';
             }
             renameSync(`${rpath}.tmp`, rpath);
           }
           if (sha(readFileSync(rpath)) !== u.sha256) {
-            rmSync(rpath, { force: true });
-            rmSync(qpath, { force: true });
-            await this.setState(id, 'rejected', { verdict: 'reject_integrity', rule: 'released_bytes_differ' });
+            await this.rejectIntegrity(id, 'released_bytes_differ', [rpath, qpath]);
             return 'reject_integrity';
           }
           await this.hook('after-copy-before-state');
@@ -158,12 +162,16 @@ export class Machine {
     const out = [];
     const { rows } = await this.db.query("SELECT id, state FROM uploads WHERE state NOT IN ('released','rejected','abandoned') ORDER BY created_at");
     for (const { id, state } of rows) {
-      if (state === 'receiving') {
-        for (const f of [`${id}.part`, id]) rmSync(path.join(this.q, f), { force: true });
-        await this.setState(id, 'abandoned', { verdict: 'abandoned', rule: 'crash_before_quarantine' }); // no penalty: the sender may upload again
-        out.push('abandoned');
-      } else {
-        out.push(await this.drive(id));
+      try {
+        if (state === 'receiving') {
+          for (const f of [`${id}.part`, id]) rmSync(path.join(this.q, f), { force: true });
+          await this.setState(id, 'abandoned', { verdict: 'abandoned', rule: 'crash_before_quarantine' }); // no penalty: the sender may upload again
+          out.push('abandoned');
+        } else {
+          out.push(await this.drive(id));
+        }
+      } catch (e) {
+        out.push(`failed ${id}: ${e.message}`); // one stuck row is reported and never stops the rows after it
       }
     }
     // files that are not the bytes of a live upload: the row decides, never the file name alone

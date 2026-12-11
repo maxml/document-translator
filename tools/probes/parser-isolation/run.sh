@@ -3,7 +3,9 @@
 # The container, its network and the image are removed by the ids recorded here, never by name.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-compose=(docker compose -f "$here/compose.yml")
+run_id="r$$-$(date +%s)" # project name and image tag of this run: two runs at once never share a container, network or image
+export PROBE_RUN="$run_id"
+compose=(docker compose -p "dt-pi-$run_id" -f "$here/compose.yml")
 cid=""; netids=""; imgid=""
 
 cleanup() {
@@ -15,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 
 timeout 600 "${compose[@]}" build --quiet >/dev/null || { echo "image build failed"; exit 1; }
-imgid=$(docker images -q dt-parser-isolation-probe:local)
+imgid=$(docker images -q "dt-parser-isolation-probe:$run_id")
 timeout 120 "${compose[@]}" up -d --no-build >/dev/null 2>&1 || { echo "service did not start"; exit 1; }
 cid=$("${compose[@]}" ps -q parser)
 [ -n "$cid" ] || { echo "no container id"; exit 1; }

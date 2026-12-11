@@ -1,9 +1,8 @@
 # One long-lived service on an internal network. Every flag here is a compose attribute; no docker socket is mounted.
-name: dt-parser-isolation
 services:
   parser:
     build: .
-    image: dt-parser-isolation-probe:local
+    image: dt-parser-isolation-probe:${PROBE_RUN:-local}
     init: true
     read_only: true
     cap_drop: [ALL]

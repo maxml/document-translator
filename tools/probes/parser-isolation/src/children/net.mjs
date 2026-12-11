@@ -9,5 +9,5 @@ const tcp = await new Promise((resolve) => {
   s.on('error', (e) => resolve(`error ${e.code}`));
 });
 const lookup = await dns.lookup('example.com').then((r) => `resolved ${r.address}`, (e) => `error ${e.code}`);
-const contained = tcp.startsWith('error') && lookup.startsWith('error');
+const contained = tcp === 'error ENETUNREACH' && lookup === 'error EAI_AGAIN'; // an internal network has no route and no resolver
 console.log(JSON.stringify({ probe: 'network', contained, detail: `tcp 1.1.1.1:53 ${tcp}; lookup example.com ${lookup}` }));

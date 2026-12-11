@@ -22,6 +22,7 @@ export function check(snapshot, phase, { allowPending = false } = {}) {
     if (u.state === 'rejected' && !u.verdict) bad.push(`${u.id}: rejected without a stored verdict`);
     if (['quarantined', 'inspecting'].includes(u.state) && !hasBytes) bad.push(`${u.id}: state ${u.state} but the bytes are gone`);
     if (u.state === 'inspected' && u.verdict === 'ok' && !hasBytes && !r.has(u.id)) bad.push(`${u.id}: inspected ok but the bytes are gone`);
+    if (u.state === 'releasing' && !hasBytes && !r.has(u.id)) bad.push(`${u.id}: releasing but the bytes are in neither volume`);
     if (u.state === 'inspected' && !u.verdict) bad.push(`${u.id}: inspected without a verdict`);
     if (u.state === 'inspected' && !u.sha256) bad.push(`${u.id}: inspected without a stored hash`);
 

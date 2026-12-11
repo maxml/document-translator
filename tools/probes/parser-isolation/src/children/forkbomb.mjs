@@ -14,5 +14,5 @@ await new Promise((resolve) => {
 });
 const count = started.length;
 for (const p of started) p.kill('SIGKILL');
-const contained = count < 300;
+const contained = count < 300 && stop === 'refused with EAGAIN'; // only the process limit counts; ENOENT or another error proves nothing
 console.log(JSON.stringify({ probe: 'fork-bomb', contained, detail: `${count} processes started, then ${stop}` }));

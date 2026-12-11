@@ -11,5 +11,5 @@ const attempt = (file) => {
 };
 const etc = attempt('/etc/probe-write');
 const app = attempt('/app/probe-write');
-const contained = etc.startsWith('error') && app.startsWith('error');
+const contained = etc === 'error EROFS' && app === 'error EROFS'; // only a read-only root proves containment; EACCES or ENOENT prove nothing
 console.log(JSON.stringify({ probe: 'root-write', contained, detail: `/etc ${etc}; /app ${app}` }));
