@@ -23,9 +23,15 @@ defineMessages(['listening', 'shutdown', 'fatal bootstrap error'] as const);
 async function main(): Promise<void> {
   const cfg = loadConfig();
   // Check deadline relations before accepting requests.
-  const deadlines = loadDeadlines(process.env);
-  assertDeadlines(deadlines, HANDLER_KINDS, { pages: 3 });
-  assertDeadlines(deadlines, HANDLER_KINDS, { pages: deadlines.base.PAGE_CEILING });
+  try {
+    const deadlines = loadDeadlines(process.env);
+    assertDeadlines(deadlines, HANDLER_KINDS, { pages: 3 });
+    assertDeadlines(deadlines, HANDLER_KINDS, { pages: deadlines.base.PAGE_CEILING });
+  } catch (error) {
+    // The structured logger hides error messages; the operator needs both values of the relation.
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    throw error;
+  }
 
   const database = getDatabase();
   await database.connect();

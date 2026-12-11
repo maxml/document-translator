@@ -39,7 +39,7 @@ async function markDead(
   let jobState: string | undefined;
 
   if (jobId !== undefined) {
-    const jobRows = await tx.$queryRaw<Array<{ state: string }>>`
+    const jobRows = await tx.$queryRaw`
       SELECT state FROM jobs WHERE id = ${jobId}::uuid FOR UPDATE
     `;
     if (jobRows[0] !== undefined) {
@@ -77,7 +77,7 @@ export async function countDelivery(
     let n: number;
 
     if (held.kind === 'unit' && unitId !== undefined) {
-      const rows = await tx.$queryRaw<Array<{ delivery_count: number }>>`
+      const rows = await tx.$queryRaw`
         UPDATE units
         SET delivery_count = delivery_count + 1
         WHERE id = ${unitId}::uuid
@@ -115,7 +115,7 @@ export async function recordFailure(
     let jobState: string | undefined;
 
     if (jobId !== undefined) {
-      const jobRows = await tx.$queryRaw<Array<{ state: string }>>`
+      const jobRows = await tx.$queryRaw`
         SELECT state FROM jobs WHERE id = ${jobId}::uuid FOR UPDATE
       `;
       if (jobRows[0] !== undefined) {
@@ -126,7 +126,7 @@ export async function recordFailure(
 
     let n: number;
     if (held.kind === 'unit' && unitId !== undefined) {
-      const unitRows = await tx.$queryRaw<Array<{ failure_count: number }>>`
+      const unitRows = await tx.$queryRaw`
         UPDATE units
         SET failure_count = failure_count + 1
         WHERE id = ${unitId}::uuid
@@ -138,7 +138,7 @@ export async function recordFailure(
       }
       n = failureCount;
     } else if (jobId !== undefined) {
-      const countRows = await tx.$queryRaw<Array<{ n: number }>>`
+      const countRows = await tx.$queryRaw`
         SELECT count(*)::int AS n
         FROM job_events
         WHERE job_id = ${jobId}::uuid

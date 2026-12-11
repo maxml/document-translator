@@ -1,4 +1,3 @@
-import { loadDeadlines } from '@document-translator/config';
 import type { Deadlines } from '@document-translator/config';
 import type { DbClient } from '@document-translator/db';
 import { QueueError } from '../errors';
@@ -42,7 +41,10 @@ export function createItemReader(options: {
   deadlines?: Deadlines;
 }): { read(itemId: string): Promise<ItemReading | null> } {
   const db = options.db;
-  const deadlines = options.deadlines ?? loadDeadlines(process.env);
+  // Loaded lazily: only a reader without explicit deadlines needs the package.
+  const deadlines =
+    options.deadlines ??
+    (require('@document-translator/config') as typeof import('@document-translator/config')).loadDeadlines(process.env);
   const expiryS = deadlines.base.QUEUE_EXPIRY_S;
   return {
     async read(itemId: string): Promise<ItemReading | null> {
