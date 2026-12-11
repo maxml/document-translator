@@ -1,0 +1,8 @@
+{
+  "ticket": "DT-046",
+  "description": "Files that hold the Ukrainian alphabet as sample text: the typography story and the test that checks the glyphs of each font weight.",
+  "paths": [
+    "packages/ui/src/stories/Typography.stories.tsx",
+    "packages/ui/src/typography.spec.ts"
+  ]
+}
