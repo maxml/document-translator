@@ -47,7 +47,7 @@ export function buildEngineVersion(
   imageDigest: string,
   specVersion: string,
   languages: readonly LanguageEntry[],
-  modelsChecksum?: string,
+  modelsChecksum: string,
 ): string {
-  return `${imageDigest}|libretranslate ${specVersion}|models ${languageFingerprint(languages)}|models.lock ${modelsChecksum ?? 'unpinned'}`;
+  return `${imageDigest}|libretranslate ${specVersion}|models ${languageFingerprint(languages)}|models.lock ${modelsChecksum}`;
 }

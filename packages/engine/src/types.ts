@@ -44,6 +44,6 @@ export interface EngineAdapterOptions {
   imageDigest: string;
   timeoutMs: number;
   retries: number;
-  modelsChecksum?: string;
+  modelsChecksum: string;
   now?: () => number;
 }

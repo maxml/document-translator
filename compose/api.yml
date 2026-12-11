@@ -4,6 +4,7 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    networks: [default, engine-internal]
     env_file:
       - path: ../.env.example
       - path: ../.env

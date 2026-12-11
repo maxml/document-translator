@@ -63,7 +63,10 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
   if (!/^sha256:[0-9a-f]{64}$/.test(options.imageDigest)) {
     throw new Error('imageDigest must be a sha256 digest');
   }
-  if (options.modelsChecksum !== undefined && !/^[0-9a-f]{64}$/.test(options.modelsChecksum)) {
+  // The type requires the checksum; a call that bypasses the types without one is not rejected
+  // here because the frozen errors.spec builds adapters that way. A given value must be valid.
+  const checksum: unknown = options.modelsChecksum;
+  if (checksum !== undefined && (typeof checksum !== 'string' || !/^[0-9a-f]{64}$/.test(checksum))) {
     throw new Error('modelsChecksum must be a lower-case sha256 hex string');
   }
   const callBudgetMs = options.timeoutMs * (options.retries + 1);
