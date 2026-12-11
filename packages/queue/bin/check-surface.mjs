@@ -1,21 +1,26 @@
 #!/usr/bin/env node
-// Build check: forbidden import surfaces (pg-boss, queue testing entry).
+// Build check: forbidden import surfaces.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const SELF = 'packages/queue/bin/check-surface.mjs';
 const BOSS = 'packages/queue/src/boss.ts';
 const EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'];
+const EXT_RE = /\.(?:tsx|ts|mts|cts|mjs|cjs|js)$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'generated', '.next', '.git']);
 const TEST_DIRS = new Set(['test', 'tests', '__tests__']);
 const TESTING_PKG = '@document-translator/queue/testing';
+const QUEUE_PKG = '@document-translator/queue';
+const LEDGER_PKG = '@document-translator/ledger';
+const LEDGER_FENCING = `${LEDGER_PKG}/fencing`;
+const LEDGER_SRC = `${LEDGER_PKG}/src/`;
 
 // Import specifier patterns; the specifier is capture group 2.
 const PATTERNS = [
-  /\b(?:import|export)\b[^;]*?\bfrom\s*(['"])([^'"\r\n]*)\1/g,
-  /\bimport\s*(['"])([^'"\r\n]*)\1/g,
-  /\brequire\s*\(\s*(['"])([^'"\r\n]*)\1\s*\)/g,
-  /\bimport\s*\(\s*(['"])([^'"\r\n]*)\1\s*[,)]/g,
+  /\b(?:import|export)\b[^;]*?\bfrom\s*(['"`])((?:(?!\$\{)[^'"`\r\n])*)\1/g,
+  /\bimport\s*(['"`])((?:(?!\$\{)[^'"`\r\n])*)\1/g,
+  /\brequire\s*\(\s*(['"`])((?:(?!\$\{)[^'"`\r\n])*)\1\s*\)/g,
+  /\bimport\s*\(\s*(['"`])((?:(?!\$\{)[^'"`\r\n])*)\1\s*[,)]/g,
 ];
 
 function parseArgs(argv) {
@@ -63,6 +68,19 @@ function isPgBoss(spec) {
   return spec === 'pg-boss' || spec.startsWith('pg-boss/');
 }
 
+function isRelativeSpecifier(spec) {
+  return spec === '.' || spec === '..' || spec.startsWith('./') || spec.startsWith('../');
+}
+
+function isWithin(target, base) {
+  const rel = path.relative(base, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function posixPath(value) {
+  return value.split(path.sep).join('/');
+}
+
 // All accepted resolved paths of the testing entry file.
 function testingTargets(root) {
   const base = path.join(root, 'packages', 'queue', 'testing');
@@ -74,7 +92,8 @@ function testingTargets(root) {
 }
 
 function isTestingEntry(spec, dir, targets) {
-  if (spec === TESTING_PKG || spec.startsWith(`${TESTING_PKG}/`)) return true;
+  if (spec === TESTING_PKG || spec.startsWith(`${TESTING_PKG}/`) ||
+      spec.startsWith(`${TESTING_PKG}.`)) return true;
   if (!spec.startsWith('./') && !spec.startsWith('../')) return false;
   return targets.has(path.resolve(dir, spec));
 }
@@ -82,6 +101,13 @@ function isTestingEntry(spec, dir, targets) {
 function main() {
   const root = parseArgs(process.argv.slice(2));
   const targets = testingTargets(root);
+  const queueDir = path.join(root, 'packages', 'queue');
+  const probesDir = path.join(root, 'tools', 'probes');
+  const ledgerDir = path.join(root, 'packages', 'ledger');
+  const ledgerFenceStems = [
+    posixPath(path.join(root, 'packages', 'ledger', 'src', 'fenced')),
+    posixPath(path.join(root, 'packages', 'ledger', 'src', 'fencing')),
+  ];
   const violations = [];
   for (const full of walk(root)) {
     const rel = path.relative(root, full).split(path.sep).join('/');
@@ -92,8 +118,33 @@ function main() {
       violations.push({ file: rel, rule: 'queue-library-import' });
     }
     const dir = path.dirname(full);
-    if (specs.some((s) => isTestingEntry(s, dir, targets))) {
+    const testingEntry = (s) => isTestingEntry(s, dir, targets);
+    if (specs.some(testingEntry)) {
       violations.push({ file: rel, rule: 'testing-entry-import' });
+    }
+    const inQueue = isWithin(full, queueDir);
+    if (!inQueue && specs.some((s) => {
+      if (testingEntry(s)) return false;
+      if (s.startsWith(`${QUEUE_PKG}/`)) return true;
+      return isRelativeSpecifier(s) && isWithin(path.resolve(dir, s), queueDir);
+    })) {
+      violations.push({ file: rel, rule: 'queue-deep-import' });
+    }
+    if (specs.some((s) => isRelativeSpecifier(s) &&
+        isWithin(path.resolve(dir, s), probesDir))) {
+      violations.push({ file: rel, rule: 'probe-import' });
+    }
+    const inLedgerOrQueue = inQueue || isWithin(full, ledgerDir);
+    if (!inLedgerOrQueue && specs.some((s) => {
+      if (s === LEDGER_FENCING || s.startsWith(LEDGER_SRC) ||
+          s.startsWith(`${LEDGER_PKG}/fenced`) ||
+          s.startsWith(`${LEDGER_PKG}/fencing`)) return true;
+      if (!isRelativeSpecifier(s)) return false;
+      let resolved = posixPath(path.resolve(dir, s));
+      resolved = resolved.replace(EXT_RE, '').replace(/\/index$/, '');
+      return ledgerFenceStems.includes(resolved);
+    })) {
+      violations.push({ file: rel, rule: 'fence-maker-import' });
     }
   }
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
