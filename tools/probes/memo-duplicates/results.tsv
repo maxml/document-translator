@@ -1,0 +1,4 @@
+file	kind	blocks	distinct_blocks	duplicate_blocks	duplicate_blocks_min25	duplicate_chars_pct
+runbook.md	md	54	50	4	4	14.1
+talk-transcript.txt	txt	20	17	3	0	4.0
+TOTAL	-	74	67	7	4	10.7

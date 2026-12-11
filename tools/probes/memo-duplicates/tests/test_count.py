@@ -65,8 +65,8 @@ class CountTest(unittest.TestCase):
         long_a, long_b = "x" * 25, "y" * 24
         got = count.count([long_a, long_a, long_b, long_b, "z", "z", "z"])
         self.assertEqual(got["blocks"], 7)
-        self.assertEqual(got["distinct"], 4)
-        self.assertEqual(got["duplicate_blocks"], 3)
+        self.assertEqual(got["distinct"], 3)
+        self.assertEqual(got["duplicate_blocks"], 4)
         self.assertEqual(got["duplicate_blocks_min25"], 1)
         self.assertEqual(got["chars"], 25 * 2 + 24 * 2 + 3)
         self.assertEqual(got["distinct_chars"], 25 + 24 + 1)

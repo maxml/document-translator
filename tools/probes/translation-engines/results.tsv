@@ -1,0 +1,23 @@
+engine	passage	target	format	identical	numbers_changed	names_changed	latency_s
+bergamot	P1_prose	uk	text	yes	-	-	1.96
+bergamot	P1_prose	de	text	yes	-	-	0.70
+bergamot	P2_markdown	uk	text	yes	-	npm install --save translator-cli;--target;|---|---|---|	0.38
+bergamot	P2_markdown	de	text	yes	-	--target;|---|---|---|	0.38
+bergamot	P2_markdown_as_html	uk	html	yes	-	-	0.07
+bergamot	P2_markdown_as_html	de	html	yes	-	-	0.09
+bergamot	P3_numbers	uk	text	yes	8 GB;2.4 GHz;$80;3.5;512 MB	-	0.18
+bergamot	P3_numbers	de	text	yes	2.4 GHz;1,250;3.5	-	0.14
+libretranslate	P1_prose	uk	text	yes	-	-	0.66
+libretranslate	P1_prose	de	text	yes	-	-	0.93
+libretranslate	P2_markdown	uk	text	yes	-	npm install --save translator-cli;--target;--retries;|---|---|---|	3.38
+libretranslate	P2_markdown	de	text	yes	-	|---|---|---|	2.15
+libretranslate	P2_markdown_as_html	uk	html	yes	-	-	1.10
+libretranslate	P2_markdown_as_html	de	html	yes	-	-	1.35
+libretranslate	P3_numbers	uk	text	yes	8 GB;2.4 GHz;3.5;512 MB	Raspberry Pi 5	0.61
+libretranslate	P3_numbers	de	text	yes	2.4 GHz;$80;1,250;3.5	-	0.66
+opus-mt	P1_prose	uk	text	yes	-	-	20.86
+opus-mt	P1_prose	de	text	yes	-	-	8.87
+opus-mt	P2_markdown	uk	text	yes	3	https://example.com/settings?lang=en;npm install --save translator-cli;--target;--retries;|---|---|---|	25.82
+opus-mt	P2_markdown	de	text	yes	3	--target;--retries;|---|---|---|	24.55
+opus-mt	P3_numbers	uk	text	yes	8 GB;2.4 GHz;$80;1,250;3.5;512 MB	Grafana	4.69
+opus-mt	P3_numbers	de	text	yes	2.4 GHz;1,250;3.5	-	2.56
