@@ -32,12 +32,37 @@ function isSlice(value) {
   );
 }
 
+function blockComment(lines, start) {
+  const body = [];
+  let i = start;
+  let text = lines[i].slice(2);
+  for (;;) {
+    const end = text.indexOf('*/');
+    body.push(end >= 0 ? text.slice(0, end) : text);
+    if (end >= 0 || i + 1 >= lines.length) break;
+    text = lines[++i];
+  }
+  const clean = body.map((l) => l.replace(/^\s*\*?\s?/, '').replace(/\s+$/, ''));
+  if (clean[0] === '') clean.shift();
+  if (clean[clean.length - 1] === '') clean.pop();
+  return { text: clean, next: i + 1 };
+}
+
 function leadingComment(file) {
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
   const out = [];
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (!line.startsWith('//')) break;
-    const rest = line.slice(2);
-    out.push(rest.startsWith(' ') ? rest.slice(1) : rest);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('//')) {
+      const rest = line.slice(2);
+      out.push(rest.startsWith(' ') ? rest.slice(1) : rest);
+      i++;
+    } else if (line.startsWith('/*')) {
+      const block = blockComment(lines, i);
+      out.push(...block.text);
+      i = block.next;
+    } else break;
   }
   return out;
 }
