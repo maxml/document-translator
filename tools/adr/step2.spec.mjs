@@ -20,10 +20,10 @@ describe('the decision rests on measured rows that point at a row of the results
     assert.equal(check(validRecord()).code, 0);
   });
 
-  it('rows for the choice that name a question absent from the table fail', () => {
+  it('rows that name only questions absent from the table fail as a decision without a deciding difference', () => {
     const r = check(section('Measured rows for the choice', '- Q9 alpha: 3 of 3 runs passed.'));
     assert.equal(r.code, 1);
-    assert.ok(parts(r).includes('decision-rows-for'));
+    assert.ok(parts(r).includes('decision-difference'));
   });
 
   it('rows for the choice that name no question id fail', () => {
@@ -32,8 +32,13 @@ describe('the decision rests on measured rows that point at a row of the results
     assert.ok(parts(r).includes('decision-rows-for'));
   });
 
-  it('rows against the choice that name a question absent from the table fail', () => {
+  it('one row that points at the table is enough: rows against may name another question', () => {
     const r = check(section('Measured rows against the choice', '- Q9 alpha: 2 of 3 runs passed.'));
+    assert.equal(r.code, 0);
+  });
+
+  it('rows against the choice that name no question id fail', () => {
+    const r = check(section('Measured rows against the choice', '- alpha was slower in every run.'));
     assert.equal(r.code, 1);
     assert.ok(parts(r).includes('decision-rows-against'));
   });
@@ -42,7 +47,7 @@ describe('the decision rests on measured rows that point at a row of the results
     const table = TABLE(['| does a killed worker return its item | alpha | 3 of 3 passed |']);
     const r = check(section('Questions asked and results', table));
     assert.equal(r.code, 1);
-    assert.ok(parts(r).includes('decision-rows-for'));
+    assert.ok(parts(r).includes('decision-difference'));
   });
 
   it('a row that names a question of the table passes whatever else the section says', () => {
@@ -110,8 +115,14 @@ describe('check.mjs --compare-output compares the quoted numbers with the commit
     assert.ok(parts(r).includes('record-missing'));
   });
 
-  it('the option without a record cannot be judged', () => {
-    const r = compare('9.5 seconds', probeFiles(), ['--compare-output']);
-    assert.equal(r.code, 2);
+  it('the option without a record compares every record', () => {
+    assert.equal(compare('9.5 seconds', probeFiles(), ['--compare-output']).code, 0);
+    const r = compare('9.7 seconds', probeFiles(), ['--compare-output']);
+    assert.equal(r.code, 1);
+    assert.ok(parts(r).includes('compare-output'));
+  });
+
+  it('a record that quotes no number has nothing to differ', () => {
+    assert.equal(compare('it came back', probeFiles()).code, 0);
   });
 });

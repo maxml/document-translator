@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECTION_NAMES, DECISION_SUBSECTIONS, FRONT_FIELDS, RECORD_NAME_RE, parseFront, parseHeadings, sectionText, slugOf, listRecordFiles, readText, recordNumber } from './records.mjs';
@@ -224,6 +224,87 @@ function runRequire(number, ids) {
   return { ok: findings.length === 0, findings };
 }
 
+const NUMBER_RE = /(?<![\d.\w])\d+(?:\.\d+)?(?![\d\w]|\.\d)/g;
+
+function resultRows(text) {
+  const headings = parseHeadings(text);
+  const heading = headings.find(item => item.level === 2 && item.text === 'Questions asked and results');
+  if (!heading) return [];
+  const lines = sectionText(text, heading).split(/\r?\n/);
+  return lines.map(line => line.trim()).filter(line => line.startsWith('|')).slice(2).map(row => {
+    const cells = row.split('|').slice(1, -1).map(cell => cell.trim());
+    const numbers = new Map();
+    for (const written of (cells.at(-1) ?? '').match(NUMBER_RE) ?? []) {
+      if (!numbers.has(Number(written))) numbers.set(Number(written), written);
+    }
+    return { question: cells[0] ?? '', numbers };
+  });
+}
+
+function regularFiles(directory) {
+  let entries;
+  try {
+    entries = readdirSync(directory);
+  } catch {
+    return [];
+  }
+  const files = [];
+  for (const entry of entries) {
+    const target = path.join(directory, entry);
+    const stats = statSync(target);
+    if (stats.isDirectory()) {
+      files.push(...regularFiles(target));
+    } else if (stats.isFile()) {
+      files.push(target);
+    }
+  }
+  return files;
+}
+
+function runCompare(record) {
+  let files = listRecordFiles(root);
+  if (record !== null) {
+    const selected = files.find(file => file === record || file.startsWith(`${record}-`));
+    if (!selected) {
+      return { ok: false, findings: [{ record, part: 'record-missing', detail: `no record ${record}` }] };
+    }
+    files = [selected];
+  }
+  const findings = [];
+  for (const file of files.filter(file => RECORD_NAME_RE.test(file))) {
+    const text = readText(path.join(root, 'docs', 'adr', file));
+    const rows = resultRows(text);
+    if (rows.every(row => row.numbers.size === 0)) continue;
+    const probes = probesOf(text);
+    if (probes.length === 0) {
+      findings.push({ record: file, part: 'compare-output', detail: 'the record quotes numbers and names no probe' });
+      continue;
+    }
+    const output = new Set();
+    for (const probe of probes) {
+      const committed = regularFiles(path.join(root, 'tools', 'probes', probe, 'output'));
+      if (committed.length === 0) {
+        findings.push({ record: file, part: 'compare-output', detail: `probe ${probe} has no committed output` });
+      }
+      for (const outputFile of committed) {
+        for (const written of readFileSync(outputFile, 'utf8').match(NUMBER_RE) ?? []) {
+          output.add(Number(written));
+        }
+      }
+    }
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      for (const [number, written] of row.numbers) {
+        if (!output.has(number)) {
+          const question = row.question.slice(0, 40);
+          findings.push({ record: file, part: 'compare-output', detail: `table row ${index + 1} (${question}): number ${written} is not in the committed output of ${probes.join(', ')}` });
+        }
+      }
+    }
+  }
+  return { ok: findings.length === 0, findings };
+}
+
 function parseArguments(args) {
   let json = false;
   let mode = null;
@@ -238,6 +319,14 @@ function parseArguments(args) {
     if (arg === '--template') {
       if (mode !== null) throw new Error('only one mode may be selected');
       mode = 'template';
+      continue;
+    }
+    if (arg === '--compare-output') {
+      if (mode !== null) throw new Error('only one mode may be selected');
+      mode = 'compare';
+      const next = args[index + 1];
+      values = { record: next !== undefined && !next.startsWith('--') ? next : null };
+      if (values.record !== null) index += 1;
       continue;
     }
     if (arg === '--require') {
@@ -260,6 +349,9 @@ function parseArguments(args) {
       throw new Error('--require needs non-empty ids');
     }
     return { json, mode, number: values.number, ids };
+  }
+  if (mode === 'compare') {
+    return { json, mode, record: values.record };
   }
   return { json, mode };
 }
@@ -285,6 +377,9 @@ function emit(result, json, mode) {
   for (const finding of result.findings) {
     process.stdout.write(`${finding.record}: ${finding.part}: ${finding.detail}\n`);
   }
+  if (mode === 'compare' && result.ok) {
+    process.stdout.write('compare-output: no difference\n');
+  }
   process.exitCode = result.ok ? 0 : 1;
 }
 
@@ -297,6 +392,8 @@ function main() {
       result = runTemplate();
     } else if (options.mode === 'require') {
       result = runRequire(options.number, options.ids);
+    } else if (options.mode === 'compare') {
+      result = runCompare(options.record);
     } else {
       result = runRecords();
     }

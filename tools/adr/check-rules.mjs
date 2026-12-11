@@ -7,6 +7,7 @@ import { SECTION_NAMES, FRONT_FIELDS, STATUSES, parseFront, parseHeadings, secti
 
 const VERSION_RE = /\b\d+\.\d+\.\d+\b/g;
 const VERSION_TWO_RE = /\b([A-Za-z][A-Za-z0-9_-]*)[\s@=]+v?(\d+\.\d+)(?![\d.])/g;
+const VERSION_ONE_RE = /\b([A-Z][A-Za-z0-9_-]*)[ \t@=]+v?(\d+)(?![\d.\w])(?=\s*(?:$|[.,;:)]|\s(?:for|as|in|on|with|to|and|or|is|was|which|that|from)\b))/g;
 const REGISTRY_DATE_RE = /registry\s+read\s+(\d{4})-(\d{2})-(\d{2})/gi;
 const ID_RE = /^\s*[-*]\s*(D\d+)\b/;
 const REJECTED_RE = /^\s*[-*]\s*Rejected because:\s*\S/;
@@ -15,7 +16,10 @@ const VERSION_STOP = new Set([
   'took', 'about', 'around', 'of', 'than', 'is', 'was', 'at', 'by', 'to', 'in',
   'over', 'under', 'for', 'score', 'ratio', 'rate', 'mean', 'median', 'p50',
   'p95', 'p99', 'and', 'or', 'from', 'with', 'only', 'up', 'down', 'minus',
-  'plus', 'x',
+  'plus', 'x', 'section', 'sections', 'chapter', 'step', 'steps', 'figure',
+  'table', 'page', 'pages', 'line', 'lines', 'item', 'clause', 'paragraph',
+  'part', 'question', 'option', 'run', 'test', 'case', 'phase', 'stage',
+  'row', 'rows',
 ]);
 
 // Value checks for the front matter fields that have a fixed format.
@@ -53,18 +57,19 @@ function countLines(body, re) {
   return splitLines(body).filter((line) => re.test(line)).length;
 }
 
-function isNothing(body) {
-  const nothing = new Set(['none', 'n/a', 'na', 'nil', 'nothing', 'no rows', 'no row', 'no measured rows', 'not applicable', 'tbd', 'todo']);
-  return splitLines(body).every((line) => {
-    const value = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/[*_`~]/g, '')
-      .trim().toLowerCase().replace(/[\p{P}]+$/u, '').trim();
-    return value === '' || nothing.has(value);
-  });
-}
-
 function normalizeSentence(raw) {
   return raw.normalize('NFKC').replace(/[*_`~\u200B-\u200D\u2060\uFEFF\u00AD]/g, '')
     .replace(/\s+/gu, ' ').toLowerCase().trim();
+}
+
+function tableIds(text) {
+  const ids = new Set();
+  for (const row of tableRows(text) || []) {
+    const first = cellsOf(row.text)[0] || '';
+    const token = first.split(/\s+/)[0];
+    if (/^Q\d+$/.test(token)) ids.add(token);
+  }
+  return ids;
 }
 
 // Mark every line inside a fenced code block, fence lines included.
@@ -157,12 +162,8 @@ function knownDifferencesRule(R) {
     return [['known-differences', 'no known difference is listed with an id such as D1']];
   }
   for (const line of splitLines(body)) {
-    const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+    const listItem = /^\s*(?:[-*+]|\d+[.)])\s/.test(line);
     if (listItem && !ID_RE.test(line)) {
-      out.push(['known-differences', 'a known difference is listed without an id such as D1']);
-      continue;
-    }
-    if (line.trim() !== '' && !/^[ \t]/.test(line) && !ID_RE.test(line)) {
       out.push(['known-differences', 'a known difference is listed without an id such as D1']);
     }
   }
@@ -198,15 +199,20 @@ function rejectedRule(R) {
   if (body === null) return [];
   const lines = splitLines(body);
   const mask = fenceMask(lines);
+  const decision = bodyOf(R.text, 'Decision outcome', false) || '';
+  const found = /Chosen option:\s*([^,.\n]+?)\s*(?:[,.]|$|\sbecause\b)/im.exec(decision);
+  const chosen = found ? found[1].trim().toLowerCase() : null;
   let inOption = false;
   let count = 0;
   let counted = false;
+  let skip = false;
   lines.forEach((line, i) => {
     if (mask[i]) return;
     if (line.startsWith('### ')) {
       inOption = true;
       counted = false;
-    } else if (inOption && !counted && REJECTED_RE.test(line)) {
+      skip = chosen !== null && line.slice(4).trim().toLowerCase() === chosen;
+    } else if (inOption && !skip && !counted && REJECTED_RE.test(line)) {
       counted = true;
       count += 1;
     }
@@ -250,6 +256,10 @@ function registryRule(R) {
       if (/^\s*(?:%|(?:ms|s|sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|kb|mb|gb|x|times|per|row|rows|file|files|item|items)\b)/i.test(following)) continue;
       versions.push(version);
     }
+    for (const match of line.matchAll(VERSION_ONE_RE)) {
+      if (VERSION_STOP.has(match[1].toLowerCase())) continue;
+      versions.push(match[2]);
+    }
     if (versions.length && !hasRealDate) {
       const list = [...new Set(versions)].join(', ');
       out.push(['registry-date', `version ${list} on line ${i + 1} has no "registry read YYYY-MM-DD" date`]);
@@ -264,10 +274,26 @@ function decisionRowsRule(R) {
     ['decision-rows-for', 'Measured rows for the choice'],
     ['decision-rows-against', 'Measured rows against the choice'],
   ];
+  const ids = tableIds(R.text);
   const out = [];
+  let pointsAtTable = false;
   for (const [part, name] of wanted) {
     const body = subsectionOf(R.text, name);
-    if (body === null || isNothing(body)) out.push([part, `subsection "${name}" is missing or blank`]);
+    if (body === null || body.trim() === '') {
+      out.push([part, `subsection "${name}" is missing or blank`]);
+      continue;
+    }
+    const tokens = splitLines(body).map((line) => {
+      const stripped = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/^[*_`\s]+/, '');
+      return stripped.split(/\s+/)[0].replace(/[\p{P}*_`]+$/u, '');
+    });
+    if (!tokens.some((t) => /^Q\d+$/.test(t))) {
+      out.push([part, `subsection "${name}" has no row that starts with a question id`]);
+    }
+    if (tokens.some((t) => ids.has(t))) pointsAtTable = true;
+  }
+  if (!pointsAtTable && out.length === 0 && (tableRows(R.text) || []).length > 0) {
+    out.push(['decision-difference', 'the decision names no measured row that points at a row of the results table']);
   }
   return out;
 }
@@ -300,8 +326,9 @@ function wordingRule(R) {
       const sentence = raw.trim();
       const normalized = normalizeSentence(sentence);
       if (seen.has(sentence)) continue;
-      if (phrases.some((phrase) => normalized.includes(phrase))
-        || patterns.some((pattern) => pattern.test(normalized))) {
+      const scoped = !sentence.trimStart().startsWith('|') && /\bq\d+\b/.test(normalized);
+      if (!scoped && (phrases.some((phrase) => normalized.includes(phrase))
+        || patterns.some((pattern) => pattern.test(normalized)))) {
         seen.add(sentence);
         out.push(['wording', `sentence: ${sentence}`]);
       }
