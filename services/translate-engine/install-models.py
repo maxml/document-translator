@@ -10,6 +10,7 @@ from argostranslate import package, settings
 
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 NAME_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
+USER_AGENT = "translate-engine-build/1.0"
 
 
 def read_lock(path):
@@ -50,7 +51,8 @@ def download(entry, destination):
     for _ in range(3):
         try:
             digest = hashlib.sha256()
-            with urllib.request.urlopen(entry["url"], timeout=120) as response, destination.open("wb") as output:
+            request = urllib.request.Request(entry["url"], headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=120) as response, destination.open("wb") as output:
                 while True:
                     chunk = response.read(64 * 1024)
                     if not chunk:
