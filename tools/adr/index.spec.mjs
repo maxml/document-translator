@@ -148,7 +148,9 @@ describe('the stale check', () => {
   it('the check leaves a stale README byte-for-byte unchanged', () => {
     const root = one({ 'docs/adr/README.md': SEEDED });
     const before = fs.readFileSync(path.join(root, README));
-    assert.equal(check(root).code, 1);
+    const res = check(root);
+    assert.equal(res.code, 1);
+    assert.deepEqual(res.json.findings, [STALE]);
     const after = fs.readFileSync(path.join(root, README));
     assert.ok(Buffer.isBuffer(after));
     assert.ok(after.equals(before));
