@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { connect, loadDb, migratedDatabase } from '../test/helpers/database';
-import { insertJob } from '../test/helpers/rows';
+import { ensureAccount, insertJob } from '../test/helpers/rows';
 
 type TestDb = Awaited<ReturnType<typeof migratedDatabase>>;
 type DbClient = ReturnType<ReturnType<typeof loadDb>['createDbClient']>;
@@ -40,6 +40,7 @@ describe('database error classification', () => {
 
   const modelDuplicate = async () => {
     const first = data();
+    await ensureAccount(mig, first.accountId);
     await client.job.create({ data: first });
     return grab(() => client.job.create({ data: data({ accountId: first.accountId, idempotencyKey: first.idempotencyKey }) }));
   };
@@ -59,11 +60,11 @@ describe('database error classification', () => {
   it('an idempotency key is unique per account', async () => {
     const app = await connect(db.appUrl);
     try {
-      const accountId = randomUUID();
+      const accountId = await ensureAccount(app, randomUUID());
       const key = randomUUID();
       await insertJob(app, { account_id: accountId, idempotency_key: key });
       await expect(insertJob(app, { account_id: accountId, idempotency_key: key })).rejects.toMatchObject({ code: '23505' });
-      await expect(insertJob(app, { account_id: randomUUID(), idempotency_key: key })).resolves.toBeDefined();
+      await expect(insertJob(app, { account_id: await ensureAccount(app, randomUUID()), idempotency_key: key })).resolves.toBeDefined();
       await expect(insertJob(app, { account_id: accountId, idempotency_key: randomUUID() })).resolves.toBeDefined();
     } finally {
       await app.end();
@@ -83,7 +84,7 @@ describe('database error classification', () => {
     const name: string = found.rows[0].name;
     const app = await connect(db.appUrl);
     try {
-      const accountId = randomUUID();
+      const accountId = await ensureAccount(app, randomUUID());
       const key = randomUUID();
       await insertJob(app, { account_id: accountId, idempotency_key: key });
       const driverError = await grab(() => insertJob(app, { account_id: accountId, idempotency_key: key }));
@@ -96,7 +97,7 @@ describe('database error classification', () => {
       const modelError = await modelDuplicate();
       expect(modelError.code).toBe('P2002');
       expect(uniqueViolation(modelError)).toBe(name);
-      const accountId = randomUUID();
+      const accountId = await ensureAccount(mig, randomUUID());
       const key = randomUUID();
       await rawInsert(accountId, key);
       const rawError = await grab(() => rawInsert(accountId, key));

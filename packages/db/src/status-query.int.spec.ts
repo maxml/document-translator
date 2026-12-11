@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { connect, loadDb, migratedDatabase, setDatabaseTimeZone } from '../test/helpers/database';
-import { insertDocument, insertJob, insertUnit } from '../test/helpers/rows';
+import { ensureAccount, insertDocument, insertJob, insertUnit } from '../test/helpers/rows';
 
 type Db = Awaited<ReturnType<typeof migratedDatabase>>;
 type PgClient = Awaited<ReturnType<typeof connect>>;
@@ -163,7 +163,7 @@ describe('job status query and UTC sessions', () => {
     try {
       const created = await first.job.create({
         data: {
-          accountId: randomUUID(), idempotencyKey: `k-${randomUUID()}`, uploadContentHash: `h-${randomUUID()}`,
+          accountId: await ensureAccount(mig, randomUUID()), idempotencyKey: `k-${randomUUID()}`, uploadContentHash: `h-${randomUUID()}`,
           state: 'received', sourceLanguage: 'en', sourceLanguageOrigin: 'user', targetLanguage: 'uk', deadlineAt: D,
         },
       });

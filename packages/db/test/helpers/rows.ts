@@ -19,9 +19,20 @@ async function insertRow(c: pg.Client, table: string, values: JobOverrides): Pro
   return String(rows[0].id);
 }
 
+// jobs.account_id references accounts: a job needs its account row first (DT-043 conductor decision).
+export async function ensureAccount(c: pg.Client, id: string): Promise<string> {
+  await c.query(
+    "INSERT INTO accounts (id, email, password_hash) VALUES ($1, $2, 'x') ON CONFLICT DO NOTHING",
+    [id, `${id}@example.test`],
+  );
+  return id;
+}
+
 export async function insertJob(c: pg.Client, overrides: JobOverrides = {}): Promise<string> {
+  // Without an explicit account id the job gets a fresh account; an explicit id is used as given.
+  const accountId = 'account_id' in overrides ? overrides.account_id : await ensureAccount(c, crypto.randomUUID());
   return insertRow(c, 'jobs', {
-    account_id: crypto.randomUUID(),
+    account_id: accountId,
     idempotency_key: crypto.randomBytes(8).toString('hex'),
     state: 'received',
     upload_content_hash: crypto.randomBytes(16).toString('hex'),

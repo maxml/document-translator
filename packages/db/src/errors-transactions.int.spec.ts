@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { Client } from 'pg';
 import { connect, loadDb, migratedDatabase } from '../test/helpers/database';
 import { repoRoot } from '../test/helpers/env';
+import { ensureAccount } from '../test/helpers/rows';
 
 type DbClient = ReturnType<Awaited<ReturnType<typeof loadDb>>['createDbClient']>;
 type TestDb = Awaited<ReturnType<typeof migratedDatabase>>;
@@ -93,7 +94,9 @@ describe('database errors and transactions', () => {
     const results = await Promise.allSettled(
       Array.from({ length: 50 }, () =>
         client.$transaction(async (tx) => {
-          const job = await tx.job.create({ data: data() });
+          const row = data();
+          await ensureAccount(mig, row.accountId);
+          const job = await tx.job.create({ data: row });
           await tx.$queryRaw`SELECT pg_sleep(0.3)`;
           return job.id as string;
         }, OPTS),
@@ -161,6 +164,7 @@ describe('database errors and transactions', () => {
     const client = await open();
     try {
       const payload = data();
+      await ensureAccount(mig, payload.accountId);
       await client.job.create({ data: payload });
       const unique = await grab(() => client.job.create({ data: payload }));
       const check = await grab(() => client.job.create({ data: data({ state: 'bogus' }) }));
@@ -178,7 +182,9 @@ describe('database errors and transactions', () => {
     const client = await open();
     try {
       const id = await client.$transaction(async (tx) => {
-        const j = await tx.job.create({ data: data() });
+        const row = data();
+        await ensureAccount(mig, row.accountId);
+        const j = await tx.job.create({ data: row });
         await tx.$queryRaw`SELECT pg_sleep(6)`;
         await tx.job.update({ where: { id: j.id }, data: { improvedBlocks: 5 } });
         return j.id as string;
