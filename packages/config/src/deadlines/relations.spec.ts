@@ -117,7 +117,7 @@ describe('the shipped table passes for 3 pages and for the page ceiling, 401 pag
     expect(Object.keys(CASES)).toEqual(IDS.filter((id) => id !== 'kinds-have-handler-deadline'));
     const listed = new Set(listRelations(shipped).map((r) => r.id));
     expect([...listed]).toEqual(IDS.filter((id) => id !== 'kinds-have-handler-deadline'));
-    expect(listRelations(shipped)).toHaveLength(17);
+    expect(listRelations(shipped)).toHaveLength(18);
   });
 
   it('holds every listed relation on the shipped values', () => {

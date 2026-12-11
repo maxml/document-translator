@@ -104,6 +104,7 @@ describe('the shipped module equals the two tables', () => {
       'inspect-upload': 180,
       'transcript-fetch': 120,
       'chat-turn': 300,
+      unit: 3200,
     });
   });
 
