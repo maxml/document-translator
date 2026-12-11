@@ -75,6 +75,7 @@ Package: api
 | Package | Version | Kind |
 | --- | --- | --- |
 | @document-translator/auth | workspace:^1.0.0 | runtime |
+| @document-translator/db | workspace:^1.0.0 | runtime |
 | @document-translator/logger | workspace:^1.0.0 | runtime |
 | @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @document-translator/telemetry | workspace:^1.0.0 | runtime |
@@ -174,7 +175,9 @@ Package: @document-translator/auth
 | @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @types/jest | ^30.0.0 | development |
 | @types/node | 26.6.11 | development |
+| @types/pg | 8.23.1 | development |
 | jest | ^30.5.2 | development |
+| pg | 8.23.1 | runtime |
 | ts-jest | ^29.4.15 | development |
 | typescript | ~6.0.3 | development |
 
@@ -188,6 +191,28 @@ Package: @document-translator/config
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
 | typescript | ~6.0.3 | development |
+
+## packages/db
+
+Package: @document-translator/db
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @prisma/adapter-pg | 7.10.1 | runtime |
+| @prisma/client | 7.10.1 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| @types/pg | 8.23.1 | development |
+| jest | ^30.5.2 | development |
+| pg | 8.23.1 | runtime |
+| prisma | 7.10.1 | runtime |
+
+## packages/ledger
+
+Package: @document-translator/ledger
+
+No dependencies.
 
 ## packages/logger
 
@@ -268,3 +293,24 @@ Package: @document-translator/testing
 | ts-jest | ^29.4.15 | development |
 | typescript | ~6.0.3 | development |
 | yaml | 2.9.1 | development |
+
+## packages/ui
+
+Package: @document-translator/ui
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| @types/react | ^19.3.3 | development |
+| @types/react-dom | ^19.3.0 | development |
+| fontkit | ^3.0.0 | development |
+| jest | ^30.5.2 | development |
+| react | ^19.3.1 | development |
+| react | ^19.3.1 | peer |
+| react-dom | ^19.3.1 | development |
+| react-dom | ^19.3.1 | peer |
+| tailwindcss | ^4.3.5 | development |
+| tailwindcss | ^4.3.5 | peer |
+| typescript | ~6.0.3 | development |

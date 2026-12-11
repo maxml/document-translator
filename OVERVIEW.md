@@ -37,6 +37,14 @@ Source: [CONTRACTS.md](CONTRACTS.md)
 | Number | Title | Status | Record |
 | --- | --- | --- | --- |
 | 0004 | 0004 Job queue: pg-boss on PostgreSQL | accepted | [0004-pg-boss-job-queue.md](docs/adr/0004-pg-boss-job-queue.md) |
+| 0010 | 0010 File storage: a named Docker volume behind a storage interface | accepted | [0010-file-storage-named-volume.md](docs/adr/0010-file-storage-named-volume.md) |
 | 0011 | 0011 Ledger: an append-only table and a memo table in PostgreSQL | accepted | [0011-append-only-ledger-and-memo.md](docs/adr/0011-append-only-ledger-and-memo.md) |
+| 0016 | 0016 Translation engine: a self-hosted machine translation server, not the LLM | accepted | [0016-translation-engine.md](docs/adr/0016-translation-engine.md) |
+| 0017 | 0017 Request memoization: exact-match memo of engine requests, no translation memory | accepted | [0017-request-memoization.md](docs/adr/0017-request-memoization.md) |
+| 0019 | 0019 Unit size and seams: split by structure with a word-safe fallback, hard maximum of 150 characters | accepted | [0019-unit-size-and-seams.md](docs/adr/0019-unit-size-and-seams.md) |
+| 0020 | 0020 Upload quarantine state machine | accepted | [0020-upload-quarantine-state-machine.md](docs/adr/0020-upload-quarantine-state-machine.md) |
+| 0021 | 0021 Parser and PDF engine isolation | accepted | [0021-parser-and-pdf-engine-isolation.md](docs/adr/0021-parser-and-pdf-engine-isolation.md) |
+| 0022 | 0022 Load test tool and arrival model | accepted | [0022-load-test-arrival-model.md](docs/adr/0022-load-test-arrival-model.md) |
+| 0023 | 0023 PDF engine: pdf2zh-next in its own container, driven through its command translator | accepted | [0023-pdf-engine.md](docs/adr/0023-pdf-engine.md) |
 
 Source: [docs/adr/README.md](docs/adr/README.md)
