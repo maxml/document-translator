@@ -47,7 +47,7 @@ test('each convention registers a new entry without editing a shared file', () =
   try {
     expect(gen('barrels.mjs', dir).status).toBe(0);
     git(dir, 'add', '-A');
-    git(dir, 'commit', '-q', '-m', 'barrels settled');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'barrels settled');
     expect(changedPaths(dir)).toEqual([]);
     for (const convention of CONVENTIONS) {
       const path = fixturePath(convention.pattern);

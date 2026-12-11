@@ -58,6 +58,7 @@ export function copyOfRepo() {
     '-co',
     '--exclude-standard',
     '--',
+    'apps',
     'packages',
     'docs',
     'tools/gen',
@@ -67,7 +68,9 @@ export function copyOfRepo() {
     'pnpm-workspace.yaml',
     'pnpm-lock.yaml',
   );
-  for (const path of list.split('\0').filter(Boolean)) {
+  // Module files and the committed barrels are other tickets' state; the specs add their own.
+  const own = (path) => !path.endsWith('.module.ts') && !path.includes('/generated/');
+  for (const path of list.split('\0').filter(Boolean).filter(own)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     try {
       copyFileSync(join(repoRoot, path), join(dir, path));
