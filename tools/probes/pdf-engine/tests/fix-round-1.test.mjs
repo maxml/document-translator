@@ -54,7 +54,8 @@ test('translated page rule is shared with egress', () => {
   assert.match(ranges, /\btranslated_pages\b/);
   assert.match(egress, /\btranslated_pages\b/);
   assert.ok(egress.split('output_translated_pages').length - 1 >= 2);
-  assert.match(egress, /output_translated_pages[\s\S]{0,160}0[\s\S]{0,160}(?:fail|FAIL)[A-Za-z_]*=1/);
+  const gate = egress.split('\n').find((line) => line.includes('output was not translated'));
+  assert.ok(gate && /fail=1/.test(gate) && /== 0/.test(gate), 'egress.sh must fail when an output has no translated page');
 });
 
 test('identity rows gate timeout and attempt records', () => {
