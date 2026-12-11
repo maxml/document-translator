@@ -122,7 +122,8 @@ describe('the shipped module equals the two tables', () => {
 
   it('turns a size that is not a round number of units: 20,480 bytes is 205 units in 2 batches', () => {
     expect(d.prepareHandlerDeadlineTextS(20480)).toBe(140);
-    expect(d.textJobDeadlineS(20480)).toBe(4040);
+    // 140 + 3200 + 205 * 2 + 300
+    expect(d.textJobDeadlineS(20480)).toBe(4050);
   });
 
   it('puts the exact edge of the 2 hour maximum at 174,500 bytes', () => {

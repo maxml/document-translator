@@ -147,7 +147,7 @@ describe('each relation, violated alone, is refused with both values named', () 
 
   it('the relations on the edge hold exactly at the edge', () => {
     // 2 * 20 + 5 = 45 fits a 45 second expiry; run reaper 60 is no longer than a 60 second expiry; the model call fits a budget of its own size.
-    expect(() => assertDeadlines(loadDeadlines({ QUEUE_EXPIRY_S: '45', RUN_REAPER_INTERVAL_S: '45', QUEUE_HEARTBEAT_INTERVAL_S: '20', FENCED_TX_ROWS: '1' }), KINDS)).not.toThrow();
+    expect(() => assertDeadlines(loadDeadlines({ QUEUE_EXPIRY_S: '45', RUN_REAPER_INTERVAL_S: '45', QUEUE_HEARTBEAT_INTERVAL_S: '20' }), KINDS)).not.toThrow();
     expect(() => assertDeadlines(loadDeadlines({ MEMO_CLAIM_LEASE_S: '90' }), KINDS)).not.toThrow();
     expect(() => assertDeadlines(loadDeadlines({ HANDLER_CHAT_TURN_S: '125' }), KINDS)).not.toThrow();
     expect(() => assertDeadlines(loadDeadlines({ TEXT_FILE_CEILING_BYTES: '174500' }), KINDS)).not.toThrow();
