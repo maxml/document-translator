@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "source": "en",
+  "targets": ["uk", "de"],
+  "passages": [
+    {
+      "id": "P1_prose",
+      "format": "text",
+      "text": "When you upload a video transcript, the service splits it into short sections and translates them one after another. If a request fails, it is simply tried again later, so nothing is lost. Most creators run the same channel in several languages, and they want the translated text to sound natural.",
+      "numbers": [],
+      "names": []
+    },
+    {
+      "id": "P2_markdown",
+      "format": "text",
+      "text": "## Getting started\n\nOpen the [settings page](https://example.com/settings?lang=en) and run `npm install --save translator-cli` before you continue.\n\n| Option | Default | Meaning |\n|---|---|---|\n| `--target` | `uk` | Target language |\n| `--retries` | 3 | Number of attempts |\n",
+      "numbers": ["3"],
+      "names": ["https://example.com/settings?lang=en", "npm install --save translator-cli", "--target", "--retries", "|---|---|---|"]
+    },
+    {
+      "id": "P2_markdown_as_html",
+      "format": "html",
+      "text": "<h2>Getting started</h2><p>Open the <a href=\"https://example.com/settings?lang=en\">settings page</a> and run <code>npm install --save translator-cli</code> before you continue.</p><table><tr><th>Option</th><th>Default</th><th>Meaning</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Target language</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Number of attempts</td></tr></table>",
+      "numbers": ["3"],
+      "names": ["<a href=\"https://example.com/settings?lang=en\">", "<code>npm install --save translator-cli</code>", "<code>--target</code>", "<code>--retries</code>", "<table>", "</table>"]
+    },
+    {
+      "id": "P3_numbers",
+      "format": "text",
+      "text": "The Raspberry Pi 5 ships with 8 GB of RAM and a 2.4 GHz CPU, and costs $80 in the US. Our test on 12 March 2026 processed 1,250 requests in 3.5 seconds, using 512 MB of memory. Install it with Docker Compose or Visual Studio Code, then open Grafana on port 3000.",
+      "numbers": ["8 GB", "2.4 GHz", "$80", "12", "2026", "1,250", "3.5", "512 MB", "3000"],
+      "names": ["Raspberry Pi 5", "Docker Compose", "Visual Studio Code", "Grafana"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "base_url": "https://firefox-settings-attachments.cdn.mozilla.net/",
+  "files": [
+    {"pair": "en-uk", "version": "2.2", "name": "model.enuk.intgemm.alphas.bin", "location": "main-workspace/translations-models/6c69578a-1f77-44ce-993d-4d37c81e081e.bin", "sha256": "ed8bb4a811e1c45a259e91052080d25e5c8b4e2df0e59cb1521c04a57855ef97", "size": 31561787},
+    {"pair": "en-uk", "version": "2.2", "name": "vocab.enuk.spm", "location": "main-workspace/translations-models/ffea5811-fcfe-486e-8812-6284bd33ee3a.spm", "sha256": "4dd6a91feff71e745395dcc0d52f885848ca0d843d5f70628ca51b3be1b70b45", "size": 922077},
+    {"pair": "en-uk", "version": "2.2", "name": "lex.50.50.enuk.s2t.bin", "location": "main-workspace/translations-models/e7b2fd05-abf2-4e30-a612-59bce8a6702c.bin", "sha256": "dbfd4f8dc95da9c575164f7fc95ef00a2fb5f7d9f51b656559f99eeebdb57c87", "size": 3054364},
+    {"pair": "en-de", "version": "2.1", "name": "model.ende.intgemm.alphas.bin", "location": "main-workspace/translations-models/23db71e7-b6d9-45eb-a47d-0290d7d8ef63.bin", "sha256": "8df29d9494d19f47fd5d97c6a73474c6f657e9f81c1a607c431d02befdf3810f", "size": 31561787},
+    {"pair": "en-de", "version": "2.1", "name": "vocab.ende.spm", "location": "main-workspace/translations-models/261225ea-5a52-455b-981c-7d09c6e6da3c.spm", "sha256": "69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c", "size": 810073},
+    {"pair": "en-de", "version": "2.1", "name": "lex.50.50.ende.s2t.bin", "location": "main-workspace/translations-models/bc072b1a-7749-43f7-9fe0-34a6dff10c4a.bin", "sha256": "7ed39f1cffbd68a27ddf05bbfe068de2060f1d7e69f1a20e27ae923551dd7393", "size": 4347672}
+  ]
+}
