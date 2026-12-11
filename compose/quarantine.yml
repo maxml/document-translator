@@ -1,0 +1,2 @@
+# Empty on purpose: the ticket that adds the upload quarantine declares its volumes here.
+services: {}
