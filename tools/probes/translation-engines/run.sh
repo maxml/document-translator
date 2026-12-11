@@ -85,5 +85,5 @@ for engine in $ENGINES; do
   esac
 done
 
-"$PYTHON" summarize.py --passages samples/passages.json --samples "$OUT" --write results.tsv
+"$PYTHON" summarize.py --passages samples/passages.json --samples "$OUT" --write output/results.tsv
 exit 0

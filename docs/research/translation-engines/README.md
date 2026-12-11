@@ -17,9 +17,9 @@ All commands run from the repository root. The probe starts the LibreTranslate c
 
 | Command | What it does | Output |
 |---|---|---|
-| `tools/probes/translation-engines/run.sh` | translates the four committed passages (prose, a Markdown fragment as text and as HTML, numbers and product names) into Ukrainian and German with three engines, twice each | `tools/probes/translation-engines/samples/out-<engine>.json`, `tools/probes/translation-engines/results.tsv` |
-| `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/results.tsv` | recomputes the table from the committed outputs and compares every column except the timing | exit 0 when equal, 1 on any difference |
-| `tools/probes/memo-duplicates/run.sh` | counts duplicate blocks in the committed sample documents | `tools/probes/memo-duplicates/results.tsv` |
+| `tools/probes/translation-engines/run.sh` | translates the four committed passages (prose, a Markdown fragment as text and as HTML, numbers and product names) into Ukrainian and German with three engines, twice each | `tools/probes/translation-engines/samples/out-<engine>.json`, `tools/probes/translation-engines/output/results.tsv` |
+| `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/output/results.tsv` | recomputes the table from the committed outputs and compares every column except the timing | exit 0 when equal, 1 on any difference |
+| `tools/probes/memo-duplicates/run.sh` | counts duplicate blocks in the committed sample documents | `tools/probes/memo-duplicates/output/results.tsv` |
 
 Pinned inputs: the LibreTranslate image `libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2` (v1.10.0) with the languages `en,uk,de` loaded, the Bergamot wheel 0.4.5 with the Firefox models en-uk 2.2 and en-de 2.1 (file hashes in `bergamot-models.json`), and OPUS-MT `Helsinki-NLP/opus-mt-en-uk` and `opus-mt-en-de` through `transformers` 5.20.2 with CPU torch 2.14.1 and beam size 4. The hash of the LibreTranslate model files in the container is recorded in `engine_info.models_sha256` of its output file.
 
@@ -56,7 +56,7 @@ Real defects seen, beyond locale conversion of numbers:
 
 `tools/probes/memo-duplicates/run.sh` splits each committed sample document into blocks (heading, paragraph, list item, table cell, caption line), normalizes each block the way the memo key does (Unicode NFC, LF line ends, trimmed, inner whitespace untouched, case-sensitive) and counts blocks that repeat an earlier block of the same document. The two sample documents were written for the probe with ordinary repetition in them (a repeated note under three settings, spoken sign-offs in a transcript): 7 duplicate blocks out of 74, of which 4 are 25 characters or longer, and 10.7 percent of the characters. These numbers describe the samples, not documents in general. Run on the 101 Markdown files of `docs/backlog` the same command reports 549 duplicate blocks out of 4,665, almost all of them table cells in the index tables, with 0.3 percent of the characters. A duplicate-block count says how many requests an exact-match memo would have answered inside one document. It does not measure the benefit of memoization, which is measured in the kill-and-restart run (DT-047).
 
-Reproduce the second figure with `tools/probes/memo-duplicates/run.sh docs/backlog` (the run without arguments reads the committed samples and refreshes `results.tsv`).
+Reproduce the second figure with `tools/probes/memo-duplicates/run.sh docs/backlog` (the run without arguments reads the committed samples and refreshes `output/results.tsv`).
 
 ## Options compared
 

@@ -180,7 +180,7 @@ A strict check counts an item as changed when it does not occur verbatim in the 
 
 ## Reproduce
 
-The probe lives in `tools/probes/translation-engines`; run `tools/probes/translation-engines/run.sh`, which starts the container, records its id and stops the container by that id. The committed results are in `tools/probes/translation-engines/results.tsv` and the committed outputs are `tools/probes/translation-engines/samples/out-libretranslate.json`, `out-bergamot.json` and `out-opus-mt.json` in the same samples directory. Check the results against the outputs with `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/results.tsv`.
+The probe lives in `tools/probes/translation-engines`; run `tools/probes/translation-engines/run.sh`, which starts the container, records its id and stops the container by that id. The committed results are in `tools/probes/translation-engines/output/results.tsv` and the committed outputs are `tools/probes/translation-engines/samples/out-libretranslate.json`, `out-bergamot.json` and `out-opus-mt.json` in the same samples directory. Check the results against the outputs with `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/output/results.tsv`.
 
 ## Links
 

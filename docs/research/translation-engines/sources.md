@@ -59,5 +59,5 @@ The DeepL help centre (HTTP 403), the DeepL sign-up page (blocked, not retried),
 
 | Probe | Rerun | Output |
 |---|---|---|
-| translation engines | `tools/probes/translation-engines/run.sh` | `tools/probes/translation-engines/results.tsv` and `samples/out-*.json` |
-| duplicate blocks | `tools/probes/memo-duplicates/run.sh` | `tools/probes/memo-duplicates/results.tsv` |
+| translation engines | `tools/probes/translation-engines/run.sh` | `tools/probes/translation-engines/output/results.tsv` and `samples/out-*.json` |
+| duplicate blocks | `tools/probes/memo-duplicates/run.sh` | `tools/probes/memo-duplicates/output/results.tsv` |
