@@ -1,5 +1,6 @@
 import { test, expect } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
+import { lostLines } from './fragments.mjs';
 import { MARKER, cleanup, gen, git, read, repoRoot, tmpRepo, write } from './testkit.mjs';
 
 // Every fixture is written when the test runs, so no committed file under tools/gen holds the marker.
@@ -176,6 +177,124 @@ test('a hand edit of a root document is refused after a generation, and a fragme
       expect(read(dir, 'DECISIONS.md')).not.toContain('Stopped by hand.');
     },
   );
+});
+
+const TWO = [
+  '# Title',
+  '',
+  '## Numbers',
+  '',
+  `First paragraph. ${MARKER}: one.`,
+  '',
+  'Kept paragraph.',
+  '',
+  `Second paragraph. ${MARKER}: two.`,
+  '',
+].join('\n');
+
+function twoMarkers(fragment) {
+  return {
+    'DECISIONS.md': TWO,
+    'docs/decisions/000-initial.md': TWO,
+    'docs/decisions/DT-020.md': fragment,
+  };
+}
+
+test('a replace without a marker line changes the first marked paragraph and no other line', () => {
+  withProject(twoMarkers('section: Numbers\nreplaces: Numbers\n\nNew.\n'), (dir) => {
+    expect(gen('docs.mjs', dir).status).toBe(0);
+    const out = read(dir, 'DECISIONS.md');
+    expect(out).toContain('New.');
+    expect(out).not.toContain('First paragraph.');
+    expect(out).toContain('Kept paragraph.');
+    expect(out).toContain('Second paragraph.');
+  });
+});
+
+test('a marker header picks the marked paragraph that holds its text', () => {
+  const fragment = 'section: Numbers\nreplaces: Numbers\nmarker: Second paragraph\n\nNew.\n';
+  withProject(twoMarkers(fragment), (dir) => {
+    expect(gen('docs.mjs', dir).status).toBe(0);
+    const out = read(dir, 'DECISIONS.md');
+    expect(out).toContain('First paragraph.');
+    expect(out).toContain('Kept paragraph.');
+    expect(out).not.toContain('Second paragraph.');
+    expect(out).toContain('New.');
+  });
+});
+
+test.each([
+  [
+    'a marker text that no marked paragraph holds',
+    'section: Numbers\nreplaces: Numbers\nmarker: Nowhere\n\nNew.\n',
+  ],
+  [
+    'a marker text that two marked paragraphs hold',
+    'section: Numbers\nreplaces: Numbers\nmarker: paragraph\n\nNew.\n',
+  ],
+  ['a marker header without replaces', 'section: Numbers\nmarker: Second\n\n### Sub\n\nNew.\n'],
+])('%s fails with the fragment path and writes nothing', (_name, fragment) => {
+  withProject(twoMarkers(fragment), (dir) => {
+    const res = gen('docs.mjs', dir);
+    expect(res.status).not.toBe(0);
+    expect(res.err).toContain('docs/decisions/DT-020.md');
+    expect(read(dir, 'DECISIONS.md')).toBe(TWO);
+  });
+});
+
+test('every section can take an appended fragment and a replaced marker without losing a line', () => {
+  const sections = [
+    'Who this is for',
+    'Trade-offs taken knowingly',
+    'What was cut or left outside',
+    'Numbers',
+    'Risks that remain',
+    'Where the work stopped',
+    'With three more weeks',
+  ];
+  const base = [
+    '# Decisions',
+    '',
+    ...sections.flatMap((s) => [
+      `## ${s}`,
+      '',
+      `### Sub of ${s}`,
+      '',
+      `Kept ${s} one.`,
+      '',
+      `Marked ${s}. ${MARKER}: a.`,
+      '',
+      `Kept ${s} two.`,
+      '',
+      `Marked again ${s}. ${MARKER}: b.`,
+      '',
+    ]),
+  ].join('\n');
+  const files = { 'DECISIONS.md': base, 'docs/decisions/000-initial.md': base };
+  sections.forEach((s, i) => {
+    files[`docs/decisions/DT-${100 + i}.md`] =
+      `section: ${s}\n\n### Added to ${s}\n\nAdded ${s}.\n`;
+    files[`docs/decisions/DT-${200 + i}.md`] =
+      `section: ${s}\nreplaces: Sub of ${s}\nmarker: Marked again\n\nReplaced ${s}.\n`;
+  });
+  withProject(files, (dir) => {
+    const res = gen('docs.mjs', dir);
+    expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+    const out = new Set(read(dir, 'DECISIONS.md').split('\n'));
+    const gone = base
+      .split('\n')
+      .filter((l) => l !== '' && !out.has(l))
+      .filter((l) => !l.startsWith('Marked again '));
+    expect(gone).toEqual([]);
+    for (const s of sections)
+      expect(out.has(`Added ${s}.`) && out.has(`Replaced ${s}.`)).toBe(true);
+  });
+});
+
+test('lostLines names a line that the text no longer holds and counts repeated lines', () => {
+  expect(lostLines(['a', 'b', 'b'], 'a\nb\n')).toEqual(['b']);
+  expect(lostLines(['a', '', 'c'], 'c\na\n')).toEqual([]);
+  expect(lostLines(['a'], 'a\n')).toEqual([]);
 });
 
 test('a refused hand edit stops the whole run: no other file is written', () => {

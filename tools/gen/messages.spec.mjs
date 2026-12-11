@@ -172,11 +172,72 @@ test.each([
   },
 );
 
-test('exports that are not code tables are no error', () => {
-  const source =
-    "export const LIMIT = 5;\nexport const name = 'x';\nexport function f() {}\nexport const none = {};\n";
+test('exports that are not code tables are ignored when the file declares codes elsewhere', () => {
+  const source = `${catalogue('real_code')}export const LIMIT = 5;\nexport const name = 'x';\nexport function f() {}\nexport const none = {};\n`;
+  run(
+    {
+      [`${ERRORS}/plain.ts`]: source,
+      [`${ERRORS}/plain.messages.json`]: json({ real_code: entry('Real.') }),
+    },
+    (dir) => {
+      expect(gen('messages.mjs', dir).status).toBe(0);
+    },
+  );
+});
+
+test('a catalogue file from which no code is read fails generation and is named', () => {
+  const source = 'export const LIMIT = 5;\nexport function f() {}\nexport const none = {};\n';
   run({ [`${ERRORS}/plain.ts`]: source }, (dir) => {
-    expect(gen('messages.mjs', dir).status).toBe(0);
+    const res = gen('messages.mjs', dir);
+    expect(res.status).not.toBe(0);
+    expect(res.err).toContain(`${ERRORS}/plain.ts`);
+  });
+});
+
+test('codes as an array of strings and as error classes with a static code are read', () => {
+  const source = [
+    "export const scanCodes = ['scan_failed', 'scan_timeout'] as const;",
+    "export class FileTooLarge extends Error {\n  static code = 'file_too_large';\n}",
+    '',
+  ].join('\n');
+  run(
+    {
+      [`${ERRORS}/scan.ts`]: source,
+      [`${ERRORS}/scan.messages.json`]: json({
+        scan_failed: entry('Failed.'),
+        scan_timeout: entry('Timed out.'),
+        file_too_large: entry('Too large.'),
+      }),
+    },
+    (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+      expect(Object.keys(JSON.parse(read(dir, TABLE)).codes).sort()).toEqual([
+        'file_too_large',
+        'scan_failed',
+        'scan_timeout',
+      ]);
+    },
+  );
+});
+
+test.each([
+  [
+    'an array of strings with a bad code',
+    "export const c = ['scan_failed', 'Bad-Code'];\n",
+    'Bad-Code',
+  ],
+  [
+    'a class whose static code has a bad shape',
+    "export class E extends Error {\n  static code = 'Bad Code';\n}\n",
+    'Bad Code',
+  ],
+])('%s fails generation naming the file and the code', (_name, source, word) => {
+  run({ [`${ERRORS}/bad.ts`]: source }, (dir) => {
+    const res = gen('messages.mjs', dir);
+    expect(res.status).not.toBe(0);
+    expect(res.err).toContain(`${ERRORS}/bad.ts`);
+    expect(res.err).toContain(word);
   });
 });
 
