@@ -1,3 +1,5 @@
+Names of unrelated projects and local paths are replaced with neutral phrases.
+
 # Backlog review, round 2 (hostile re-review)
 
 Scope: all 80 ticket files, INDEX.md and README.md in `document-translator/docs/backlog/` at 131cd66, plus the probe code in `research/10-data-probes/a-stale-worker/` (`probe.mjs`, `settle.mjs`, `worker-a.mjs`, `run-output.txt`). Graph, waves, critical path, cut-line closure and `owns` overlaps were recomputed by a script over the front matter. Question asked per fix: what did it move.

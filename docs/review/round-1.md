@@ -1,3 +1,5 @@
+Names of unrelated projects and local paths are replaced with neutral phrases.
+
 Hostile review of docs/backlog (61 tickets, INDEX.md, README.md). I read all 61 ticket files in full, plus the brief, JOURNAL decisions 1 to 39, every research ADJUDICATION.jsonl, 07-probes/REPORT.md and 10-data-probes/RESULTS.md. I wrote no files. I verified the dependency graph and the ownership overlaps with a script that parses the front matter, and I ran two acceptance commands as written.
 
 # Findings, most severe first
