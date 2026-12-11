@@ -185,7 +185,7 @@ describe('R1 record checker', () => {
   });
 
   it('C6 a two-part version without a registry read date fails', () => {
-    const r = check(ctx('We compared alpha 12.41 with beta.'));
+    const r = check(ctx('We compared `alpha` 12.41 with beta.'));
     assert.equal(r.code, 1);
     assert.ok(r.json.findings.some((f) => f.part === 'registry-date'));
   });
