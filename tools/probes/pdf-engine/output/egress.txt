@@ -13,6 +13,8 @@ open net_check: dns lt: OK
 open net_check: tcp 1.1.1.1:443: OK
 open net_check: tcp 8.8.8.8:53: OK
 open net_check: tcp lt:5000: OK
+internal output_translated_pages=3
+open output_translated_pages=3
 internal: external_hosts=0 output=identical
 internal hosts=none
 internal failed_lookups=mobile.events.data.microsoft.com
