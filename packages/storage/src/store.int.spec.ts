@@ -151,7 +151,9 @@ describe('the store writes to a temporary file, syncs it and renames it before i
       const tempDir = fs.realpathSync(store.tempDir);
       expect(fromDir === tempDir || fromDir.startsWith(tempDir + path.sep)).toBe(true);      expect(rename.fromSizeAtCall).toBe(1048576);
       expect(path.basename(to)).toBe(key.value);
-      expect(path.resolve(path.dirname(to)).startsWith(fs.realpathSync(root) + path.sep)).toBe(true);
+      const toDir = fs.realpathSync(path.dirname(to));
+      const rootReal = fs.realpathSync(root);
+      expect(toDir === rootReal || toDir.startsWith(rootReal + path.sep)).toBe(true);
       expect(fs.statSync(path.dirname(to)).dev).toBe(fs.statSync(path.dirname(from)).dev);
     } finally {
       watch.stop();
