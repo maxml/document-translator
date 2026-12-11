@@ -2,5 +2,9 @@
 import * as entry0 from '../demo';
 
 export const errorCatalogue = [
-  { id: 'demo', path: 'packages/shared-types/src/errors/demo.ts', module: entry0 },
+  {
+    id: 'demo',
+    path: 'packages/shared-types/src/errors/demo.ts',
+    module: entry0,
+  },
 ] as const;
