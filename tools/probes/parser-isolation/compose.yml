@@ -1,0 +1,21 @@
+# One long-lived service on an internal network. Every flag here is a compose attribute; no docker socket is mounted.
+services:
+  parser:
+    build: .
+    image: dt-parser-isolation-probe:${PROBE_RUN:-local}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+    pids_limit: 64
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /run/sup:size=1m,uid=65534,gid=65534,mode=0700
+    networks: [sandbox]
+networks:
+  sandbox:
+    internal: true

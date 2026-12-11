@@ -1,0 +1,69 @@
+{
+  "note": "Synthetic text for the probe fixtures. Every name, organisation and address is invented. Markup inside a string: {{i:text}} is set in an italic font, {{s:text}} in the Symbol font (the engine treats Symbol text as a formula), {{c:text}} in a monospace font.",
+  "title": "Synthetic Study of Queue Latency",
+  "footer": "Synthetic Study of Queue Latency",
+  "authors": [
+    {"name": "Mara Quill", "org": "Google Research", "mail": "mara.quill@example.org"},
+    {"name": "Tomas Varga", "org": "Google Brain", "mail": "tomas.varga@example.org"},
+    {"name": "Ilse Brandt", "org": "Example Lab", "mail": "ilse.brandt@example.org"}
+  ],
+  "correspondence": [
+    "Google Research mara.quill@example.org",
+    "Google Brain tomas.varga@example.org"
+  ],
+  "abstract": [
+    "We study how the delay of a job grows with the queue length {{i:n}} and the arrival rate {{s:l = 0.5}} per second. In 100,000 runs over 3.5 days the mean delay stayed below 4.5 seconds in 95% of cases.",
+    "The results hold for queues of 10, 100 and 1,000 jobs, and the cost of a worker is {{s:S c}} over all jobs."
+  ],
+  "sentences": [
+    "A queue holds jobs until a worker is free.",
+    "The mean delay is {{s:W = L / l}} where {{i:L}} is the mean length of the queue.",
+    "Workers take 10 minutes per job on average.",
+    "We measured 100,000 jobs in 3.5 days with {{i:k}} workers.",
+    "The results are stable across all runs.",
+    "A job that waits longer than {{s:t = 30}} seconds is counted as late.",
+    "Table 1 lists the measured delay for each queue length {{i:n}}.",
+    "In 95% of the runs the delay stayed below 4.5 seconds.",
+    "The checkpoints were written at 10-minute intervals and the last 5 were kept.",
+    "Each run started from an empty queue and a cold cache.",
+    "The arrival rate {{s:l}} was changed from 0.1 to 2.0 jobs per second.",
+    "The share of late jobs grew from 12% to 53% as the queue grew.",
+    "We repeat the sentence about the queue to keep the text honest.",
+    "A larger queue needs more memory, about 1.5 GB for 1,000 jobs.",
+    "The scheduler picks the oldest job first and never reorders jobs.",
+    "The variance of the delay is {{s:s}}{{i: d}} and it grows with the load.",
+    "The worker pool was resized every 5 minutes during the second experiment.",
+    "Failures were retried at most 3 times with a pause of 2.5 seconds.",
+    "The command {{c:queue --drain}} empties the queue before a restart.",
+    "Latency was measured from the moment a job is accepted until it is done.",
+    "The total of 1,250,000 jobs was split into 25 batches of equal size.",
+    "A batch finished in 3.5 hours on average and in 6.0 hours at worst.",
+    "No job was lost in any of the runs.",
+    "The queue length {{i:n}} and the delay {{i:d}} are related by {{s:d = n / l}} in the stable case."
+  ],
+  "headings": [
+    "Introduction", "Method", "Setup", "Results", "Discussion", "Limits", "Related work", "Conclusion"
+  ],
+  "table": {
+    "caption": "Table 1: Delay by queue length",
+    "rows": [
+      ["Queue length", "Mean delay", "Share late"],
+      ["10", "0.4", "12%"],
+      ["100", "1.0", "35%"],
+      ["1,000", "3.5", "53%"]
+    ]
+  },
+  "tiny": [
+    "A queue holds jobs until a worker is free.",
+    "The mean delay is {{s:W = L / l}} where {{i:L}} is the mean length of the queue.",
+    "We measured 100,000 jobs in 3.5 days."
+  ],
+  "short": {
+    "heading": "Quarterly Queue Report",
+    "paragraphs": [
+      "This report lists how the job queue behaved in the last quarter. The queue holds jobs until a worker is free.",
+      "The mean delay is {{s:W = L / l}} where {{i:L}} is the mean length of the queue. In 95% of the runs the delay stayed below 4.5 seconds.",
+      "Workers take 10 minutes per job on average. The total of 1,250,000 jobs was split into 25 batches of equal size."
+    ]
+  }
+}

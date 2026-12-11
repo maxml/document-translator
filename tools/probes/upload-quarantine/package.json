@@ -1,0 +1,12 @@
+{
+  "name": "upload-quarantine-probe",
+  "private": true,
+  "type": "module",
+  "description": "Investigation code: the quarantine state machine killed at every step, on PostgreSQL. Not product code.",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}

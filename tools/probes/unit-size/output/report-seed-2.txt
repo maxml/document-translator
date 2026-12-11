@@ -1,0 +1,101 @@
+inputs: seed 2, pairs en-uk,uk-en,en-de,de-en, sweep lengths 100,200,300,400,500,600,700,800,900,1000,1500,2000,3000,4000,5000, unit sizes 100,150,200,250,300,500,700, total 5000
+digits cell: lost/total, then +N when the output has N digit groups the input does not
+
+sweep: one request per input, no punctuation
+pair length in out ratio digits-lost numbers verdict
+en-uk  100  100  100  1.000  0/2  lost  pass
+en-uk  200  199  204  1.025  0/3  lost  pass
+en-uk  300  300  319  1.063  0/4  lost  pass
+en-uk  400  399  415  1.040  0/4  lost  pass
+en-uk  500  493  656  1.331  0/4  lost  fail
+en-uk  600  599  626  1.045  0/4  lost  pass
+en-uk  700  696  711  1.022  0/6  lost  pass
+en-uk  800  798  774  0.970  0/6  lost  pass
+en-uk  900  899  889  0.989  0/6  lost  pass
+en-uk  1000  997  1006  1.009  0/6  lost  pass
+en-uk  1500  1498  122  0.081  8/8  lost  fail
+en-uk  2000  1999  186  0.093  11/11  lost  fail
+en-uk  3000  2997  66  0.022  20/20  lost  fail
+en-uk  4000  3998  105  0.026  26/26  lost  fail
+en-uk  5000  4999  105  0.021  32/32  lost  fail
+uk-en  100  99  92  0.929  0/2  ok  pass
+uk-en  200  198  174  0.879  0/4  ok  pass
+uk-en  300  300  273  0.910  0/4  ok  pass
+uk-en  400  394  392  0.995  0/4  ok  pass
+uk-en  500  496  481  0.970  1/4+1  lost  fail
+uk-en  600  599  539  0.900  1/5+1  lost  fail
+uk-en  700  688  556  0.808  2/6  lost  fail
+uk-en  800  800  546  0.683  2/6  lost  fail
+uk-en  900  894  617  0.690  2/6  lost  fail
+uk-en  1000  992  1162  1.171  2/6  lost  fail
+uk-en  1500  1500  1086  0.724  6/10+1  lost  fail
+uk-en  2000  1999  736  0.368  7/11+2  lost  fail
+uk-en  3000  3000  978  0.326  20/24+18  lost  fail
+uk-en  4000  3992  489  0.122  24/28+3  lost  fail
+uk-en  5000  4998  1035  0.207  31/34+2  lost  fail
+en-de  100  100  105  1.050  0/2  ok  pass
+en-de  200  199  215  1.080  0/3  ok  pass
+en-de  300  300  320  1.067  0/4  ok  pass
+en-de  400  399  423  1.060  0/4  ok  pass
+en-de  500  493  527  1.069  0/4  ok  pass
+en-de  600  599  661  1.104  0/4  ok  pass
+en-de  700  696  772  1.109  0/6  ok  pass
+en-de  800  798  883  1.107  0/6  ok  pass
+en-de  900  899  995  1.107  0/6  ok  pass
+en-de  1000  997  1196  1.200  0/6  ok  pass
+en-de  1500  1498  1247  0.832  3/8  lost  fail
+en-de  2000  1999  1236  0.618  7/11  lost  fail
+en-de  3000  2997  1005  0.335  16/20+9  lost  fail
+en-de  4000  3998  1095  0.274  20/26+1  lost  fail
+en-de  5000  4999  1119  0.224  28/32+1  lost  fail
+de-en  100  96  95  0.990  0/2  ok  pass
+de-en  200  199  184  0.925  0/3  ok  pass
+de-en  300  299  280  0.936  0/4  ok  pass
+de-en  400  398  373  0.937  0/4  ok  pass
+de-en  500  494  455  0.921  0/4  ok  pass
+de-en  600  598  530  0.886  0/4  ok  pass
+de-en  700  699  633  0.906  0/6  ok  pass
+de-en  800  797  715  0.897  0/6  ok  pass
+de-en  900  896  744  0.830  0/6  ok  pass
+de-en  1000  999  774  0.775  0/6  ok  fail
+de-en  1500  1499  1121  0.748  1/7  lost  fail
+de-en  2000  1999  1142  0.571  5/11  lost  fail
+de-en  3000  2996  1072  0.358  13/19+1  lost  fail
+de-en  4000  4000  1067  0.267  18/26+1  lost  fail
+de-en  5000  5000  999  0.200  26/30+8  lost  fail
+
+units: the same text cut at word boundaries, one request per unit
+pair unit parts in out ratio digits-lost numbers verdict
+en-uk  100  51  4999  4858  0.972  0/32  lost  pass
+en-uk  150  34  4999  5118  1.024  0/32+1  lost  fail
+en-uk  200  26  4999  4965  0.993  0/32  lost  pass
+en-uk  250  21  4999  4912  0.983  0/32  lost  pass
+en-uk  300  17  4999  4932  0.987  0/32  lost  pass
+en-uk  500  11  4999  5303  1.061  0/32+1  lost  fail
+en-uk  700  8  4999  5335  1.067  0/32  lost  pass
+uk-en  100  51  4998  4998  1.000  2/34+2  lost  fail
+uk-en  150  34  4998  5039  1.008  1/34+1  lost  fail
+uk-en  200  26  4998  5113  1.023  3/34+3  lost  fail
+uk-en  250  21  4998  5043  1.009  3/34+3  lost  fail
+uk-en  300  17  4998  5089  1.018  4/34+5  lost  fail
+uk-en  500  11  4998  4907  0.982  5/34+3  lost  fail
+uk-en  700  8  4998  4023  0.805  9/34+5  lost  fail
+en-de  100  51  4999  5532  1.107  0/32  ok  pass
+en-de  150  34  4999  5648  1.130  0/32  lost  pass
+en-de  200  26  4999  5585  1.117  1/32  lost  fail
+en-de  250  21  4999  5583  1.117  0/32  lost  pass
+en-de  300  17  4999  5542  1.109  1/32  lost  fail
+en-de  500  11  4999  5492  1.099  1/32  lost  fail
+en-de  700  8  4999  5608  1.122  0/32  lost  pass
+de-en  100  51  5000  4456  0.891  0/30  lost  pass
+de-en  150  34  5000  4453  0.891  0/30  lost  pass
+de-en  200  26  5000  4444  0.889  0/30  lost  pass
+de-en  250  21  5000  4560  0.912  0/30  lost  pass
+de-en  300  17  5000  4413  0.883  2/30+1  lost  fail
+de-en  500  11  5000  4432  0.886  0/30  lost  pass
+de-en  700  8  5000  4419  0.884  1/30  lost  fail
+
+largest passing length: en-uk 400
+largest passing length: uk-en 400
+largest passing length: en-de 1000
+largest passing length: de-en 900

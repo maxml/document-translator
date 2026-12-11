@@ -1,0 +1,23 @@
+engine=pdf2zh-next 2.10.2 babeldoc 0.7.1
+engine_image=awwaawwa/pdfmathtranslate-next@sha256:d7ff3755f8ae93a7d42a655ce228722990dbdddd5eaff7ea86ee8a3fb80bf453
+translator_image=libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2
+input=paper.pdf pages=9
+output_pages=9
+leftover_placeholders_in_output=0
+[placeholder-result]
+requests=195
+requests_with_placeholders=49
+placeholder_occurrences=55
+intact_requests=49
+broken_requests=0
+occurrences_returned=55
+shapes={vN}:55
+[garbage-answer]
+count=1
+answer=list of language names
+source="Google Research mara.quill@example.org Google Brain tomas.varga@example.org" x1
+[number-mismatches]
+requests_with_numbers=158
+strict_mismatches=93
+normalised_mismatches=25
+answers_with_translated_text=samples/placeholders/requests.jsonl

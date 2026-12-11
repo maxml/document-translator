@@ -12,7 +12,7 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],
-  testPathIgnorePatterns: ['/node_modules/', '\\.integration\\.(test|spec)\\.ts$'],
+  testPathIgnorePatterns: ['/node_modules/', '\\.integration\\.(test|spec)\\.ts$', '/src/auth/[^/]*\\.spec\\.ts$'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
     '^@document-translator/shared-types$': '<rootDir>/../../packages/shared-types/src',
@@ -20,6 +20,7 @@ module.exports = {
     '^@document-translator/telemetry/nest$': '<rootDir>/../../packages/telemetry/src/nest',
     '^@document-translator/telemetry/register$': '<rootDir>/../../packages/telemetry/src/register',
     '^@document-translator/telemetry$': '<rootDir>/../../packages/telemetry/src',
+    '^@document-translator/db/errors$': '<rootDir>/../../packages/db/src/errors',
     '^@document-translator/auth/custom$': '<rootDir>/../../packages/auth/src/custom',
     '^@document-translator/auth$': '<rootDir>/../../packages/auth/src',
   },

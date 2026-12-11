@@ -1,0 +1,10 @@
+// The client and the connection. One file per domain follows: core.prisma holds the core domain.
+generator client {
+  provider     = "prisma-client"
+  output       = "../../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}

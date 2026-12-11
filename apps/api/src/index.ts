@@ -5,7 +5,7 @@ import { tracingHandle } from './instrument';
 import 'reflect-metadata';
 import { appServiceName, createLogger, defineMessages } from '@document-translator/logger';
 import { loadConfig } from './config';
-import { getAuthService } from './auth';
+import { createAuth } from './auth';
 import { getDatabase, disconnectDatabase } from './db';
 import { buildServer, getAppMetrics } from './server';
 import { reportError } from './error-reporter';
@@ -24,11 +24,17 @@ async function main(): Promise<void> {
 
   const database = getDatabase();
   await database.connect();
+  const auth = createAuth({ databaseUrl: cfg.DATABASE_URL });
+  const origins = {
+    user: process.env.USER_APP_ORIGIN ?? 'http://localhost:3000',
+    admin: process.env.ADMIN_APP_ORIGIN ?? 'http://localhost:3100',
+  };
 
   const app = await buildServer({
     database,
-    auth: getAuthService(database),
-    corsOrigin: cfg.CORS_ORIGIN,
+    auth,
+    origins,
+    corsOrigin: `${origins.user},${origins.admin}`,
     logLevel: cfg.LOG_LEVEL,
     logger,
   });
@@ -41,6 +47,7 @@ async function main(): Promise<void> {
     await app.close();
     // Flush and stop the metrics exporter (no-op when metrics are disabled).
     await getAppMetrics(app)?.shutdown();
+    await auth.close();
     await disconnectDatabase();
     // Flush buffered spans before exit (no-op when tracing is disabled).
     await tracingHandle?.shutdown();

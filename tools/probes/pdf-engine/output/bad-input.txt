@@ -1,0 +1,10 @@
+input=zero.pdf exit_code=0 output_files=0 message=Cannot open empty file: filename='/fixtures/bad/zero.pdf'.
+input=not-a-pdf.pdf exit_code=0 output_files=0 message=Failed to open file '/fixtures/bad/not-a-pdf.pdf' as type pdf.
+input=truncated.pdf exit_code=0 output_files=0 message=PDFError: object ID 13 0 not found
+input=user-password.pdf exit_code=0 output_files=0 message=document closed or encrypted
+input=owner-password.pdf exit_code=0 output_files=2 message=none
+default_translator=SiliconFlowFree
+default_translator_warning=using SiliconFlow Free
+default_run_exit_code=0
+default_run_network=internal
+default_run_output_files=0

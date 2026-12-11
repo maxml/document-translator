@@ -1,26 +1,7 @@
 import { buildServer } from '../server';
 import { reportError } from '../error-reporter';
 import type { AppDatabase } from '../db';
-import type { AuthService } from '../auth';
-
-import { CustomAuthService, type AuthDatabase } from '@document-translator/auth/custom';
-
-// A real session: the real auth service over an in-memory session store issues the token, so the users
-// endpoints are reached the way a signed-in client reaches them (no mock that accepts any bearer).
-async function signedInAuth(): Promise<{ auth: AuthService; headers: { authorization: string } }> {
-  const sessions = new Map<string, { user: never; provider: string; expiresAt: Date }>();
-  const user = { id: 'user_1', email: 'staff@example.com', name: null, createdAt: new Date(), updatedAt: new Date() };
-  const store = {
-    createPasswordUser: async () => user,
-    createAuthSession: async (input: { tokenHash: string; provider: string; expiresAt: Date }) => {
-      sessions.set(input.tokenHash, { user: user as never, provider: input.provider, expiresAt: input.expiresAt });
-    },
-    findAuthSessionByTokenHash: async (tokenHash: string) => sessions.get(tokenHash) ?? null,
-  } as unknown as AuthDatabase;
-  const auth = new CustomAuthService(store);
-  const session = await auth.registerWithPassword({ email: 'staff@example.com', password: 'password123' });
-  return { auth, headers: { authorization: `Bearer ${session.token}` } };
-}
+import { AuthError, type Auth } from '../auth';
 
 jest.mock('../error-reporter', () => ({
   reportError: jest.fn(),
@@ -35,46 +16,16 @@ const fakeDatabase: AppDatabase = {
   listUsers: jest.fn().mockResolvedValue([]),
   createUser: jest.fn(),
 };
-const fakeAuth: AuthService = {
-  verifyToken: jest.fn().mockResolvedValue({
-    id: 'user_123',
-    email: 'user@example.com',
-    provider: 'custom',
+
+// Only the guard function is used by these tests: one cookie value is a live session, every other value is not.
+const fakeAuth = {
+  resolvePrincipal: jest.fn(async (token: string | null | undefined) => {
+    if (token === 'live-session') return { accountId: 'account_1', audience: 'user' };
+    throw new AuthError('unauthenticated');
   }),
-  registerWithPassword: jest.fn().mockResolvedValue({
-    token: 'session-token',
-    user: {
-      id: 'user_123',
-      email: 'user@example.com',
-      provider: 'custom',
-    },
-    expiresAt: new Date('2026-06-03T00:00:00.000Z'),
-  }),
-  loginWithPassword: jest.fn().mockResolvedValue({
-    token: 'session-token',
-    user: {
-      id: 'user_123',
-      email: 'user@example.com',
-      provider: 'custom',
-    },
-    expiresAt: new Date('2026-06-03T00:00:00.000Z'),
-  }),
-  logout: jest.fn().mockResolvedValue(undefined),
-  createGoogleAuthorizationUrl: jest.fn().mockResolvedValue({
-    authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test',
-    stateVerifier: 'test-state-verifier',
-  }),
-  completeGoogleOAuth: jest.fn().mockResolvedValue({
-    token: 'google-session-token',
-    user: {
-      id: 'user_google',
-      email: 'google@example.com',
-      provider: 'google',
-    },
-    expiresAt: new Date('2026-06-03T00:00:00.000Z'),
-    redirectOrigin: 'http://localhost:3000',
-  }),
-};
+} as unknown as Auth;
+const signedIn = { cookie: 'dt_user_session=live-session' };
+const origins = { user: 'http://localhost:3000', admin: 'http://localhost:3100' };
 
 describe('NestJS server', () => {
   beforeEach(() => {
@@ -85,6 +36,7 @@ describe('NestJS server', () => {
     const app = await buildServer({
       database: fakeDatabase,
       auth: fakeAuth,
+      origins,
       corsOrigin: '*',
       logLevel: 'silent',
     });
@@ -109,6 +61,7 @@ describe('NestJS server', () => {
       const app = await buildServer({
         database: fakeDatabase,
         auth: fakeAuth,
+        origins,
         corsOrigin: '*',
         logLevel: 'silent',
       });
@@ -133,6 +86,7 @@ describe('NestJS server', () => {
     const app = await buildServer({
       database,
       auth: fakeAuth,
+      origins,
       corsOrigin: '*',
       logLevel: 'silent',
     });
@@ -154,6 +108,7 @@ describe('NestJS server', () => {
     const app = await buildServer({
       database: downDatabase,
       auth: fakeAuth,
+      origins,
       corsOrigin: '*',
       logLevel: 'silent',
     });
@@ -167,15 +122,15 @@ describe('NestJS server', () => {
   });
 
   it('GET /api/users returns the list to a signed-in client and 401 without a session', async () => {
-    const { auth, headers } = await signedInAuth();
     const app = await buildServer({
       database: fakeDatabase,
-      auth,
+      auth: fakeAuth,
+      origins,
       corsOrigin: '*',
       logLevel: 'silent',
     });
     const http = app.getHttpAdapter().getInstance();
-    const res = await http.inject({ method: 'GET', url: '/api/users', headers });
+    const res = await http.inject({ method: 'GET', url: '/api/users', headers: signedIn });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ users: [] });
     const anonymous = await http.inject({ method: 'GET', url: '/api/users' });
@@ -184,10 +139,10 @@ describe('NestJS server', () => {
   });
 
   it('POST /api/users returns 400 for invalid input without reporting an error', async () => {
-    const { auth, headers } = await signedInAuth();
     const app = await buildServer({
       database: fakeDatabase,
-      auth,
+      auth: fakeAuth,
+      origins,
       corsOrigin: '*',
       logLevel: 'silent',
     });
@@ -201,7 +156,7 @@ describe('NestJS server', () => {
     const res = await http.inject({
       method: 'POST',
       url: '/api/users',
-      headers,
+      headers: signedIn,
       payload: { email: 'not-an-email' },
     });
 
@@ -212,114 +167,11 @@ describe('NestJS server', () => {
     await app.close();
   });
 
-  it('GET /api/auth/me returns the current auth user', async () => {
-    const app = await buildServer({
-      database: fakeDatabase,
-      auth: fakeAuth,
-      corsOrigin: '*',
-      logLevel: 'silent',
-    });
-    const res = await app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method: 'GET',
-        url: '/api/auth/me',
-        headers: { authorization: 'Bearer test-token' },
-      });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().user.id).toBe('user_123');
-    await app.close();
-  });
-
-  it('POST /api/auth/register creates a custom auth session', async () => {
-    const app = await buildServer({
-      database: fakeDatabase,
-      auth: fakeAuth,
-      corsOrigin: '*',
-      logLevel: 'silent',
-    });
-    const res = await app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method: 'POST',
-        url: '/api/auth/register',
-        payload: {
-          email: 'user@example.com',
-          password: 'password123',
-          name: 'User',
-        },
-      });
-    expect(res.statusCode).toBe(201);
-    expect(res.json().token).toBe('session-token');
-    await app.close();
-  });
-
-  it('POST /api/auth/login returns a custom auth session', async () => {
-    const app = await buildServer({
-      database: fakeDatabase,
-      auth: fakeAuth,
-      corsOrigin: '*',
-      logLevel: 'silent',
-    });
-    const res = await app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method: 'POST',
-        url: '/api/auth/login',
-        payload: {
-          email: 'user@example.com',
-          password: 'password123',
-        },
-      });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().token).toBe('session-token');
-    await app.close();
-  });
-
-  it('GET /api/auth/google/start returns an authorization URL', async () => {
-    const app = await buildServer({
-      database: fakeDatabase,
-      auth: fakeAuth,
-      corsOrigin: '*',
-      logLevel: 'silent',
-    });
-    const res = await app.getHttpAdapter().getInstance().inject({
-      method: 'GET',
-      url: '/api/auth/google/start?redirectOrigin=http%3A%2F%2Flocalhost%3A3000',
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().authorizationUrl).toContain('accounts.google.com');
-    expect(res.headers['set-cookie']).toContain('oauth_state_verifier=test-state-verifier');
-    await app.close();
-  });
-
-  it('GET /api/auth/google/callback redirects with the token in the URL fragment', async () => {
-    const app = await buildServer({
-      database: fakeDatabase,
-      auth: fakeAuth,
-      corsOrigin: '*',
-      logLevel: 'silent',
-    });
-    const res = await app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method: 'GET',
-        url: '/api/auth/google/callback?code=code&state=state',
-        headers: { cookie: 'oauth_state_verifier=test-state-verifier' },
-      });
-    expect(res.statusCode).toBe(302);
-    expect(res.headers.location).toBe('http://localhost:3000/#auth_token=google-session-token');
-    await app.close();
-  });
-
   it('OpenAPI docs route exposes request and response schemas', async () => {
     const app = await buildServer({
       database: fakeDatabase,
       auth: fakeAuth,
+      origins,
       corsOrigin: '*',
       logLevel: 'silent',
     });
@@ -338,7 +190,6 @@ describe('NestJS server', () => {
     expect(
       createUser.responses['400'].content['application/json'].schema.properties.issues,
     ).toBeTruthy();
-    expect(spec.paths['/api/auth/register'].post.requestBody).toBeTruthy();
     await app.close();
   });
 });
