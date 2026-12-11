@@ -23,7 +23,9 @@ export class HealthController {
   @ApiResponse({ status: 503, schema: healthCheckOpenApiSchema })
   async ready(): Promise<HealthCheck> {
     const db = await checkDatabase(this.database);
-    const body = healthBody(db.status === 'ok' ? 'ok' : 'down', { db });
+    const provider_key = checkProviderKey();
+    const status: HealthStatus = db.status !== 'ok' ? 'down' : provider_key.status !== 'ok' ? 'degraded' : 'ok';
+    const body = healthBody(status, { db, provider_key });
 
     if (db.status !== 'ok') {
       throw new HttpException(body, 503);
@@ -53,6 +55,12 @@ export class HealthController {
 
     return body;
   }
+}
+
+function checkProviderKey(): DependencyHealth {
+  // Read at request time; never expose the key value in the response.
+  const key = process.env.OPENAI_API_KEY;
+  return typeof key === 'string' && key.trim() !== '' ? { status: 'ok' } : { status: 'degraded' };
 }
 
 async function checkDatabase(database: AppDatabase): Promise<DependencyHealth> {
