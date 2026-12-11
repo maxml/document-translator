@@ -16,7 +16,7 @@
     "build-css": "node scripts/build-css.mjs",
     "check-contrast": "node scripts/check-contrast.mjs",
     "check-no-raw-colors": "node scripts/check-no-raw-colors.mjs",
-    "test": "jest --passWithNoTests",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {

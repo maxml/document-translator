@@ -14,6 +14,7 @@ module.exports = {
       },
     ],
   },
+  coverageProvider: 'istanbul',
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/?(*.)+(spec).ts?(x)'],
