@@ -37,9 +37,9 @@ describe('every base duration sits on one grid, a nanosecond, and a value off th
   });
 
   it('gives a derived duration exactly, with no rounding to a microsecond', () => {
-    // 6 + 200 * 0.0200000004 = 10.00000008 in exact decimal arithmetic.
-    const d = loadDeadlines({ FENCED_TX_PER_ROW_S: '0.0200000004' });
-    expect(d.fencedTransactionTimeoutS).toBe(10.00000008);
+    // 6 + 200 * 0.020000004 = 10.0000008 in exact decimal arithmetic (a microsecond rounding would give 10.000001).
+    const d = loadDeadlines({ FENCED_TX_PER_ROW_S: '0.020000004' });
+    expect(d.fencedTransactionTimeoutS).toBe(10.0000008);
   });
 });
 

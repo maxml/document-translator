@@ -63,7 +63,7 @@ type DeadlineSlice = {
 function makeDeadlineParser(name: string, kind: DeadlineKind): (raw: string) => number {
   const expectation =
     kind === 'seconds'
-      ? 'a positive number'
+      ? 'a positive number of at most 9000000 seconds with at most 9 decimals'
       : kind === 'count'
         ? 'a non-negative integer'
         : 'a positive integer';
@@ -82,7 +82,9 @@ function makeDeadlineParser(name: string, kind: DeadlineKind): (raw: string) => 
     const valid =
       Number.isFinite(value) &&
       (kind === 'seconds'
-        ? value > 0
+        ? value > 0 &&
+          value <= 9000000 &&
+          (text.includes('.') ? (text.split('.')[1] ?? '').replace(/0+$/, '').length <= 9 : true)
         : kind === 'count'
           ? Number.isInteger(value) && value >= 0
           : Number.isInteger(value) && value > 0);
