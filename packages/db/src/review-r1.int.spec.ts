@@ -117,6 +117,42 @@ describe('review r1: the app role cannot bypass the job rules', () => {
   });
 });
 
+// Ticket (A4): "writeConflict(error) shall recognise a serialization failure in each form the driver gives it".
+// The frozen conflict case only reaches writeConflict through the client wrapper that rethrows P2034, so the
+// driver form is never read there; this case gives writeConflict the driver's own error.
+describe('review r1: a serialization failure in the driver form', () => {
+  test('writeConflict recognises the error the driver raises at commit', async () => {
+    const db = await migratedDatabase();
+    const mig = await connect(db.migratorUrl);
+    const a = await connect(db.appUrl);
+    const b = await connect(db.appUrl);
+    try {
+      const { writeConflict } = loadDb();
+      const x = await insertJob(mig, {});
+      const y = await insertJob(mig, {});
+      let caught: unknown;
+      for (const c of [a, b]) await c.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+      await a.query('SELECT improved_blocks FROM jobs WHERE id = $1', [x]);
+      await b.query('SELECT improved_blocks FROM jobs WHERE id = $1', [y]);
+      await a.query('UPDATE jobs SET improved_blocks = 1 WHERE id = $1', [y]);
+      await b.query('UPDATE jobs SET improved_blocks = 1 WHERE id = $1', [x]);
+      await a.query('COMMIT');
+      try {
+        await b.query('COMMIT');
+      } catch (error) {
+        caught = error;
+      }
+      expect((caught as { code?: string } | undefined)?.code).toBe('40001');
+      expect(writeConflict(caught)).toBe(true);
+    } finally {
+      await a.end();
+      await b.end();
+      await mig.end();
+      await db.drop();
+    }
+  }, 120000);
+});
+
 describe('review r1: the migration step', () => {
   // compose/migrate.yml builds DATABASE_URL from MIGRATOR_DB_USER, and .env.example gives APP_DB_USER: the step
   // must refuse app credentials in that configuration too, not only when MIGRATOR_DB_USER is left unset.
