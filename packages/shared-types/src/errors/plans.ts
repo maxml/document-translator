@@ -9,8 +9,12 @@ export const PLAN_ERROR_CODES = [
 
 export type PlanErrorCode = (typeof PLAN_ERROR_CODES)[number];
 
-const MESSAGES: Record<PlanErrorCode, string> = messages;
+const MESSAGES: Record<PlanErrorCode, { message: string; next_step: string }> = messages;
 
 export function planErrorMessage(code: PlanErrorCode): string {
-  return MESSAGES[code];
+  return MESSAGES[code].message;
+}
+
+export function planErrorNextStep(code: PlanErrorCode): string {
+  return MESSAGES[code].next_step;
 }

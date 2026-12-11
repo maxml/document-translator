@@ -1,6 +1,18 @@
 {
-  "pdf_size_limit": "This PDF is larger than your plan allows.",
-  "text_size_limit": "This text file is larger than your plan allows.",
-  "pdf_pages_limit": "This PDF has more pages than your plan allows.",
-  "translations_at_once_limit": "You already have as many translations in progress as your plan allows. Wait for a translation in progress to finish, then try again."
+  "pdf_size_limit": {
+    "message": "This PDF is larger than your plan allows.",
+    "next_step": "Upload a smaller PDF, or split the document into smaller files."
+  },
+  "text_size_limit": {
+    "message": "This text file is larger than your plan allows.",
+    "next_step": "Upload a smaller file, or split the text into several files."
+  },
+  "pdf_pages_limit": {
+    "message": "This PDF has more pages than your plan allows.",
+    "next_step": "Upload a PDF with fewer pages, or split it into several documents."
+  },
+  "translations_at_once_limit": {
+    "message": "You already have as many translations in progress as your plan allows. A translation in progress has to finish first.",
+    "next_step": "Wait for a translation in progress to finish, then try again."
+  }
 }

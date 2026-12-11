@@ -37,11 +37,35 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "pdf_pages_limit": {
+      "message": "This PDF has more pages than your plan allows.",
+      "next_step": "Upload a PDF with fewer pages, or split it into several documents.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/plans.messages.json"
+    },
+    "pdf_size_limit": {
+      "message": "This PDF is larger than your plan allows.",
+      "next_step": "Upload a smaller PDF, or split the document into smaller files.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/plans.messages.json"
+    },
     "rate_limited": {
       "message": "Too many attempts. Try again later.",
       "next_step": "Wait a few minutes and try again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "text_size_limit": {
+      "message": "This text file is larger than your plan allows.",
+      "next_step": "Upload a smaller file, or split the text into several files.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/plans.messages.json"
+    },
+    "translations_at_once_limit": {
+      "message": "You already have as many translations in progress as your plan allows. A translation in progress has to finish first.",
+      "next_step": "Wait for a translation in progress to finish, then try again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/plans.messages.json"
     },
     "unauthenticated": {
       "message": "Sign in is required.",
