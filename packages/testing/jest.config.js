@@ -10,7 +10,8 @@ const { join } = require('node:path');
  * @type {import('jest').Config}
  */
 module.exports = {
-  preset: 'ts-jest',
+  transform: { '^.+\\.(t|j)sx?$': ['@swc/jest', require('./swc-options.cjs')] },
+  coverageProvider: 'istanbul',
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/?(*.)+(spec|test).ts'],

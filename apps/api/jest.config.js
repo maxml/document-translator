@@ -4,7 +4,8 @@
  * @type {import('jest').Config}
  */
 module.exports = {
-  preset: 'ts-jest',
+  transform: { '^.+\\.(t|j)sx?$': ['@swc/jest', require('../../packages/testing/swc-options.cjs')] },
+  coverageProvider: 'istanbul',
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],

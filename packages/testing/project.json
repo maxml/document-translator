@@ -5,6 +5,14 @@
   "projectType": "library",
   "tags": ["type:testing", "scope:testing"],
   "targets": {
+    "coverage-canary": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "packages/testing",
+        "command": "node coverage-canary.mjs"
+      },
+      "cache": false
+    },
     "test:integration": {
       "executor": "nx:run-commands",
       "options": {

@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test:types": "tsc --noEmit -p tsconfig.spec.json",
-    "test": "tsc --noEmit -p tsconfig.spec.json && node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
