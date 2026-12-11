@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
@@ -9,6 +9,12 @@ const BARE_REFERENCE = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
 const HTTP_PROBE = /^http:\/\/[a-z0-9._-]+:\d+\/\S*$/;
 const NAMED_PROBE = /^check:[a-z][a-z0-9_]*$/;
 const DEFAULT_INTERPOLATION = /\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=?+][^}]*\}/g;
+const URL_PASSWORD = /[a-z][a-z0-9+.-]*:\/\/[^\s:@\/]+:([^\s@\/]+)@/gi;
+const ASSIGNMENT = /(password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key)\s*[=:]\s*(\S+)/gi;
+const SECRET_FLAG = /^--?(password|passwd|token|secret|api-key)$/i;
+const REFERENCE = /^\$?\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
+const SHELL_REFERENCE = /^(?:\$?\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*)$/;
+const ROOT_NAMES = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'];
 
 function isMapping(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -76,14 +82,180 @@ function credentialDefaults(value, found = [], seen = new Set()) {
   return found;
 }
 
+function includeEntries(document) {
+  if (!isMapping(document) || !Array.isArray(document.include)) return [];
+  const paths = [];
+  for (const item of document.include) {
+    if (typeof item === 'string') {
+      paths.push(item);
+    } else if (isMapping(item) && typeof item.path === 'string') {
+      paths.push(item.path);
+    } else if (isMapping(item) && Array.isArray(item.path)) {
+      paths.push(...item.path.filter((entry) => typeof entry === 'string'));
+    }
+  }
+  return paths;
+}
+
+// Load every file in `start` plus everything reachable through include: entries.
+function loadFiles(start, errors) {
+  const loaded = new Map();
+  const queue = start.map((path) => ({ path: resolve(path) }));
+  while (queue.length > 0) {
+    const { path, from, entry } = queue.shift();
+    if (loaded.has(path)) continue;
+    const item = { path, file: basename(path), document: undefined, failure: undefined };
+    let text;
+    try {
+      text = readFileSync(path, 'utf8');
+    } catch (error) {
+      if (from !== undefined) {
+        errors.push(`${basename(from)}: -: cannot read included file ${entry}`);
+        continue;
+      }
+      item.failure = errorDetail(error);
+    }
+    if (text !== undefined) {
+      try {
+        item.document = parse(text);
+      } catch (error) {
+        item.failure = errorDetail(error);
+      }
+    }
+    loaded.set(path, item);
+    for (const include of includeEntries(item.document)) {
+      queue.push({ path: resolve(dirname(path), include), from: path, entry: include });
+    }
+  }
+  return [...loaded.values()];
+}
+
+function findRoot(stackDir) {
+  for (const name of ROOT_NAMES) {
+    const path = join(stackDir, name);
+    if (existsSync(path)) return resolve(path);
+  }
+  return undefined;
+}
+
+// Collect every string value below a definition; mapping keys are never visited.
+function collectStrings(value, found = [], seen = new Set()) {
+  if (typeof value === 'string') {
+    found.push(value);
+  } else if (value !== null && typeof value === 'object') {
+    if (seen.has(value)) return found;
+    seen.add(value);
+    for (const child of Object.values(value)) {
+      collectStrings(child, found, seen);
+    }
+  }
+  return found;
+}
+
+function checkConnectionStrings(service, report) {
+  for (const text of collectStrings(service)) {
+    for (const match of text.matchAll(URL_PASSWORD)) {
+      if (REFERENCE.test(match[1])) continue;
+      report('connection string with a password literal');
+    }
+  }
+}
+
+function commandItems(value) {
+  if (typeof value === 'string') return [value];
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => item !== null && typeof item !== 'object')
+    .map(String);
+}
+
+function checkCommands(service, report) {
+  const probe = isMapping(service.healthcheck) ? service.healthcheck.test : undefined;
+  for (const field of [service.command, service.entrypoint, probe]) {
+    const items = commandItems(field);
+    items.forEach((item, index) => {
+      for (const match of item.matchAll(ASSIGNMENT)) {
+        if (match[2] === '' || SHELL_REFERENCE.test(match[2])) continue;
+        report('credential literal in command');
+      }
+      if (!SECRET_FLAG.test(item) || index + 1 >= items.length) return;
+      const next = items[index + 1];
+      if (next !== '' && !SHELL_REFERENCE.test(next)) {
+        report('credential literal in command');
+      }
+    });
+  }
+}
+
+function readSubmodules(stackDir) {
+  let text;
+  try {
+    text = readFileSync(join(stackDir, '.gitmodules'), 'utf8');
+  } catch {
+    return [];
+  }
+  const modules = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*path\s*=\s*(.+?)\s*$/.exec(line);
+    if (match) modules.push({ path: match[1], absolute: resolve(stackDir, match[1]) });
+  }
+  return modules;
+}
+
+function isLocalPath(value) {
+  return typeof value === 'string'
+    && value !== ''
+    && !value.includes('://')
+    && !value.startsWith('docker-image:');
+}
+
+function buildInputs(build) {
+  if (typeof build === 'string') return [build].filter(isLocalPath);
+  if (!isMapping(build)) return [];
+  const inputs = [];
+  if (typeof build.context === 'string') inputs.push(build.context);
+  if (typeof build.dockerfile === 'string') {
+    const context = typeof build.context === 'string' ? build.context : '.';
+    if (isAbsolute(build.dockerfile)) {
+      inputs.push(build.dockerfile);
+    } else if (isLocalPath(context)) {
+      inputs.push(join(context, build.dockerfile));
+    }
+  }
+  const extra = build.additional_contexts;
+  if (isMapping(extra)) {
+    inputs.push(...Object.values(extra));
+  } else if (Array.isArray(extra)) {
+    for (const item of extra) {
+      const equals = typeof item === 'string' ? item.indexOf('=') : -1;
+      if (equals >= 0) inputs.push(item.slice(equals + 1));
+    }
+  }
+  return inputs.filter(isLocalPath);
+}
+
+function checkBuildInputs(build, directory, submodules, report) {
+  for (const input of buildInputs(build)) {
+    const target = resolve(directory, input);
+    for (const submodule of submodules) {
+      const inside = relative(submodule.absolute, target);
+      if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) continue;
+      report(
+        `build input ${input} lies inside submodule ${submodule.path}: a clone without submodules has an empty directory there and nothing at build time may read it (use a pinned image digest instead)`,
+      );
+      break;
+    }
+  }
+}
+
 export function checkCompose(dir) {
   const errors = [];
   const records = [];
   let files;
   try {
     files = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.yml'))
-      .map((entry) => entry.name)
+      .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
+      .map((entry) => join(dir, entry.name))
       .sort();
   } catch (error) {
     return {
@@ -94,18 +266,34 @@ export function checkCompose(dir) {
       fragments: 0,
     };
   }
+  const stackDir = join(dir, '..');
+  const rootPath = findRoot(stackDir);
+  const submodules = readSubmodules(stackDir);
+  const loaded = loadFiles(rootPath ? [...files, rootPath] : files, errors);
+  const judged = loaded.filter((item) => item.path !== rootPath);
+  const root = rootPath ? loaded.find((item) => item.path === rootPath) : undefined;
+  if (root && root.failure !== undefined) {
+    errors.push(`${root.file}: -: cannot read or parse fragment: ${root.failure}`);
+  }
+  if (root && isMapping(root.document) && isMapping(root.document.services)) {
+    for (const name of Object.keys(root.document.services)) {
+      errors.push(
+        `${root.file}: ${name}: service declared in the root file; it belongs in its own fragment under compose/`,
+      );
+    }
+  }
   let serviceCount = 0;
-  for (const file of files) {
+  for (const item of judged) {
+    const file = item.file;
+    const directory = dirname(item.path);
     const report = (service, message) => {
       errors.push(`${file}: ${service}: ${message}`);
     };
-    let fragment;
-    try {
-      fragment = parse(readFileSync(join(dir, file), 'utf8'));
-    } catch (error) {
-      report('-', `cannot read or parse fragment: ${errorDetail(error)}`);
+    if (item.failure !== undefined) {
+      report('-', `cannot read or parse fragment: ${item.failure}`);
       continue;
     }
+    const fragment = item.document;
     if (!isMapping(fragment)) {
       report('-', 'fragment is not a YAML mapping');
       continue;
@@ -134,6 +322,16 @@ export function checkCompose(dir) {
       for (const nameWithDefault of credentialDefaults(definition)) {
         serviceReport(`credential interpolation ${nameWithDefault} must not define a default`);
       }
+      checkConnectionStrings(service, serviceReport);
+      checkCommands(service, serviceReport);
+      if (service.build !== undefined && service.build !== null) {
+        if (typeof service.image === 'string' && !service.image.includes('${')) {
+          serviceReport(
+            `fixed image name ${service.image} on a built service; leave image out so each compose project tags its own build`,
+          );
+        }
+        checkBuildInputs(service.build, directory, submodules, serviceReport);
+      }
     }
   }
   // One-shot wiring is checked after all fragments have been read.
@@ -154,7 +352,7 @@ export function checkCompose(dir) {
       );
     }
   }
-  return { errors, services: serviceCount, fragments: files.length };
+  return { errors, services: serviceCount, fragments: judged.length };
 }
 
 function runCli() {

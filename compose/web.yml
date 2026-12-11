@@ -1,6 +1,5 @@
 services:
   web:
-    image: document-translator-web
     build:
       context: ..
       dockerfile: apps/web/Dockerfile

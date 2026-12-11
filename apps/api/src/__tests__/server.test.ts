@@ -3,6 +3,25 @@ import { reportError } from '../error-reporter';
 import type { AppDatabase } from '../db';
 import type { AuthService } from '../auth';
 
+import { CustomAuthService, type AuthDatabase } from '@document-translator/auth/custom';
+
+// A real session: the real auth service over an in-memory session store issues the token, so the users
+// endpoints are reached the way a signed-in client reaches them (no mock that accepts any bearer).
+async function signedInAuth(): Promise<{ auth: AuthService; headers: { authorization: string } }> {
+  const sessions = new Map<string, { user: never; provider: string; expiresAt: Date }>();
+  const user = { id: 'user_1', email: 'staff@example.com', name: null, createdAt: new Date(), updatedAt: new Date() };
+  const store = {
+    createPasswordUser: async () => user,
+    createAuthSession: async (input: { tokenHash: string; provider: string; expiresAt: Date }) => {
+      sessions.set(input.tokenHash, { user: user as never, provider: input.provider, expiresAt: input.expiresAt });
+    },
+    findAuthSessionByTokenHash: async (tokenHash: string) => sessions.get(tokenHash) ?? null,
+  } as unknown as AuthDatabase;
+  const auth = new CustomAuthService(store);
+  const session = await auth.registerWithPassword({ email: 'staff@example.com', password: 'password123' });
+  return { auth, headers: { authorization: `Bearer ${session.token}` } };
+}
+
 jest.mock('../error-reporter', () => ({
   reportError: jest.fn(),
 }));
@@ -147,37 +166,44 @@ describe('NestJS server', () => {
     await app.close();
   });
 
-  it('GET /api/users returns the list', async () => {
+  it('GET /api/users returns the list to a signed-in client and 401 without a session', async () => {
+    const { auth, headers } = await signedInAuth();
     const app = await buildServer({
       database: fakeDatabase,
-      auth: fakeAuth,
+      auth,
       corsOrigin: '*',
       logLevel: 'silent',
     });
-    const res = await app.getHttpAdapter().getInstance().inject({
-      method: 'GET',
-      url: '/api/users',
-    });
+    const http = app.getHttpAdapter().getInstance();
+    const res = await http.inject({ method: 'GET', url: '/api/users', headers });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ users: [] });
+    const anonymous = await http.inject({ method: 'GET', url: '/api/users' });
+    expect(anonymous.statusCode).toBe(401);
     await app.close();
   });
 
   it('POST /api/users returns 400 for invalid input without reporting an error', async () => {
+    const { auth, headers } = await signedInAuth();
     const app = await buildServer({
       database: fakeDatabase,
-      auth: fakeAuth,
+      auth,
       corsOrigin: '*',
       logLevel: 'silent',
     });
-    const res = await app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method: 'POST',
-        url: '/api/users',
-        payload: { email: 'not-an-email' },
-      });
+    const http = app.getHttpAdapter().getInstance();
+    const anonymous = await http.inject({
+      method: 'POST',
+      url: '/api/users',
+      payload: { email: 'not-an-email' },
+    });
+    expect(anonymous.statusCode).toBe(401);
+    const res = await http.inject({
+      method: 'POST',
+      url: '/api/users',
+      headers,
+      payload: { email: 'not-an-email' },
+    });
 
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toBe('validation failed');
