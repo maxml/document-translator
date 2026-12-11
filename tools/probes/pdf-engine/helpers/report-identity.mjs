@@ -102,7 +102,7 @@ export function extraInputs(calls, baselineEnvNames) {
       seenArgv.add(key);
       argvs.push(c.argv);
     }
-    for (const n of c.envNames) if (!base.has(n)) extra.add(n);
+    for (const n of c.envNames) if (!base.has(n) && !n.startsWith('PROBE_')) extra.add(n);
     if (c.stdinBytes !== Buffer.byteLength(String(c.src ?? ''), 'utf8')) stdinOnlyText = false;
   }
   return { argvs, extraEnv: [...extra].sort(), stdinOnlyText };
@@ -127,7 +127,7 @@ const ascii = (s) =>
   String(s).replace(/[^\x20-\x7e]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
 
 export function formatIdentity({ label, records, baselineEnv }) {
-  const calls = mergeRecords(records);
+  const calls = records;
   const rep = repeatStats(calls);
   const inputs = extraInputs(calls, baselineEnv);
   const args = inputs.argvs.length > 0 ? inputs.argvs[0].slice(1).map(ascii).join(' ') : '';
@@ -165,7 +165,7 @@ function main(args) {
   if (cmd === 'identity' && rest.length === 3) {
     const [label, envFile, log] = rest;
     const baselineEnv = readFileSync(envFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    return formatIdentity({ label, records: readLog(log), baselineEnv });
+    return formatIdentity({ label, records: mergeRecords(readLog(log)), baselineEnv });
   }
   if (cmd === 'compare' && rest.length === 2) {
     const a = mergeRecords(readLog(rest[0]));
@@ -184,7 +184,8 @@ function main(args) {
     let src;
     let most = 0;
     for (const [s, n] of countBySrc(calls)) {
-      if (n > most) {
+      if (timeoutObservation(calls, s).answered > 0) continue;
+      if (most === 0 || n < most) {
         most = n;
         src = s;
       }
