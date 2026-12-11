@@ -19,7 +19,6 @@ function requireString(item: QueueItem, field: string): string {
     throw new QueueError(
       'invalid_item',
       `${item.kind} item needs a non-empty string data.${field}`,
-      { kind: item.kind, field },
     );
   }
   return value;
@@ -29,9 +28,7 @@ function requireString(item: QueueItem, field: string): string {
 export function singletonKeyFor(item: QueueItem): string | null {
   const data: unknown = item.data;
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    throw new QueueError('invalid_item', `${item.kind} item data must be an object`, {
-      kind: item.kind,
-    });
+    throw new QueueError('invalid_item', `${item.kind} item data must be an object`);
   }
   switch (item.kind) {
     case 'unit': {
@@ -54,9 +51,7 @@ export async function enqueueItem(
   item: QueueItem,
 ): Promise<EnqueueResult> {
   if (!deps.kinds.has(item.kind)) {
-    throw new QueueError('unknown_kind', `no handler registered for kind ${item.kind}`, {
-      kind: item.kind,
-    });
+    throw new QueueError('unknown_kind', `no handler registered for kind ${item.kind}`);
   }
   const key = singletonKeyFor(item);
   if (key === null) {

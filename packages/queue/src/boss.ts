@@ -82,7 +82,7 @@ export function createBoss(databaseUrl: string, tuning: BossTuning): Boss {
         });
       }
     } catch (err) {
-      await boss.stop({ graceful: false, wait: true }).catch(() => {});
+      await boss.stop({ graceful: false }).catch(() => {});
       throw err;
     }
     instance = boss;
@@ -102,7 +102,7 @@ export function createBoss(databaseUrl: string, tuning: BossTuning): Boss {
     async stop() {
       if (instance === null || !ready) return;
       ready = false;
-      await instance.stop({ graceful: false, wait: true });
+      await instance.stop({ graceful: false });
     },
     async send(tx, kind, data, singletonKey) {
       const boss = need();

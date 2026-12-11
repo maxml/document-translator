@@ -7,12 +7,11 @@
     "noEmit": true,
     "esModuleInterop": true,
     "types": ["node"],
-    "baseUrl": "../..",
     "paths": {
-      "@document-translator/db": ["packages/db/src/index.ts"],
-      "@document-translator/config": ["packages/config/src/index.ts"],
-      "@document-translator/ledger": ["packages/ledger/src/index.ts"],
-      "@document-translator/ledger/fencing": ["packages/ledger/src/fencing.ts"]
+      "@document-translator/db": ["../db/src/index.ts"],
+      "@document-translator/config": ["../config/src/index.ts"],
+      "@document-translator/ledger": ["../ledger/src/index.ts"],
+      "@document-translator/ledger/fencing": ["../ledger/src/fencing.ts"]
     }
   },
   "include": ["src/**/*", "testing.ts"],
