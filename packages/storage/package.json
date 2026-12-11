@@ -1,0 +1,39 @@
+{
+  "name": "@document-translator/storage",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.js",
+    "test:int": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config int/jest.config.js",
+    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config e2e/jest.config.js"
+  },
+  "dependencies": {
+    "@document-translator/shared-types": "workspace:^1.0.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/storage": "1.0.0",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@swc/jest": "0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "26.6.11",
+    "jest": "^30.5.2",
+    "typescript": "~6.0.3",
+    "yaml": "2.9.1"
+  }
+}
