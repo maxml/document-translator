@@ -94,13 +94,16 @@ describe('R1 entry gate, history mode: every line ever added in any commit is ju
     assert.ok(noTerm(r));
   });
 
-  it('F4b an annotated tag message that holds a listed path is refused', () => {
+  // Round 2: the tag is named, as the scope decision requires for anything that becomes public.
+  it('F4b an annotated tag message that holds a listed path is refused when the tag is named', () => {
     const dir = repo();
     writeFiles(dir, { 'a.txt': 'clean\n' });
     commitAll(dir, 'clean');
     git(dir, 'tag', '-a', 'v1', '-m', `built in ${TERMS.path}`);
-    const r = gate(dir, ['--history']);
-    assert.notEqual(r.code, 0, 'a tag message enters the public history unjudged');
+    const r = gate(dir, ['--history', '--ref=v1']);
+    assert.equal(r.code, 1, 'a tag message enters the public history unjudged');
+    assert.ok(r.json.findings.some((f) => f.rule === 'machine-path'));
+    assert.ok(noTerm(r));
   });
 
   it('F3b a file name in history that holds a private name is refused', () => {
@@ -182,7 +185,7 @@ describe('R1 record checker', () => {
   });
 
   it('C6 a two-part version without a registry read date fails', () => {
-    const r = check(ctx('We compared alpha 12.41 with beta.'));
+    const r = check(ctx('We compared `alpha` 12.41 with beta.'));
     assert.equal(r.code, 1);
     assert.ok(r.json.findings.some((f) => f.part === 'registry-date'));
   });

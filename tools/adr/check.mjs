@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECTION_NAMES, DECISION_SUBSECTIONS, FRONT_FIELDS, RECORD_NAME_RE, parseFront, parseHeadings, sectionText, slugOf, listRecordFiles, readText, recordNumber } from './records.mjs';
@@ -224,6 +224,187 @@ function runRequire(number, ids) {
   return { ok: findings.length === 0, findings };
 }
 
+const NUMBER_RE = /(?<![\d.\w])\d+(?:\.\d+)?(?![\d\w]|\.\d)/g;
+
+function resultRows(text) {
+  const headings = parseHeadings(text);
+  const heading = headings.find(item => item.level === 2 && item.text === 'Questions asked and results');
+  if (!heading) return [];
+  const lines = sectionText(text, heading).split(/\r?\n/);
+  const tableLines = lines.map(line => line.trim()).filter(line => line.startsWith('|'));
+  if (tableLines.length === 0) return [];
+  const splitCells = line => line.split('|').slice(1, -1).map(cell => cell.trim());
+  const header = splitCells(tableLines[0]).map(cell => cell.toLowerCase());
+  const resultIndex = header.indexOf('result') >= 0 ? header.indexOf('result') : header.length - 1;
+  const outputIndex = header.indexOf('output');
+  return tableLines.slice(2).map(row => {
+    const cells = splitCells(row);
+    const numbers = new Map();
+    for (const written of (cells[resultIndex] ?? '').match(NUMBER_RE) ?? []) {
+      if (!numbers.has(Number(written))) numbers.set(Number(written), written);
+    }
+    const citation = outputIndex < 0 ? null : (cells[outputIndex] ?? '').trim();
+    return { question: cells[0] ?? '', numbers, citation };
+  });
+}
+
+function regularFiles(directory) {
+  let entries;
+  try {
+    entries = readdirSync(directory);
+  } catch {
+    return [];
+  }
+  const files = [];
+  for (const entry of entries) {
+    const target = path.join(directory, entry);
+    const stats = statSync(target);
+    if (stats.isDirectory()) {
+      files.push(...regularFiles(target));
+    } else if (stats.isFile()) {
+      files.push(target);
+    }
+  }
+  return files;
+}
+
+function parseCitation(citation) {
+  const references = [];
+  if (typeof citation !== 'string') return references;
+  for (const part of citation.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed === '') continue;
+    const colon = trimmed.indexOf(':');
+    if (colon < 1) continue;
+    const file = trimmed.slice(0, colon).trim();
+    if (file === '') continue;
+    references.push({ file, locator: trimmed.slice(colon + 1).trim() });
+  }
+  return references;
+}
+
+// committed: array of { probe, dir, files } for the probes the record names.
+// Returns the union of cited lines (keyed by file and line number) and the
+// problems found while resolving the references.
+function boundLines(references, committed) {
+  const bound = new Map();
+  const problems = [];
+  const probeNames = committed.map(entry => entry.probe);
+  for (const { file, locator } of references) {
+    let candidates = committed;
+    let wanted = file;
+    const prefixed = committed.find(entry => file.startsWith(`${entry.probe}/`));
+    if (prefixed) {
+      candidates = [prefixed];
+      wanted = file.slice(prefixed.probe.length + 1);
+    }
+    // Collect every match across the candidate probes, not just the first one.
+    const matches = [];
+    for (const entry of candidates) {
+      const hitPath = entry.files.find(candidate =>
+        path.relative(entry.dir, candidate).split(path.sep).join('/') === wanted);
+      if (hitPath) matches.push({ probe: entry.probe, path: hitPath });
+    }
+    if (matches.length === 0) {
+      problems.push(`cited file ${file} is not in the committed output of ${probeNames.join(', ')}`);
+      continue;
+    }
+    if (matches.length > 1) {
+      problems.push(`cited file ${file} is in more than one probe (${matches.map(match => match.probe).join(', ')}); write it as <probe>/${file}`);
+      continue;
+    }
+    const found = matches[0].path;
+    const fileLines = readFileSync(found, 'utf8').split(/\r?\n/);
+    if (fileLines.length > 0 && fileLines.at(-1) === '') fileLines.pop();
+    const count = fileLines.length;
+    const range = /^(\d+)(?:-(\d+))?$/.exec(locator);
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] === undefined ? start : Number(range[2]);
+      if (start < 1 || start > count || end < start) {
+        problems.push(`cites lines ${locator} of ${file}, which are not in the file (${count} lines)`);
+        continue;
+      }
+      for (let number = start; number <= Math.min(end, count); number += 1) {
+        bound.set(`${found}:${number}`, fileLines[number - 1]);
+      }
+      continue;
+    }
+    if (locator.length < 3) {
+      problems.push('cites a needle shorter than 3 characters');
+      continue;
+    }
+    let hit = false;
+    fileLines.forEach((line, index) => {
+      if (line.includes(locator)) {
+        hit = true;
+        bound.set(`${found}:${index + 1}`, line);
+      }
+    });
+    if (!hit) problems.push(`cites "${locator}" in ${file}, which is on no line`);
+  }
+  return { bound, problems };
+}
+
+function runCompare(record) {
+  let files = listRecordFiles(root);
+  if (record !== null) {
+    const selected = files.find(file => file === record || file.startsWith(`${record}-`));
+    if (!selected) {
+      return { ok: false, findings: [{ record, part: 'record-missing', detail: `no record ${record}` }] };
+    }
+    files = [selected];
+  }
+  const findings = [];
+  for (const file of files.filter(file => RECORD_NAME_RE.test(file))) {
+    const text = readText(path.join(root, 'docs', 'adr', file));
+    const rows = resultRows(text);
+    if (rows.every(row => row.numbers.size === 0)) continue;
+    const probes = probesOf(text);
+    if (probes.length === 0) {
+      findings.push({ record: file, part: 'compare-output', detail: 'the record quotes numbers and names no probe' });
+      continue;
+    }
+    const committed = [];
+    for (const probe of probes) {
+      const dir = path.join(root, 'tools', 'probes', probe, 'output');
+      const outputFiles = regularFiles(dir);
+      if (outputFiles.length === 0) {
+        findings.push({ record: file, part: 'compare-output', detail: `probe ${probe} has no committed output` });
+      }
+      committed.push({ probe, dir, files: outputFiles });
+    }
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      if (row.numbers.size === 0) continue;
+      const label = `table row ${index + 1} (${row.question.slice(0, 40)})`;
+      const report = detail => findings.push({ record: file, part: 'compare-output', detail });
+      const references = parseCitation(row.citation);
+      if (references.length === 0) {
+        report(`${label}: quotes numbers and cites no output`);
+        continue;
+      }
+      const { bound, problems } = boundLines(references, committed);
+      for (const problem of problems) report(`${label}: ${problem}`);
+      if (bound.size > 12) {
+        report(`${label}: cites ${bound.size} lines; a row may cite at most 12, so cite the lines that hold its numbers`);
+        continue;
+      }
+      if (problems.length > 0) continue;
+      const boundNumbers = new Set();
+      for (const line of bound.values()) {
+        for (const written of line.match(NUMBER_RE) ?? []) boundNumbers.add(Number(written));
+      }
+      for (const [number, written] of row.numbers) {
+        if (!boundNumbers.has(number)) {
+          report(`${label}: number ${written} is not in the cited lines (${row.citation})`);
+        }
+      }
+    }
+  }
+  return { ok: findings.length === 0, findings };
+}
+
 function parseArguments(args) {
   let json = false;
   let mode = null;
@@ -238,6 +419,14 @@ function parseArguments(args) {
     if (arg === '--template') {
       if (mode !== null) throw new Error('only one mode may be selected');
       mode = 'template';
+      continue;
+    }
+    if (arg === '--compare-output') {
+      if (mode !== null) throw new Error('only one mode may be selected');
+      mode = 'compare';
+      const next = args[index + 1];
+      values = { record: next !== undefined && !next.startsWith('--') ? next : null };
+      if (values.record !== null) index += 1;
       continue;
     }
     if (arg === '--require') {
@@ -260,6 +449,9 @@ function parseArguments(args) {
       throw new Error('--require needs non-empty ids');
     }
     return { json, mode, number: values.number, ids };
+  }
+  if (mode === 'compare') {
+    return { json, mode, record: values.record };
   }
   return { json, mode };
 }
@@ -285,6 +477,9 @@ function emit(result, json, mode) {
   for (const finding of result.findings) {
     process.stdout.write(`${finding.record}: ${finding.part}: ${finding.detail}\n`);
   }
+  if (mode === 'compare' && result.ok) {
+    process.stdout.write('compare-output: no difference\n');
+  }
   process.exitCode = result.ok ? 0 : 1;
 }
 
@@ -297,6 +492,8 @@ function main() {
       result = runTemplate();
     } else if (options.mode === 'require') {
       result = runRequire(options.number, options.ids);
+    } else if (options.mode === 'compare') {
+      result = runCompare(options.record);
     } else {
       result = runRecords();
     }
