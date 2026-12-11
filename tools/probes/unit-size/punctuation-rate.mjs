@@ -33,13 +33,16 @@ function vttFiles(arg) {
 
 const self = process.argv[1] && new URL(resolve(process.argv[1]).replaceAll('\\', '/').replace(/^(?!\/)/, '/'), 'file:///').href;
 if (import.meta.url === self) {
-  const args = process.argv.slice(2);
+  const anonymous = process.argv.includes('--anonymous');
+  const args = process.argv.slice(2).filter((a) => a !== '--anonymous');
   if (args.length === 0) {
-    console.error('Usage: node punctuation-rate.mjs <file.vtt|dir> ...');
+    console.error('Usage: node punctuation-rate.mjs [--anonymous] <file.vtt|dir> ...');
     process.exit(2);
   }
-  for (const file of args.flatMap(vttFiles)) {
+  if (anonymous) console.log('track words marks sentence-ends marks-per-100-words (counts only, tracks named a, b, ... in argument order)');
+  args.flatMap(vttFiles).forEach((file, i) => {
     const r = punctuationRate(trackText(readFileSync(file, 'utf8')));
-    console.log([basename(file), r.words, r.marks, r.sentenceEnds, r.marksPer100Words.toFixed(1)].join('  '));
-  }
+    const name = anonymous ? `track-${String.fromCharCode(97 + i)}` : basename(file);
+    console.log([name, r.words, r.marks, r.sentenceEnds, r.marksPer100Words.toFixed(1)].join('  '));
+  });
 }

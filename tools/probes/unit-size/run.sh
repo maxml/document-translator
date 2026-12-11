@@ -73,4 +73,6 @@ while true; do
   elapsed="$((elapsed + 5))"
 done
 rc=0; node "$HERE/probe.mjs" --url "$URL" --out "$OUT" "$@" || rc=$?
-log "probe finished with exit code $rc"; exit "$rc"
+log "probe finished with exit code $rc"
+if [[ "$rc" -eq 0 ]]; then node "$HERE/summarize.mjs" "$HERE/output" > "$HERE/output/ratio-summary.txt" || log "summary of the committed reports failed"; fi
+exit "$rc"
