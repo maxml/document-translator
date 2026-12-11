@@ -224,6 +224,20 @@ The adapter has no sidecar, because the engine stays unmodified. `engineVersion`
 
 The response check has two rules. The recorded garbage answers of the engine are lists of language names written in the target language, which are not the English names the engine serves, so the rule that compares an answer with the served names does not catch them; the rule on shared numbers, addresses and placeholders does. A source without such tokens is never refused by the second rule, so a garbage answer to a plain sentence passes.
 
+### Memoized engine requests
+
+The memo is two tables (migration folder `20261211130000_memo`) and the package `packages/memo` with three functions: `lookupOrClaim`, `store` and `release`. The package never calls the engine. The application role may select, insert, update and delete both tables and may not alter them. Neither table holds an account or a job id.
+
+The key is the SHA-256 of nine length-prefixed records in this order: key schema version, engine id, image digest, model version (the whole `engineVersion` string of the adapter, which includes the digest, the software version, the language fingerprint and the models checksum), source, target, format, glossary field and the SHA-256 of the core text. A record is the decimal UTF-8 byte length, a colon and the bytes, so two requests that differ in any field never share a key. The core text is the text without its leading and trailing space, tab, carriage return and line feed, in Unicode NFC with every line ending turned into a line feed. The text the engine receives is the core text exactly as given. The boundary whitespace of the request is kept in the claim row, so that `store` returns the engine text with the whitespace of the caller that holds the claim, and a hit returns it with the whitespace of the caller that asks.
+
+A request whose text is empty or only whitespace has nothing to translate. `lookupOrClaim` answers it with a hit that carries the text unchanged, without a database access, without a claim and without a ledger row.
+
+A claim is one row with a lease counted by the database clock from the moment it is taken. It is taken in one statement that succeeds when there is no claim, when the lease has run out, or when the claim belongs to the same queue item at a smaller retry count. After winning a claim the caller reads the entry once more, because the previous holder may have stored it between the first read and the claim; when the entry exists the claim is given up and the answer is a hit. A waiting request polls at the interval it was created with, holds no connection and no transaction between polls, and ends when the entry appears or when it wins the claim. Inside one process the waiters of one key share one timer. `release` and `store` act only on the row that still carries the claim id.
+
+`store` runs in the fenced transaction of the queue. The ledger does not export its fence check, so `store` asks the ledger's public `reserve` with an input that is rejected before any query: a transaction that is not fenced is refused with `not_fenced`, any other answer means it is fenced. The same function refuses a transaction that is not READ COMMITTED with `isolation_not_supported`.
+
+The error catalogue of the package (`memoMessages`, each code with a message and a next step) lives in the package and is not exported from its index; the shared catalogue of the shared-types package does not list these codes yet.
+
 ### Accounts, sessions and the administrator role
 
 Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.
