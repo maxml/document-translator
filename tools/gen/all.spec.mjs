@@ -36,6 +36,7 @@ test.each([
 ])('one character changed by hand in %s fails the check and names the file', (file, edit) => {
   const dir = copyOfRepo();
   try {
+    write(dir, 'apps/api/src/billing/billing.module.ts', 'export class BillingModule {}\n');
     expect(gen('all.mjs', dir).status).toBe(0);
     git(dir, 'add', '-A');
     git(dir, 'commit', '-q', '-m', 'generated');

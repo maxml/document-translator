@@ -58,13 +58,11 @@ export function copyOfRepo() {
     '-co',
     '--exclude-standard',
     '--',
-    'apps',
     'packages',
     'docs',
     'tools/gen',
     'PROMPTS.md',
     'DECISIONS.md',
-    '.env.example',
     'package.json',
     'pnpm-workspace.yaml',
     'pnpm-lock.yaml',
@@ -80,6 +78,19 @@ export function copyOfRepo() {
   git(dir, 'init', '-q');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'base');
+  return dir;
+}
+
+/**
+ * A copy of the repository files the generators read, without the application folders and without
+ * .env.example (their state belongs to other tickets), after one full generation, committed.
+ */
+export function generatedCopy() {
+  const dir = copyOfRepo();
+  const res = gen('all.mjs', dir);
+  if (res.status !== 0) throw new Error(`generation of the copy failed: ${res.err}`);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'generated');
   return dir;
 }
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
-import { cleanup, copyOfRepo, gen, read, repoRoot, write } from './testkit.mjs';
+import { cleanup, copyOfRepo, gen, generatedCopy, read, repoRoot, write } from './testkit.mjs';
 
 const EXTRA_SLICE = `import { defineSlice } from './slice';
 
@@ -28,13 +28,47 @@ function declaredVariables() {
   return JSON.parse(res.stdout);
 }
 
-test('the committed .env.example is what the generator makes from the slices', () => {
-  const res = gen('env-example.mjs', repoRoot, '--check');
-  expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+test('the file the generator makes from the slices passes its own check', () => {
+  const dir = generatedCopy();
+  try {
+    const res = gen('env-example.mjs', dir, '--check');
+    expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('a variable of the current file that no slice declares fails generation and is named', () => {
+  const dir = copyOfRepo();
+  try {
+    write(dir, '.env.example', '# Ports.\nAPI_PORT=4000\nWEB_PORT=3000\nDB_HOST=postgres\n');
+    for (const args of [[], ['--check']]) {
+      const res = gen('env-example.mjs', dir, ...args);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('API_PORT');
+      expect(res.err).toContain('WEB_PORT');
+      expect(res.err).not.toContain('DB_HOST');
+    }
+    expect(read(dir, '.env.example')).toContain('API_PORT=4000');
+    // Declaring the variables in a slice ends the failure.
+    write(
+      dir,
+      'packages/config/src/slices/ports.ts',
+      EXTRA_SLICE.replace('extraSlice', 'portsSlice')
+        .replace('EXTRA_WITHOUT_LOCAL', 'API_PORT')
+        .replace('EXTRA_WITH_LOCAL', 'WEB_PORT'),
+    );
+    expect(gen('env-example.mjs', dir).status).toBe(0);
+    expect(read(dir, '.env.example')).toContain('WEB_PORT=abc');
+  } finally {
+    cleanup(dir);
+  }
 });
 
 test('the file lists every declared variable with its comment and a value only where the slice has one', () => {
-  const text = read(repoRoot, '.env.example');
+  const copy = generatedCopy();
+  const text = read(copy, '.env.example');
+  cleanup(copy);
   const lines = text.split('\n');
   expect(lines[0]).toMatch(/^# Copy this file to \.env/);
   const declared = declaredVariables();
@@ -51,7 +85,7 @@ test('the file lists every declared variable with its comment and a value only w
 });
 
 test('a variable added to a slice makes the check fail until the file is regenerated', () => {
-  const dir = copyOfRepo();
+  const dir = generatedCopy();
   try {
     expect(gen('env-example.mjs', dir, '--check').status).toBe(0);
     write(dir, 'packages/config/src/slices/extra.ts', EXTRA_SLICE);
@@ -87,9 +121,9 @@ test('a variable declared in two slices fails and names both files', () => {
 });
 
 test('a hand edit of the file is found by the check', () => {
-  const dir = copyOfRepo();
+  const dir = generatedCopy();
   try {
-    write(dir, '.env.example', `${read(dir, '.env.example')}API_PORT=4000\n`);
+    write(dir, '.env.example', read(dir, '.env.example').replace('POSTGRES_DB=', 'POSTGRES_DB=x'));
     expect(gen('env-example.mjs', dir, '--check').status).not.toBe(0);
   } finally {
     cleanup(dir);

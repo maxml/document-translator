@@ -109,9 +109,28 @@ test('the generated import of a barrel points at the added file', () => {
   }
 });
 
-test('a file that does not follow a convention, or sits under a generated folder, is not registered', () => {
+test.each([
+  ['a module file whose name differs from its folder', 'apps/api/src/accounts/users.module.ts'],
+  ['a second module file in a feature folder', 'apps/api/src/billing/other.module.ts'],
+])('%s fails generation and the path is named', (_name, path) => {
   const dir = tmpRepo({
-    'apps/api/src/billing/other.module.ts': 'export {};\n',
+    'apps/api/src/billing/billing.module.ts': 'export {};\n',
+    [path]: 'export {};\n',
+  });
+  try {
+    for (const args of [[], ['--check']]) {
+      const res = gen('barrels.mjs', dir, ...args);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain(path);
+    }
+    expect(changedPaths(dir)).toEqual([]);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('a file under a generated folder, an index and a spec file are not registered and not an error', () => {
+  const dir = tmpRepo({
     'apps/api/src/generated/generated.module.ts': 'export {};\n',
     'packages/shared-types/src/errors/index.ts': 'export {};\n',
     'packages/shared-types/src/errors/auth.spec.ts': 'export {};\n',
