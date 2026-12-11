@@ -42,6 +42,7 @@ test.each(KINDS.map((kind) => [kind.rootFile, kind]))(
       const fragment = [
         `section: ${section ?? heading}`,
         `replaces: ${heading}`,
+        `marker: ${line}`,
         '',
         replacement,
         '',
@@ -55,10 +56,12 @@ test.each(KINDS.map((kind) => [kind.rootFile, kind]))(
         (dir) => {
           const res = gen('docs.mjs', dir);
           const text = res.status === 0 ? read(dir, kind.rootFile) : '';
+          const kept = new Set(text.split('\n'));
+          const lost = base.split('\n').filter((l) => l !== '' && l !== line && !kept.has(l));
           return {
             status: res.status,
             err: res.err.trim(),
-            replaced: text.includes(replacement) && !text.includes(line),
+            replaced: text.includes(replacement) && !text.includes(line) && lost.length === 0,
           };
         },
       );
