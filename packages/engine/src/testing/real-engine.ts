@@ -1,7 +1,8 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 export interface RealEngine {
   url: string;
@@ -13,6 +14,8 @@ export interface RealEngine {
 const REPO_ROOT = resolve(__dirname, '../../../..');
 const ENV_KEYS = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONFIG', 'XDG_RUNTIME_DIR', 'TMPDIR'];
 const started = new Set<string>();
+// The runner's HOME can be read-only and docker writes its client config there: use a directory of our own.
+const DOCKER_CONFIG = mkdtempSync(join(tmpdir(), 'dt028-docker-config-'));
 
 const tail = (text: string): string => text.slice(-2000);
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -34,6 +37,7 @@ export function dockerEnv(): Record<string, string> {
     const value = process.env[key];
     if (value !== undefined) env[key] = value;
   }
+  env.DOCKER_CONFIG = DOCKER_CONFIG;
   return env;
 }
 

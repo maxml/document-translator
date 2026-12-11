@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from '@jest/globals';
+import { describe, it, expect, beforeAll, afterAll } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,11 +12,16 @@ const ENV_KEYS = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONFIG', 'XDG_RUNTIME_D
 const HEX64 = /\b[0-9a-fA-F]{64}\b/;
 const TEST_TIMEOUT = 1_800_000;
 
+// The runner's HOME can be read-only and docker writes its client config there: use a directory of our own.
+const DOCKER_CONFIG = mkdtempSync(join(tmpdir(), 'dt028-docker-config-'));
+afterAll(() => rmSync(DOCKER_CONFIG, { recursive: true, force: true }));
+
 function explicitEnv() {
   const env = {};
   for (const key of ENV_KEYS) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
+  env.DOCKER_CONFIG = DOCKER_CONFIG;
   return env;
 }
 

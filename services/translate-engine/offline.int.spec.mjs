@@ -1,10 +1,16 @@
 import { describe, it, expect, afterAll } from '@jest/globals';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const ROOT = process.cwd();
 const MAX_BUFFER = 64 * 1024 * 1024;
 const TIMEOUT = 1_500_000;
+
+// The runner's HOME can be read-only and docker writes its client config there: use a directory of our own.
+const DOCKER_CONFIG = mkdtempSync(join(tmpdir(), 'dt028-docker-config-'));
 
 function explicitEnv() {
   const env = {};
@@ -19,6 +25,7 @@ function explicitEnv() {
   for (const key of keys) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
+  env.DOCKER_CONFIG = DOCKER_CONFIG;
   return env;
 }
 
@@ -33,25 +40,60 @@ function docker(args, options = {}) {
   });
 }
 
-function ids(kind) {
-  const result =
-    kind === 'containers'
-      ? docker(['ps', '-aq', '--no-trunc'])
-      : docker(['network', 'ls', '-q', '--no-trunc']);
-  expect(result.status).toBe(0);
-  return (result.stdout ?? '').split(/\r?\n/).filter(Boolean).sort();
-}
-
 const created = { containers: [], networks: [] };
 
 afterAll(() => {
   for (const id of created.containers) docker(['rm', '-f', id]);
   for (const id of created.networks) docker(['network', 'rm', id]);
+  rmSync(DOCKER_CONFIG, { recursive: true, force: true });
 });
+
+// Everything offline-start.sh creates carries this text in the name of the container or network, or in the
+// image tag it runs (contract.md): that is how the test attributes objects to the script on a shared host.
+const SCRIPT_MARK = 'translate-engine-offline';
+
+// Objects created between two instants, read from the daemon's event log: [{ type, id, name, image }].
+function createdBetween(since, until) {
+  const result = docker(['events', '--since', String(since), '--until', String(until), '--format', '{{json .}}']);
+  expect(result.status).toBe(0);
+  return (result.stdout ?? '')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((event) => event.Action === 'create' && (event.Type === 'container' || event.Type === 'network'))
+    .map((event) => ({
+      type: event.Type,
+      id: event.Actor.ID,
+      name: event.Actor.Attributes.name ?? '',
+      image: event.Actor.Attributes.image ?? '',
+    }));
+}
+
+const exists = (type, id) =>
+  docker(type === 'container' ? ['container', 'inspect', id] : ['network', 'inspect', id]).status === 0;
 
 describe('the engine starts, reports healthy and translates with no route out', () => {
   it('removes only what offline-start.sh creates', () => {
-    const before = { containers: ids('containers'), networks: ids('networks') };
+    // On a shared host other jobs start and stop containers at any time, so the whole host is never compared.
+    // Two things are attributed instead: canaries this test creates (they must survive the script), and the
+    // objects the script creates, found in the daemon's event log by the mark in their name or image.
+    const suffix = randomBytes(4).toString('hex');
+    const images = docker(['image', 'ls', '-q', '--no-trunc']);
+    expect(images.status).toBe(0);
+    const anyImage = (images.stdout ?? '').split(/\r?\n/).filter(Boolean)[0];
+    expect(anyImage).toBeDefined();
+    const canaryContainer = docker(['create', '--name', `dt028-canary-${suffix}`, anyImage]);
+    expect(canaryContainer.status).toBe(0);
+    created.containers.push(canaryContainer.stdout.trim());
+    const canaryNetwork = docker(['network', 'create', `dt028-canary-net-${suffix}`]);
+    expect(canaryNetwork.status).toBe(0);
+    created.networks.push(canaryNetwork.stdout.trim());
+    const canaries = [
+      ['container', canaryContainer.stdout.trim()],
+      ['network', canaryNetwork.stdout.trim()],
+    ];
+
+    const since = Math.floor(Date.now() / 1000) - 1;
     const result = spawnSync('bash', ['services/translate-engine/offline-start.sh'], {
       encoding: 'utf8',
       cwd: ROOT,
@@ -60,10 +102,17 @@ describe('the engine starts, reports healthy and translates with no route out', 
       timeout: TIMEOUT,
     });
     expect(result.status).toBe(0);
-    const after = { containers: ids('containers'), networks: ids('networks') };
-    expect(after.containers).toEqual(before.containers);
-    expect(after.networks).toEqual(before.networks);
-    for (const id of before.containers) expect(after.containers).toContain(id);
+    const until = Math.floor(Date.now() / 1000) + 1;
+
+    const ours = createdBetween(since, until).filter(
+      (object) => object.name.includes(SCRIPT_MARK) || object.image.includes(SCRIPT_MARK),
+    );
+    // The script must have created at least a network, the engine container and a helper container,
+    // or an empty list would make the rest of the test pass without looking at anything.
+    expect(ours.filter((object) => object.type === 'network').length).toBeGreaterThanOrEqual(1);
+    expect(ours.filter((object) => object.type === 'container').length).toBeGreaterThanOrEqual(2);
+    for (const object of ours) expect([object.type, exists(object.type, object.id)]).toEqual([object.type, false]);
+    for (const [type, id] of canaries) expect([type, exists(type, id)]).toEqual([type, true]);
   });
 
   it('starts and translates on an internal network without downloading models', async () => {

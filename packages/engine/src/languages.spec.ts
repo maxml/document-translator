@@ -19,6 +19,14 @@ const pairs: [string, string][] = [
   ['en', 'xx'],
 ];
 
+// The list the table tests run against: fr exists but can be neither a source nor a target of en.
+const restrictedLanguages = [
+  { code: 'en', name: 'English', targets: ['uk', 'de'] },
+  { code: 'uk', name: 'Ukrainian', targets: ['en'] },
+  { code: 'de', name: 'German', targets: ['en'] },
+  { code: 'fr', name: 'French', targets: [] },
+];
+
 const customLanguages = [
   { code: 'en', name: 'English', targets: ['fr'] },
   { code: 'fr', name: 'French', targets: ['en'] },
@@ -30,6 +38,7 @@ describe('an unsupported pair is refused before any translate call', () => {
 
   beforeEach(async () => {
     stub = await startStubEngine();
+    stub.setLanguages(restrictedLanguages);
     adapter = createEngineAdapter({ baseUrl: stub.url, ...args });
   });
 

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 const ROOT = process.cwd();
+const DOCKER_CONFIG = mkdtempSync(join(tmpdir(), 'dt028-docker-config-'));
 const ENGINE_DIR = 'services/translate-engine';
 const DOCKERFILE = `${ENGINE_DIR}/Dockerfile`;
 const COMPOSE = 'compose/translate-engine.yml';
@@ -33,7 +34,8 @@ function run(command, args = [], options = {}) {
     cwd: ROOT,
     timeout: 10 * 60 * 1000,
     ...options,
-    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' },
+    // A docker call inside a script must not write to the runner's read-only HOME.
+    env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', DOCKER_CONFIG },
   });
 }
 function tempTree() {
@@ -66,13 +68,9 @@ function labelValue(labels, key) {
     : (labels ?? {});
   return map[key] === undefined ? undefined : String(map[key]);
 }
-function composeCheck(tmp, widen) {
-  if (widen) {
-    copyTree(join(ROOT, 'compose'), join(tmp, 'compose'));
-    const root = 'docker-compose.yml';
-    if (existsSync(join(ROOT, root))) copyTree(join(ROOT, root), join(tmp, root));
-  }
-  return run(process.execPath, ['tools/submodules/compose-check.mjs', '--dir', tmp]);
+// --dir is the directory that holds the compose fragments, so the copy's compose/ directory is passed.
+function composeCheck(tmp) {
+  return run(process.execPath, ['tools/submodules/compose-check.mjs', '--dir', join(tmp, 'compose')]);
 }
 
 describe('the engine container is pinned and checked', () => {
@@ -137,15 +135,19 @@ describe('the engine container is pinned and checked', () => {
   it('passes compose-check on the repository and fails once health.probe is removed', () => {
     expectExit(run(process.execPath, ['tools/submodules/compose-check.mjs']), true);
     withTree((tmp) => {
-      let control = composeCheck(tmp, false);
-      if (control.status !== 0) control = composeCheck(tmp, true);
+      // The control must have looked at the engine fragment: the checker prints how many services it read,
+      // and a run over a directory without fragments would also exit 0.
+      const control = composeCheck(tmp);
       expectExit(control, true);
+      expect(control.stdout).toMatch(/\(1 services? in 1 fragments?\)/);
       const file = join(tmp, COMPOSE);
       const before = readFileSync(file, 'utf8');
       expect(before).toContain('health.probe');
       const kept = before.split('\n').filter((l) => !l.includes('health.probe'));
       writeFileSync(file, kept.join('\n'));
-      expectExit(composeCheck(tmp, false), false);
+      const mutant = composeCheck(tmp);
+      expectExit(mutant, false);
+      expect(mutant.stdout).toContain('translate-engine');
     });
   });
 
