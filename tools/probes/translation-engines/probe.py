@@ -36,6 +36,15 @@ def timed_call(engine, text, source, target, fmt):
 
 def run_passage(engine, passage, source, target):
     fmt = passage["format"]
+    load_s = 0.0
+    load_error = None
+    if hasattr(engine, "load"):
+        start = time.perf_counter()
+        try:
+            engine.load(source, target)
+        except Exception as exc:
+            load_error = repr(exc)
+        load_s = round(time.perf_counter() - start, 3)
     first = timed_call(engine, passage["text"], source, target, fmt)
     second = timed_call(engine, passage["text"], source, target, fmt)
     return {
@@ -43,9 +52,10 @@ def run_passage(engine, passage, source, target):
         "target": target,
         "format": fmt,
         "latency_s": [first[2], second[2]],
+        "load_s": load_s,
         "output": first[0],
         "output_second_call": second[0],
-        "error": first[1] or second[1],
+        "error": load_error or first[1] or second[1],
     }
 
 

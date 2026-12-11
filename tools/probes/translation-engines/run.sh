@@ -129,11 +129,17 @@ for engine in $ENGINES; do
   cp -- "$OUT/out-$engine.json" "$WORK/compare/"
 done
 
+differs=0
 if "$PYTHON" summarize.py --passages samples/passages.json --samples "$WORK/compare" --check output/results.tsv; then
-  differs=0
+  :
 else
   differs=1
 fi
+for engine in $ENGINES; do
+  if ! "$PYTHON" compare_runs.py "samples/out-$engine.json" "$OUT/out-$engine.json"; then
+    differs=1
+  fi
+done
 
 if (( update )); then
   for engine in $ENGINES; do

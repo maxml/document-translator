@@ -16,6 +16,10 @@ class Engine:
     def translate(self, text: str, source: str, target: str, fmt: str) -> str:
         raise NotImplementedError
 
+    def load(self, source: str, target: str) -> None:
+        """Prepare the engine for a language pair before timing starts."""
+        return None
+
 
 class LibreTranslateEngine(Engine):
     """Engine that calls a LibreTranslate HTTP server."""
@@ -77,7 +81,9 @@ class BergamotEngine(Engine):
                 raise FileNotFoundError(f"missing {prefix}*{suffix} file in {folder}")
             paths.append(os.path.join(folder, found[0]))
         return paths
-    def translate(self, text: str, source: str, target: str, fmt: str) -> str:
+
+    def load(self, source: str, target: str) -> None:
+        """Load the model for a language pair; safe to call more than once."""
         import bergamot
         pair = f"{source}-{target}"
         if pair not in self._models:
@@ -86,6 +92,10 @@ class BergamotEngine(Engine):
                 self._service = bergamot.Service(bergamot.ServiceConfig(numWorkers=2))
             config = _CONFIG.format(model=model, vocab=vocab, lex=lex)
             self._models[pair] = self._service.modelFromConfig(config)
+    def translate(self, text: str, source: str, target: str, fmt: str) -> str:
+        import bergamot
+        self.load(source, target)
+        pair = f"{source}-{target}"
         options = bergamot.ResponseOptions(alignment=False, qualityScores=False, HTML=(fmt == "html"))
         responses = self._service.translate(self._models[pair], bergamot.VectorString([text]), options)
         return responses[0].target.text
@@ -99,8 +109,9 @@ class OpusMtEngine(Engine):
     name = "opus-mt"
     def __init__(self):
         self._loaded = {}
-    def translate(self, text: str, source: str, target: str, fmt: str) -> str:
-        if fmt != "text": raise ValueError("opus-mt supports only the text format")
+
+    def load(self, source: str, target: str) -> None:
+        """Load the tokenizer and model for a language pair; safe to call more than once."""
         import torch, transformers
         name = f"Helsinki-NLP/opus-mt-{source}-{target}"
         if name not in self._loaded:
@@ -108,6 +119,11 @@ class OpusMtEngine(Engine):
                 torch.set_num_threads(4)
             self._loaded[name] = (transformers.MarianTokenizer.from_pretrained(name),
                                   transformers.MarianMTModel.from_pretrained(name))
+    def translate(self, text: str, source: str, target: str, fmt: str) -> str:
+        if fmt != "text":
+            raise ValueError("opus-mt supports only the text format")
+        self.load(source, target)
+        name = f"Helsinki-NLP/opus-mt-{source}-{target}"
         tokenizer, model = self._loaded[name]
         batch = tokenizer([text], return_tensors="pt", padding=True, truncation=True, max_length=512)
         ids = model.generate(**batch, num_beams=4, max_new_tokens=512)
