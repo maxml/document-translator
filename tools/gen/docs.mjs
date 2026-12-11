@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -6,7 +7,17 @@ import { REPO_ROOT, isMain, listFiles, parseArgs, readIfExists, runCli } from '.
 import { KINDS, assemble } from './fragments.mjs';
 import { validateSamplePaths } from './sample-paths.mjs';
 
-export async function generate(root) {
+const sha = (text) => createHash('sha256').update(text).digest('hex');
+
+// The root document is only written over when it is what the last generation left there.
+function handEdit(kind, existing, record, base, text) {
+  if (existing === null || existing === text) return null;
+  const last = record === null ? sha(base) : record.trim();
+  if (sha(existing) === last) return null;
+  return `${kind.rootFile}: differs from what the last generation wrote; move the edit into a fragment under ${kind.dir} (or run with --force to discard it)`;
+}
+
+export async function generate(root, options = {}) {
   const files = {};
   const errors = [];
   for (const kind of KINDS) {
@@ -29,6 +40,12 @@ export async function generate(root) {
     const result = assemble(kind, base, fragments);
     errors.push(...result.errors);
     files[kind.rootFile] = result.text;
+    const recordPath = `${kind.dir}/.root-sha256`;
+    const existing = await readIfExists(join(root, kind.rootFile));
+    const record = await readIfExists(join(root, recordPath));
+    if (record !== null || result.text !== base) files[recordPath] = `${sha(result.text)}\n`;
+    const edit = options.force ? null : handEdit(kind, existing, record, base, result.text);
+    if (edit) errors.push(edit);
   }
   errors.push(...(await validateSamplePaths(root)));
   return { files, errors };
