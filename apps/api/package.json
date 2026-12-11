@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@document-translator/auth": "workspace:^1.0.0",
+    "@document-translator/config": "workspace:^1.0.0",
     "@document-translator/db": "workspace:^1.0.0",
     "@document-translator/logger": "workspace:^1.0.0",
     "@document-translator/shared-types": "workspace:^1.0.0",

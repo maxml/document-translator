@@ -4,6 +4,7 @@ services:
       context: ..
       dockerfile: apps/worker/Dockerfile
     restart: unless-stopped
+    stop_grace_period: 30s
     env_file:
       - path: ../.env.example
       - path: ../.env
@@ -17,7 +18,7 @@ services:
       migrate:
         condition: service_completed_successfully
     labels:
-      health.probe: 'http://worker:4100/healthz/live'
+      health.probe: 'check:worker'
     healthcheck:
       test:
         - CMD
