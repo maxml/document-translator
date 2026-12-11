@@ -1,6 +1,8 @@
 /**
- * The scripts under tools/ are plain ES modules tested as they are: no transform, native ESM, run with
- * `node --experimental-vm-modules node_modules/.bin/jest --config tools/jest.config.cjs`.
+ * The specs under tools/ are ES modules that start the scripts they test as child processes. They are
+ * compiled to CommonJS by @swc/jest so that no Node flag is needed, and they find the repository from
+ * the working directory: run them from the repository root,
+ * `jest --config tools/jest.config.cjs` (the `test:tools` script).
  * Submodule directories under tools/ are never searched.
  * @type {import('jest').Config}
  */
@@ -9,6 +11,10 @@ module.exports = {
   testEnvironment: 'node',
   testMatch: ['**/*.spec.mjs'],
   testPathIgnorePatterns: ['/node_modules/', '/archify/'],
-  transform: {},
+  moduleFileExtensions: ['mjs', 'js', 'json'],
+  transform: {
+    '^.+\\.mjs$': ['@swc/jest', { jsc: { target: 'es2022' }, module: { type: 'commonjs' } }],
+  },
+  coverageProvider: 'istanbul',
   testTimeout: 60000,
 };

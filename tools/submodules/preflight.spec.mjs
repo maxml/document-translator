@@ -3,9 +3,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
+// The specs run from the repository root (see tools/jest.config.cjs).
+const script = join(process.cwd(), 'tools/submodules/preflight.mjs');
 
 function withDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'preflight-'));

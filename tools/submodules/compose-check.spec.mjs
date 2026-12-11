@@ -4,10 +4,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./compose-check.mjs', import.meta.url));
-const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+// The specs run from the repository root (see tools/jest.config.cjs).
+const repoRoot = process.cwd();
+const script = join(repoRoot, 'tools/submodules/compose-check.mjs');
 
 const api = (extra = '') => `services:
   api:

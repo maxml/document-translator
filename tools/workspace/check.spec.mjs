@@ -3,10 +3,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./check.mjs', import.meta.url));
-const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+// The specs run from the repository root (see tools/jest.config.cjs).
+const repoRoot = process.cwd();
+const script = join(repoRoot, 'tools/workspace/check.mjs');
 
 // A minimal workspace that passes: a lock file with the four resolved versions, the api and one package
 // on jest with a transformer that does not type-check, and a web application on vitest.
