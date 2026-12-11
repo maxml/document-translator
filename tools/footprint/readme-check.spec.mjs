@@ -44,7 +44,7 @@ test('the README states the three numbers and the machine of the latest record',
   withTree(
     { 'README.md': readme(), 'docs/evidence/footprint/2026-01-01T000000Z.json': record() },
     (res) => {
-      expect(res.text).toMatch(/ok/);
+      expect(res.text).toMatch(/README matches 2026-01-01T000000Z\.json/);
       expect(res.status).toBe(0);
     },
   );
