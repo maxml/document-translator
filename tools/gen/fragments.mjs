@@ -98,24 +98,34 @@ export function assemble(kind, base, fragments) {
     }
     const { section, replaces, body } = p;
     if (section === 'none') continue;
-    if (!kind.sections.includes(section)) {
+    const hs = headings(text);
+    if (!kind.sections.includes(section) && !hs.some((h) => h.level === 1 && h.text === section)) {
       fail(`unknown section "${section}"`);
       continue;
     }
-    const hs = headings(text);
-    const at = hs.findIndex((h) => h.level === 2 && h.text === section);
+    let at = hs.findIndex((h) => h.level === 2 && h.text === section);
+    if (at === -1) at = hs.findIndex((h) => h.level === 1 && h.text === section);
     if (at === -1) {
       fail(`section "${section}" is not in the base`);
       continue;
     }
-    const next2 = hs.slice(at + 1).find((h) => h.level === 2);
+    if (hs[at].level === 1 && replaces === null) {
+      fail('a fragment cannot be appended under the title; use "replaces"');
+      continue;
+    }
+    const next2 = hs.slice(at + 1).find((h) => h.level <= hs[at].level);
     const secStart = hs[at].start;
     const secEnd = next2 ? next2.start : text.length;
-    if (headings(body).some((h) => h.level <= 2)) {
+    const bh = headings(body);
+    if (bh.some((h) => h.level <= 2)) {
       fail('a fragment may not hold a heading of level 1 or 2');
       continue;
     }
     if (replaces === null) {
+      if (bh.length === 0 || bh[0].start !== 0) {
+        fail('a fragment appended to a section must start with a heading of level 3 or more');
+        continue;
+      }
       const before = text.slice(0, secEnd).replace(/\n*$/, '\n\n');
       const after = text.slice(secEnd);
       text = before + body + (after ? '\n\n' + after : '\n');
@@ -140,13 +150,15 @@ export function assemble(kind, base, fragments) {
       if (text.slice(pos, lineEnd).includes(MARKER)) hits.push([pos, lineEnd]);
       pos = lineEnd + 1;
     }
-    if (hits.length !== 1) {
-      fail(
-        hits.length
-          ? `more than one paragraph with the marker under "${replaces}"`
-          : `no paragraph with the marker under "${replaces}"`,
-      );
+    if (hits.length === 0) {
+      fail(`no paragraph with the marker under "${replaces}"`);
       continue;
+    }
+    for (let i = hits.length - 1; i > 0; i--) {
+      const [a, b] = hits[i];
+      let e = b + 1;
+      if (text[e] === '\n') e = b + 2;
+      text = text.slice(0, a) + text.slice(Math.min(e, text.length));
     }
     text = text.slice(0, hits[0][0]) + body + text.slice(hits[0][1]);
   }
