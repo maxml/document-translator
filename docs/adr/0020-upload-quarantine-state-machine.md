@@ -90,14 +90,14 @@ Released bytes are bound to inspected bytes by a SHA-256 stored at inspection. R
 ## Questions asked and results
 | Question | Option | Result |
 | --- | --- | --- |
-| Q1: Did invariants hold across the scenarios and kill points? | A | Invariants held in all 21 scenarios and 14 kill points; failures 0. |
-| Q2: Was a malicious verdict left without rejection and a block after kills around deletion and the state change? | A | No; both kills end rejected/reject_malware with the sender blocked. |
-| Q3: What happens after a kill following the scan but before the verdict write? | A | Recovery ends rejected/reject_malware with the sender blocked. |
-| Q4: Does a file changed after inspection reach the released volume? | A | No; it ends rejected/reject_integrity and the sender is not blocked. |
-| Q5: What happens when the scanner is down and then returns? | A | The upload waits without a verdict, then recovery releases it as ok. |
-| Q6: What happens to an upload killed before its state change? | A | It is abandoned and the sender is not blocked. |
-| Q7: Does a blocked sender's next upload create bytes? | A | It is refused_account_blocked; quarantine 0, released 0. |
-| Q8: Did the recorded hand-applied mutations preserve the run result? | A | No; both turned the run red with exit 1. |
+| Q1 Did invariants hold across the scenarios and kill points? | A | Invariants held in all 21 scenarios and 14 kill points; failures 0. |
+| Q2 Was a malicious verdict left without rejection and a block after kills around deletion and the state change? | A | No; both kills end rejected/reject_malware with the sender blocked. |
+| Q3 What happens after a kill following the scan but before the verdict write? | A | Recovery ends rejected/reject_malware with the sender blocked. |
+| Q4 Does a file changed after inspection reach the released volume? | A | No; it ends rejected/reject_integrity and the sender is not blocked. |
+| Q5 What happens when the scanner is down and then returns? | A | The upload waits without a verdict, then recovery releases it as ok. |
+| Q6 What happens to an upload killed before its state change? | A | It is abandoned and the sender is not blocked. |
+| Q7 Does a blocked sender's next upload create bytes? | A | It is refused_account_blocked; quarantine 0, released 0. |
+| Q8 Did the recorded hand-applied mutations preserve the run result? | A | No; both turned the run red with exit 1. |
 | Was option B built and run? | B | not run |
 | Was option C built and run? | C | not run |
 | Was option D built and run? | D | not run |

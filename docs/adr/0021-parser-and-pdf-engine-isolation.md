@@ -152,20 +152,20 @@ What transfers is the shape: no tool tells a bomb from a normal file in advance,
 
 | Question | Option | Result |
 | --- | --- | --- |
-| Q1: Does the service inspect as locked down? | A | Yes, read-only root, all capabilities dropped, no-new-privileges, user 65534, 64 processes, 256 MiB, 0 bind mounts and volumes |
-| Q2: Does the service block network access? | A | Yes, ENETUNREACH on the TCP connection to a public address, EAI_AGAIN on the name lookup |
-| Q3: Can a run write to the root file system? | A | No, EROFS on two paths |
-| Q4: Does a process spawning loop stop? | A | Yes, 42 processes started, then EAGAIN, at a limit of 64 |
-| Q5: Is a memory overrun killed? | A | Yes, SIGKILL, oom_kill count 0 to 1 |
-| Q6: Is a run with a deadline ended? | A | Yes, 1500 ms deadline, SIGKILL, timedOut true |
-| Q7: Is a run left by a dead caller killed by pid and start time? | A | Yes, killed, and not alive afterwards |
-| Q8: Is a process that reused the pid left alone? | A | Yes, left alone and alive afterwards, staged reuse |
-| Q9: Does B run in this probe? | B | not run in the committed probe |
-| Q10: Does C run in this probe? | C | not run in the committed probe |
-| Q11: Does D run in this probe? | D | not run in the committed probe |
-| Q12: Does E run in this probe? | E | not run in the committed probe |
-| Q13: Does F run in this probe? | F | not run in the committed probe |
-| Q14: Is a kernel escape from the service tested? | A | No row tests it |
+| Q1 Does the service inspect as locked down? | A | Yes, read-only root, all capabilities dropped, no-new-privileges, user 65534, 64 processes, 256 MiB, 0 bind mounts and volumes |
+| Q2 Does the service block network access? | A | Yes, ENETUNREACH on the TCP connection to a public address, EAI_AGAIN on the name lookup |
+| Q3 Can a run write to the root file system? | A | No, EROFS on two paths |
+| Q4 Does a process spawning loop stop? | A | Yes, 42 processes started, then EAGAIN, at a limit of 64 |
+| Q5 Is a memory overrun killed? | A | Yes, SIGKILL, oom_kill count 0 to 1 |
+| Q6 Is a run with a deadline ended? | A | Yes, 1500 ms deadline, SIGKILL, timedOut true |
+| Q7 Is a run left by a dead caller killed by pid and start time? | A | Yes, killed, and not alive afterwards |
+| Q8 Is a process that reused the pid left alone? | A | Yes, left alone and alive afterwards, staged reuse |
+| Q9 Does B run in this probe? | B | not run in the committed probe |
+| Q10 Does C run in this probe? | C | not run in the committed probe |
+| Q11 Does D run in this probe? | D | not run in the committed probe |
+| Q12 Does E run in this probe? | E | not run in the committed probe |
+| Q13 Does F run in this probe? | F | not run in the committed probe |
+| Q14 Is a kernel escape from the service tested? | A | No row tests it |
 
 ## Not tested
 
