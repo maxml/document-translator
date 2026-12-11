@@ -78,11 +78,20 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
     tempDir,
     put: async (key, source, putOptions) => {
       assertStorageKey(key);
+      let sourceError: Error | undefined;
+      source.on('error', (error: Error) => {
+        if (sourceError === undefined) sourceError = error;
+      });
+
       const space = await readSpace(root);
       const floor = Math.max(floorBytes, Math.ceil((space.totalBytes * floorPercent) / 100));
       const declaredSize = putOptions?.declaredSize;
       if (space.freeBytes < floor || (typeof declaredSize === 'number' && space.freeBytes - declaredSize < floor)) {
         throw new StorageError('storage_full');
+      }
+      if (sourceError !== undefined || source.destroyed || source.errored !== null) {
+        const cause = sourceError ?? source.errored ?? undefined;
+        throw new StorageError('storage_write_failed', { cause });
       }
 
       let size = 0;
@@ -104,8 +113,10 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
       try {
         await disk.put(key.value, body());
       } catch (error) {
+        if (sourceTouched || sourceError !== undefined) {
+          throw new StorageError('storage_write_failed', { cause: sourceError ?? error });
+        }
         if (error instanceof StorageError) throw error;
-        if (sourceTouched) throw new StorageError('storage_write_failed', { cause: error });
         throw error;
       }
       return { size, sha256: hash.digest('hex') };
