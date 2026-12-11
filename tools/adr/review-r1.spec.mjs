@@ -54,6 +54,16 @@ describe('R1 entry gate, tree mode: nothing that holds a term enters with exit 0
     assert.notEqual(r.code, 0, 'a UTF-16 encoded listed path passed');
   });
 
+  it('F8 pin (green): a finding whose path holds a term is never printed, the gate cannot judge instead', () => {
+    const dir = makeTree({ [`material/${TERMS.name}.md`]: `see ${TERMS.path}/x\n` });
+    const text = runTool('entry-gate.mjs', ['material'], { cwd: dir, env: gateEnv });
+    const json = gate(dir, ['material']);
+    for (const r of [text, json]) {
+      assert.equal(r.code, 2);
+      assert.ok(noTerm(r), 'a deny-list term was printed through a file path');
+    }
+  });
+
   for (const name of ['.venv', 'venv', '.next', 'coverage', '.pytest_cache', '.turbo']) {
     it(`F6 the generated directory ${name} is refused as generated-output`, () => {
       const dir = makeTree({ [`material/${name}/f.txt`]: 'x\n' });
