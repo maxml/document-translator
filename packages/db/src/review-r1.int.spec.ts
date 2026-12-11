@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { connect, createTestDatabase, loadDb, migratedDatabase, runMigrationStep, withClient } from '../test/helpers/database';
 import { repoRoot } from '../test/helpers/env';
-import { ensureAccount, eventRows, insertJob, jobRow, tableNames } from '../test/helpers/rows';
+import { accountOf, ensureAccount, eventRows, insertJob, jobRow, tableNames } from '../test/helpers/rows';
 
 type Db = Awaited<ReturnType<typeof migratedDatabase>>;
 type Conn = Awaited<ReturnType<typeof connect>>;
@@ -107,7 +107,7 @@ describe('review r1: the app role cannot bypass the job rules', () => {
     const { createDbClient, getJobStatus } = loadDb();
     const client = createDbClient({ url: db.appUrl });
     try {
-      const status = await getJobStatus(client, id);
+      const status = await getJobStatus(client, await accountOf(mig, id), id);
       expect(status).not.toBeNull();
       const top = Object.entries(status as Record<string, unknown>).filter(([k]) => k !== 'units' && k !== 'lastEvent');
       expect(top.map(([, v]) => v)).toContain('checking');
