@@ -167,9 +167,11 @@ class RerunAgainstTheCommittedRun(unittest.TestCase):
               "  exec) echo 'abc  ./x/model.bin' ;;\n"
               "esac\nexit 0\n" % self.server.server_address[1])
         _stub(bin_dir, "curl", "#!/bin/sh\nexit 0\n")
+        self.scratch = os.path.join(self.tmp.name, "scratch")
+        os.makedirs(self.scratch)
         env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ.get("PATH", ""),
-                   ENGINES="libretranslate", PYTHON=sys.executable,
-                   WORK=os.path.join(self.tmp.name, "work"), LT_WAIT_S="5")
+                   ENGINES="libretranslate", PYTHON=sys.executable, TMPDIR=self.scratch, LT_WAIT_S="5")
+        env.pop("WORK", None)
         self.before = {rel: read(os.path.join(self.probe, rel))
                        for rel in ("samples/out-libretranslate.json", "output/results.tsv")}
         self.proc = subprocess.run(["bash", os.path.join(self.probe, "run.sh")], env=env,
@@ -185,6 +187,11 @@ class RerunAgainstTheCommittedRun(unittest.TestCase):
         """A2: the comparison with the committed table reports a changed number and exits non-zero.
         On aae3a2d run.sh never compares; it exits 0 whatever the rerun produced."""
         self.assertNotEqual(self.proc.returncode, 0, self.proc.stdout[-2000:] + self.proc.stderr[-2000:])
+
+    def test_run_without_work_leaves_no_scratch_behind(self):
+        """run.sh creates WORK with mktemp -d when it is not given and never removes it; a real run leaves
+        the two venvs and the model files there (2.4 GB measured in review), once per run."""
+        self.assertEqual(os.listdir(self.scratch), [])
 
 
 if __name__ == "__main__":
