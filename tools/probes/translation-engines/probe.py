@@ -36,15 +36,12 @@ def timed_call(engine, text, source, target, fmt):
 
 def run_passage(engine, passage, source, target):
     fmt = passage["format"]
-    load_s = 0.0
     load_error = None
     if hasattr(engine, "load"):
-        start = time.perf_counter()
         try:
             engine.load(source, target)
         except Exception as exc:
             load_error = repr(exc)
-        load_s = round(time.perf_counter() - start, 3)
     first = timed_call(engine, passage["text"], source, target, fmt)
     second = timed_call(engine, passage["text"], source, target, fmt)
     return {
@@ -52,7 +49,6 @@ def run_passage(engine, passage, source, target):
         "target": target,
         "format": fmt,
         "latency_s": [first[2], second[2]],
-        "load_s": load_s,
         "output": first[0],
         "output_second_call": second[0],
         "error": load_error or first[1] or second[1],
@@ -64,6 +60,16 @@ def main(argv=None):
     with open(args.passages, encoding="utf-8") as f:
         data = json.load(f)
     engine = make_engine(args.engine, url=args.url, models_dir=args.models)
+    load_s = None
+    if hasattr(engine, "load"):
+        load_s = {}
+        for target in data["targets"]:
+            start = time.perf_counter()
+            try:
+                engine.load(data["source"], target)
+            except Exception:
+                pass
+            load_s[target] = round(time.perf_counter() - start, 3)
     results = []
     for passage in data["passages"]:
         if not engine.supports(passage["format"]):
@@ -72,7 +78,10 @@ def main(argv=None):
             results.append(run_passage(engine, passage, data["source"], target))
     info = dict(engine.info())
     info.update(args.info)
-    doc = {"schema": 1, "engine": engine.name, "engine_info": dict(sorted(info.items())), "results": results}
+    doc = {"schema": 1, "engine": engine.name, "engine_info": dict(sorted(info.items()))}
+    if load_s is not None:
+        doc["load_s"] = load_s
+    doc["results"] = results
     parent = os.path.dirname(args.out)
     if parent:
         os.makedirs(parent, exist_ok=True)
@@ -83,6 +92,9 @@ def main(argv=None):
         a, b = r["latency_s"]
         same = r["output"] is not None and r["output"] == r["output_second_call"]
         print("%s\t%s\t%s\t%s/%s\tidentical=%s\terror=%s" % (engine.name, r["passage"], r["target"], a, b, same, r["error"] or "-"))
+    if load_s is not None:
+        for target, seconds in load_s.items():
+            print("load_s\t%s\t%s" % (target, seconds))
     return 0 if any(r["error"] is None for r in results) else 1
 
 
