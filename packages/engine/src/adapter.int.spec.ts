@@ -2,6 +2,7 @@ import { loadDeadlines } from '../../config/src/deadlines/index';
 import answers from './fixtures/answers.json';
 import { createEngineAdapter, EngineError } from './index';
 import { pinnedBaseDigest, startRealEngine } from './testing/real-engine';
+import { DEFAULT_MODELS_CHECKSUM } from './testing/stub-engine';
 
 type RealEngine = Awaited<ReturnType<typeof startRealEngine>>;
 type Adapter = ReturnType<typeof createEngineAdapter>;
@@ -39,7 +40,12 @@ describe('adapter against the real engine', () => {
 
   function makeAdapter(): Adapter {
     if (!engine) throw new Error('the real engine is not running');
-    return createEngineAdapter({ baseUrl: engine.url, imageDigest: pinnedBaseDigest(), ...args });
+    return createEngineAdapter({
+      baseUrl: engine.url,
+      imageDigest: pinnedBaseDigest(),
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
+      ...args,
+    });
   }
 
   it('a translation returns the engine version, and the same digest, models and input gave the same output in this run', async () => {

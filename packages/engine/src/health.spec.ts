@@ -1,6 +1,6 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter, EngineError } from './index';
-import { DEFAULT_DIGEST, startStubEngine, type StubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine, type StubEngine } from './testing/stub-engine';
 
 // The ticket states that the engine is probed at most once per 30 seconds.
 const WINDOW_MS = 30_000;
@@ -9,6 +9,7 @@ const START = 1_000_000;
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '0.3' }).base;
 const args = {
   imageDigest: DEFAULT_DIGEST,
+  modelsChecksum: DEFAULT_MODELS_CHECKSUM,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };
@@ -109,7 +110,9 @@ describe('health is probed at most once per thirty seconds', () => {
     expect(stub.count('/health')).toBe(0);
   });
 
-  it('rejects with code aborted and does not cache an aborted probe', async () => {
+  // Decision R1-3: one shared probe per window. A caller's abort ends only that caller's wait; it neither
+  // poisons the shared result nor forces a fresh probe.
+  it('rejects the aborted caller with code aborted and gives the next caller the shared probe result', async () => {
     stub.on('GET /health', { hang: true });
     const controller = new AbortController();
     const pending = adapter.health(controller.signal).catch((e: unknown) => e);
@@ -120,8 +123,10 @@ describe('health is probed at most once per thirty seconds', () => {
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(error).toBeInstanceOf(EngineError);
     expect(error.code).toBe('aborted');
-    stub.on('GET /health', { status: 200, json: { status: 'ok' } });
-    expect(await ask()).toEqual(['up']);
-    expect(stub.count('/health')).toBe(2);
+    // The engine never answers, so the shared probe ends on its own timeout with a real status.
+    const next = await adapter.health(fresh());
+    expect(['degraded', 'down']).toContain(next.status);
+    expect(await ask()).toEqual([next.status]);
+    expect(stub.count('/health')).toBe(1);
   });
 });

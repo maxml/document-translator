@@ -4,10 +4,14 @@ import type { AddressInfo } from 'node:net';
 import answers from './fixtures/answers.json';
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter } from './index';
-import { DEFAULT_DIGEST, startStubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from './testing/stub-engine';
 import type { StubEngine } from './testing/stub-engine';
 
 type Loose = Record<string, unknown>;
+// Code points of the Ukrainian greeting "Dobryi ranok" (Cyrillic, with a space between the words).
+const CYRILLIC_GREETING = [
+  0x414, 0x43e, 0x431, 0x440, 0x438, 0x439, 0x20, 0x440, 0x430, 0x43d, 0x43e, 0x43a,
+];
 const fresh = (): AbortSignal => new AbortController().signal;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const GARBAGE = answers.translations.find((t) => t.answer.startsWith('English, '))?.answer as string;
@@ -23,6 +27,7 @@ describe('R1-1 the recorded garbage answer is refused on a line without numbers,
     const adapter = createEngineAdapter({
       baseUrl: stub.url,
       imageDigest: DEFAULT_DIGEST,
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
       timeoutMs: 1000,
       retries: deadlines.ENGINE_RETRIES,
     });
@@ -46,6 +51,7 @@ describe('R1-2 markup digits in an html source do not make a garbage answer pass
     const adapter = createEngineAdapter({
       baseUrl: stub.url,
       imageDigest: DEFAULT_DIGEST,
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
       timeoutMs: 1000,
       retries: 1,
     });
@@ -70,6 +76,7 @@ describe('R1-3 health is probed at most once per thirty seconds when callers giv
     const adapter = createEngineAdapter({
       baseUrl: stub.url,
       imageDigest: DEFAULT_DIGEST,
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
       timeoutMs: 2000,
       retries: 1,
       now: () => 1_000_000,
@@ -107,7 +114,8 @@ describe('R1-4 one translate call stays inside the engine call budget of the dea
             body = {};
           } else if (req.url === '/languages') body = answers.languages;
           else if (req.url === '/spec') body = { info: { version: '1.10.0' } };
-          else body = { translatedText: 'Добрий ранок' };
+          // "Dobryi ranok" in Cyrillic, built from code points so the source stays Latin script.
+          else body = { translatedText: String.fromCodePoint(...CYRILLIC_GREETING) };
           const text = JSON.stringify(body);
           res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text), Connection: 'close' });
           res.end(text);
@@ -120,6 +128,7 @@ describe('R1-4 one translate call stays inside the engine call budget of the dea
       const adapter = createEngineAdapter({
         baseUrl: `http://127.0.0.1:${port}`,
         imageDigest: DEFAULT_DIGEST,
+        modelsChecksum: DEFAULT_MODELS_CHECKSUM,
         timeoutMs,
         retries: d.base.ENGINE_RETRIES,
       });

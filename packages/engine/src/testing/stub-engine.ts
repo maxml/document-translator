@@ -48,6 +48,8 @@ const CODES = Object.keys(NAMES);
 
 export const DEFAULT_DIGEST: string = 'sha256:' + 'ab12cd34'.repeat(8);
 export const DEFAULT_SPEC_VERSION: string = '1.10.0';
+// A lower-case sha256 hex string standing for the checksum of services/translate-engine/models.lock.
+export const DEFAULT_MODELS_CHECKSUM: string = 'c0de1e55'.repeat(8);
 const copyLanguages = (list: LanguageEntry[]): LanguageEntry[] =>
   list.map((entry) => ({ ...entry, targets: [...entry.targets] }));
 export const DEFAULT_LANGUAGES: LanguageEntry[] = CODES.map((code) => ({

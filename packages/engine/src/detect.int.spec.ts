@@ -1,4 +1,5 @@
 import { pinnedBaseDigest, startRealEngine } from './testing/real-engine';
+import { DEFAULT_MODELS_CHECKSUM } from './testing/stub-engine';
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter } from './index';
 import { MIN_DETECT_LENGTH } from './index';
@@ -6,6 +7,7 @@ import { MIN_DETECT_LENGTH } from './index';
 const base = loadDeadlines({}).base;
 const args = {
   imageDigest: pinnedBaseDigest(),
+  modelsChecksum: DEFAULT_MODELS_CHECKSUM,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };

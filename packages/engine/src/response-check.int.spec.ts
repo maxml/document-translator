@@ -2,6 +2,7 @@ import { loadDeadlines } from '../../config/src/deadlines/index';
 import answers from './fixtures/answers.json';
 import { createEngineAdapter } from './index';
 import { pinnedBaseDigest, startRealEngine } from './testing/real-engine';
+import { DEFAULT_MODELS_CHECKSUM } from './testing/stub-engine';
 
 type Engine = Awaited<ReturnType<typeof startRealEngine>>;
 
@@ -27,7 +28,12 @@ describe('engine response check', () => {
 
   const makeAdapter = () => {
     if (!engine) throw new Error('the engine is not running');
-    return createEngineAdapter({ baseUrl: engine.url, imageDigest: pinnedBaseDigest(), ...args });
+    return createEngineAdapter({
+      baseUrl: engine.url,
+      imageDigest: pinnedBaseDigest(),
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
+      ...args,
+    });
   };
 
   it('the three lines the engine answered with a list of language names are refused and an ordinary translation is not', async () => {

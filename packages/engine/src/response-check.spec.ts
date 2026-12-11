@@ -1,12 +1,13 @@
 import answers from './fixtures/answers.json';
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter } from './index';
-import { DEFAULT_DIGEST, startStubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from './testing/stub-engine';
 import type { StubEngine } from './testing/stub-engine';
 
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '1' }).base;
 const args = {
   imageDigest: DEFAULT_DIGEST,
+  modelsChecksum: DEFAULT_MODELS_CHECKSUM,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };

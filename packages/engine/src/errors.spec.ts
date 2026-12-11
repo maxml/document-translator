@@ -1,6 +1,6 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { EngineError, createEngineAdapter } from './index';
-import { DEFAULT_DIGEST, startStubEngine, StubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine, StubEngine } from './testing/stub-engine';
 
 const input = {
   text: 'Hello 2',
@@ -33,13 +33,14 @@ async function waitForCount(stub: StubEngine, count: number): Promise<void> {
 
 describe('each engine failure maps to one class and only unavailable is retried once', () => {
   let stub: StubEngine;
-  let args: { imageDigest: string; timeoutMs: number; retries: number };
+  let args: { imageDigest: string; modelsChecksum: string; timeoutMs: number; retries: number };
 
   beforeEach(async () => {
     stub = await startStubEngine();
     const base = loadDeadlines({ ENGINE_TIMEOUT_S: '0.3' }).base;
     args = {
       imageDigest: DEFAULT_DIGEST,
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
       timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
       retries: base.ENGINE_RETRIES,
     };
@@ -107,6 +108,7 @@ describe('each engine failure maps to one class and only unavailable is retried 
     const longer = createEngineAdapter({
       baseUrl: stub.url,
       imageDigest: DEFAULT_DIGEST,
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
       timeoutMs: args.timeoutMs * 3,
       retries: args.retries,
     });
@@ -128,6 +130,7 @@ describe('each engine failure maps to one class and only unavailable is retried 
     const adapter = createEngineAdapter({
       baseUrl: stub.url,
       imageDigest: DEFAULT_DIGEST,
+      modelsChecksum: DEFAULT_MODELS_CHECKSUM,
       timeoutMs: Math.round(longBase.ENGINE_TIMEOUT_S * 1000),
       retries: longBase.ENGINE_RETRIES,
     });

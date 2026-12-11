@@ -1,7 +1,7 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { engineErrors } from '../../shared-types/src/errors/engine';
 import { createEngineAdapter, createFakeEngine, EngineError } from './index';
-import { DEFAULT_DIGEST, startStubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from './testing/stub-engine';
 
 type Fake = ReturnType<typeof createFakeEngine>;
 type TranslateInput = Parameters<Fake['translate']>[0];
@@ -10,6 +10,7 @@ type Code = Parameters<Fake['failNext']>[0];
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '1' }).base;
 const args = {
   imageDigest: DEFAULT_DIGEST,
+  modelsChecksum: DEFAULT_MODELS_CHECKSUM,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };

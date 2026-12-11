@@ -27,7 +27,7 @@ describe('R1-5 the engine version carries the checksum of the pinned models', ()
       timeoutMs: 1000,
       retries: 1,
       modelsChecksum,
-    } as Parameters<typeof createEngineAdapter>[0]);
+    });
     const result = await adapter.translate(
       { text: 'Hello 2', format: 'text', source: 'en', target: 'uk', requestId: 'r' },
       new AbortController().signal,
@@ -57,8 +57,9 @@ describe('R1-5 the engine version carries the checksum of the pinned models', ()
     expect(modelsLockChecksum(LOCK)).toBe(SEAL);
   });
 
-  it.each([undefined, '', 'abc', 'g'.repeat(64), 'A'.repeat(64)])(
-    'refuses the models checksum %j when one is given',
+  // A missing checksum is a compile error now (models-checksum-required.spec.ts), so only malformed values remain.
+  it.each(['', 'abc', 'g'.repeat(64), 'A'.repeat(64)])(
+    'refuses the models checksum %j',
     (modelsChecksum) => {
       const make = () =>
         createEngineAdapter({
@@ -67,12 +68,8 @@ describe('R1-5 the engine version carries the checksum of the pinned models', ()
           timeoutMs: 1000,
           retries: 1,
           modelsChecksum,
-        } as Parameters<typeof createEngineAdapter>[0]);
-      if (modelsChecksum === undefined) {
-        expect(make).not.toThrow();
-      } else {
-        expect(make).toThrow();
-      }
+        });
+      expect(make).toThrow();
     },
   );
 });
