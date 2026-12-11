@@ -257,7 +257,12 @@ function checkCompose(root) {
 
 // ---- main ----
 
-function main() {
+async function main() {
+  if (process.argv.includes('--documents')) {
+    // The documents check lives in its own module; it parses its own flags (--root, --history).
+    const { runDocuments } = await import('./documents.mjs');
+    process.exit(runDocuments(process.argv.slice(2)));
+  }
   const root = parseArgs(process.argv.slice(2));
   if (root === null) {
     process.stderr.write('usage: node tools/workspace/check.mjs [--root <dir>]\n');
