@@ -555,6 +555,12 @@ importers:
 
   apps/worker:
     dependencies:
+      '@document-translator/db':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/db
+      '@document-translator/queue':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/queue
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -690,6 +696,15 @@ importers:
 
   packages/queue:
     dependencies:
+      '@document-translator/config':
+        specifier: workspace:^1.0.0
+        version: link:../config
+      '@document-translator/db':
+        specifier: workspace:^1.0.0
+        version: link:../db
+      '@document-translator/ledger':
+        specifier: workspace:^1.0.0
+        version: link:../ledger
       pg-boss:
         specifier: 12.41.0
         version: 12.41.0(@opentelemetry/api@1.10.0)
