@@ -1,6 +1,8 @@
 import { loadDeadlines } from '@document-translator/config';
 import { assertPlansWithinCeilings, createPlans } from '@document-translator/plans';
 
+export const order = 100;
+
 export async function startup(options: {
   databaseUrl: string;
   env?: Record<string, string | undefined>;
