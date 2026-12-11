@@ -256,9 +256,12 @@ describe('types', () => {
         },
       };
       const program = ts.createProgram([fixture], options);
-      return ts.getPreEmitDiagnostics(program).filter((diagnostic: any) =>
+      const found = ts.getPreEmitDiagnostics(program).filter((diagnostic: any) =>
         diagnostic.file && path.resolve(diagnostic.file.fileName) === path.resolve(fixture) &&
         diagnostic.category === ts.DiagnosticCategory.Error);
+      // An unresolved import would make every "must not compile" case pass for the wrong reason.
+      if (found.some((diagnostic: any) => diagnostic.code === 2307 || diagnostic.code === 2792)) throw new Error('fixture import is unresolved');
+      return found;
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
