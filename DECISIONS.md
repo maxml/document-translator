@@ -146,6 +146,25 @@ Entry gate, run on the probe directory before it was committed (`node tools/adr/
 entry gate: no findings
 ```
 
+### Storage driver, free-space floor and write rule
+
+The driver is `LocalDisk` of the official NestJS storage package, behind `FileStore`. This keeps the storage package choice in one implementation while callers use the same interface.
+
+A put writes to a temporary name in a directory on the same volume, syncs the bytes, and then renames the temporary file to the key. It reports done only after the rename, so a completed key never names a partial file; startup removes temporary files left by a killed process.
+
+The free-space floor defaults to 1 GiB or 10 percent of the volume, whichever is larger, and is set in the config slice. The check runs before the first byte of a put is read and also accounts for a declared size.
+
+Keys are generated ids, never user-supplied file names. The driver is the single choke point that validates every key and performs every file system operation for stored files.
+
+The two named volumes are created with the ownership prepared in the image, allowing the non-root user with uid 10001 to write on a fresh volume.
+
+The accepted trade-offs are:
+- Files stay on one host with no replication, so losing the host loses the files.
+- No power-cut guarantee was measured.
+- Backups are not part of the first version.
+
+Moving to object storage is a driver change behind `FileStore`, triggered by a second API instance or a host whose disk is not durable.
+
 ### Ledger and budget cap
 
 The ledger is the table `ledger_events` in `packages/db` (migration folder `20261211090200_ledger`, Prisma model `LedgerEvent`) and the package `packages/ledger`. A logical call is job, subject, turn index (0 when the stage has no turns) and stage. A call id adds the attempt number. Each attempt has one `reserved` row, written before the call, and at most one `settled` row, written after it. The unique key is the call id plus the event, so a second row of either kind is a unique violation, whether it arrives from a model call (`P2002`) or from a raw statement (`P2010`).
