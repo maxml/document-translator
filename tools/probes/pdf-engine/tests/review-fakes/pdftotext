@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Stand-in for pdftotext: prints the lines of the pages asked for.
+f=0; l=0; file=""
+while (($#)); do
+  case "$1" in
+    -f) f="$2"; shift 2 ;;
+    -l) l="$2"; shift 2 ;;
+    -enc) shift 2 ;;
+    -layout|-) shift ;;
+    *) file="$1"; shift ;;
+  esac
+done
+if [[ $f == 0 ]]; then cat "$file"; else sed -n "${f},${l}p" "$file"; fi
