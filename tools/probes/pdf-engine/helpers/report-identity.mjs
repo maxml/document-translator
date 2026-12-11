@@ -123,6 +123,30 @@ export function timeoutObservation(calls, src) {
   };
 }
 
+export function pickTimeoutString(calls) {
+  const stats = new Map();
+  for (const c of calls) {
+    let s = stats.get(c.src);
+    if (!s) {
+      s = { n: 0, answered: false };
+      stats.set(c.src, s);
+    }
+    s.n += 1;
+    if (c.end !== null) s.answered = true;
+  }
+  let pool = [...stats].filter(([, s]) => !s.answered);
+  if (pool.length === 0) pool = [...stats];
+  let best;
+  let fewest = Infinity;
+  for (const [src, s] of pool) {
+    if (s.n < fewest) {
+      fewest = s.n;
+      best = src;
+    }
+  }
+  return best;
+}
+
 const ascii = (s) =>
   String(s).replace(/[^\x20-\x7e]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
 
@@ -181,15 +205,7 @@ function main(args) {
   }
   if (cmd === 'timeout' && rest.length === 1) {
     const calls = mergeRecords(readLog(rest[0]));
-    let src;
-    let most = 0;
-    for (const [s, n] of countBySrc(calls)) {
-      if (timeoutObservation(calls, s).answered > 0) continue;
-      if (most === 0 || n < most) {
-        most = n;
-        src = s;
-      }
-    }
+    const src = pickTimeoutString(calls);
     const o = timeoutObservation(calls, src);
     return `attempts=${o.attempts}\nanswered=${o.answered}\n` +
       `timeout_seconds=${o.timeoutSeconds === null ? 'unknown' : o.timeoutSeconds}\n`;
