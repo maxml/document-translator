@@ -110,7 +110,8 @@ describe('llm adapter against a stub server', () => {
     expect(first.result).toMatchObject({ ok: false, code: 'provider_unavailable', attempts: 2 });
     expect(hits).toBe(2);
     for (const attempt of [1, 2]) {
-      expect(await rowsOf(first.jobId, attempt, 'reserved')).toHaveLength(1);
+      const reservedRows = ((await ledgerRows(env, first.jobId)) as any[]).filter((r) => r.attempt === attempt && r.event === 'reserved');
+      expect(reservedRows).toHaveLength(1);
       const settled = await rowsOf(first.jobId, attempt, 'error');
       expect(settled).toHaveLength(1);
       expect(settled[0].error_code).toBe('provider_unavailable');
