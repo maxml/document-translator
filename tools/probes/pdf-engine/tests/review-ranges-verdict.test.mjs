@@ -34,7 +34,7 @@ function runRanges({ translate = true, killedPdf = false } = {}) {
         LC_ALL: 'C.UTF-8',
         FAKE_STATE: join(dir, 'state'),
         FAKE_TRANSLATE: translate ? '1' : '0',
-        FAKE_WORD: 'сторінка',
+        FAKE_WORD: '\u0441\u0442\u043e\u0440\u0456\u043d\u043a\u0430',
         FAKE_KILLED_PDF: killedPdf ? '1' : '0',
         PROBE_FIXTURES: fixtures,
         PROBE_OUT: join(dir, 'out'),

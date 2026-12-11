@@ -22,6 +22,14 @@ Models and what each does:
 - Six research packages run in parallel, each with a brief written before any search: translation engine, PDF translation project, YouTube transcript source, untrusted uploads with attack and load testing, technology choices, Stark branding. Search engines with model answers were used for leads only. A claim counts as verified only if the author opened the primary source or ran the thing; anything else stays in the report marked as unverified.
 - Drafting the backlog tickets and the ADRs.
 
+### PDF engine probes and record 0023
+
+Delegated: the five probe scripts and their shared library, the logging translator command, the generator of the synthetic fixtures, the report helpers with their tests, and the first drafts of record 0023 and of the research report, each from a brief that listed the exact numbers and the format rules of the record checker.
+
+Written by hand: the choice to drive the engine as an unmodified container through its command translator, the rule that a PDF is one unit of recovery, and the wording of what the runs do not show: the call to the telemetry host, scanned input, other language pairs, and the comparison of candidates on the same files.
+
+Constrained in the briefs: every number in the record is quoted from the committed output of one run and cited to its lines in the results table, and a checker compares them; a merged page-range output is not called the same translation as the whole run, because the committed run covers one fixture only; the licence section is worded as a belief about aggregation and as not legal advice; the engine's timeout is described as the engine's own setting, read from the running engine, not as the one-second tick the probe observed, which is a lower bound.
+
 ### Translation engine and memo records
 
 Delegated: the comparison runs of three self-hosted engines, the duplicate-block counter, and the first drafts of ADR 0016 and ADR 0017, each from a brief that listed the facts and the checker's format rules. Written by hand: the decision itself (a deterministic engine for the draft, a model only for the improvement) and the wording of what the runs do not show.

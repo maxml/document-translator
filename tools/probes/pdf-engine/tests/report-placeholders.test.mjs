@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { analyze, formatSummary, formatRows, isLanguageList, canonicalNumbers } from '../helpers/report-placeholders.mjs';
 
 // Ukrainian text is written with escapes: this file is no sample path.
-const UK = 'Українська';
+const UK = '\u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430';
 const GARBAGE = `English, ${UK}, Français..`;
 
 test('a language list is recognised and ordinary lists are not', () => {
@@ -15,9 +15,9 @@ test('a language list is recognised and ordinary lists are not', () => {
 
 test('canonicalNumbers treats localised separators as the same number', () => {
   assert.deepEqual(canonicalNumbers('3.5 days'), ['3.5']);
-  assert.deepEqual(canonicalNumbers('3,5 днів'), ['3.5']);
+  assert.deepEqual(canonicalNumbers('3,5 \u0434\u043d\u0456\u0432'), ['3.5']);
   assert.deepEqual(canonicalNumbers('100,000 steps'), ['100000']);
-  assert.deepEqual(canonicalNumbers('100 000 кроків'), ['100000']);
+  assert.deepEqual(canonicalNumbers('100 000 \u043a\u0440\u043e\u043a\u0456\u0432'), ['100000']);
   assert.deepEqual(canonicalNumbers('100 000'), ['100000']);
   assert.deepEqual(canonicalNumbers('a {v3} b 12%'), ['12%']);
 });
@@ -48,9 +48,9 @@ test('a replaced answer is a broken request and a garbage answer', () => {
 
 test('number checks separate localisation from loss', () => {
   const a = analyze([
-    { src: 'It took 3.5 days', out: 'Це 3,5 днів' },
-    { src: 'about 100,000 steps', out: 'близько 100 000 кроків' },
-    { src: 'every 10 minutes and 5 checkpoints', out: 'кожні 5 точок' },
+    { src: 'It took 3.5 days', out: '\u0426\u0435 3,5 \u0434\u043d\u0456\u0432' },
+    { src: 'about 100,000 steps', out: '\u0431\u043b\u0438\u0437\u044c\u043a\u043e 100 000 \u043a\u0440\u043e\u043a\u0456\u0432' },
+    { src: 'every 10 minutes and 5 checkpoints', out: '\u043a\u043e\u0436\u043d\u0456 5 \u0442\u043e\u0447\u043e\u043a' },
     { src: 'no numbers', out: 'none' },
   ]);
   assert.equal(a.numbers.requests, 3);

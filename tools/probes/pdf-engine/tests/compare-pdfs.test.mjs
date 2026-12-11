@@ -32,7 +32,7 @@ test('a missing page is a page count mismatch', () => {
 });
 
 test('formatComparison prints counts and one row per page, in ASCII', () => {
-  const c = comparePages(['a', 'bд', 'c'], ['a', 'b', 'c']);
+  const c = comparePages(['a', 'b\u0434', 'c'], ['a', 'b', 'c']);
   const s = formatComparison('whole', 'merged', c);
   assert.match(s, /^pages: whole=3 merged=3 match=yes$/m);
   assert.match(s, /^page 1: identical$/m);
