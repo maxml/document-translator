@@ -1,0 +1,136 @@
+import { MIN_DETECT_LENGTH, parseCandidates, pickDetected } from './detect';
+import { EngineError } from './errors';
+import { createHealthProbe } from './health';
+import { assertSignal, createEngineClient } from './http';
+import type { EngineClient } from './http';
+import { buildEngineVersion, parseSpecVersion } from './identity';
+import { assertPair, languageNames, parseLanguages } from './languages';
+import { checkAnswer } from './response-check';
+import type { EngineAdapter, EngineAdapterOptions, HealthStatus, TranslateInput } from './types';
+
+async function readJson(client: EngineClient, path: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    return await client.request({ method: 'GET', path }, signal);
+  } catch (error: unknown) {
+    if (error instanceof EngineError && error.code === 'engine_invalid_request') {
+      throw new EngineError('engine_bad_output', 'Invalid response to a read request');
+    }
+    throw error;
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assertTranslateInput(input: TranslateInput): void {
+  if (
+    typeof input.text !== 'string' ||
+    input.text.length === 0 ||
+    (input.format !== 'text' && input.format !== 'html') ||
+    typeof input.source !== 'string' ||
+    typeof input.target !== 'string' ||
+    typeof input.requestId !== 'string'
+  ) {
+    throw new EngineError('engine_invalid_request', 'Invalid translation input');
+  }
+}
+
+async function probeEngine(client: EngineClient, signal: AbortSignal): Promise<HealthStatus> {
+  try {
+    const body = await client.request({ method: 'GET', path: '/health', retries: 0 }, signal);
+    return isObject(body) && body.status === 'ok' ? 'up' : 'degraded';
+  } catch (error: unknown) {
+    if (error instanceof EngineError) {
+      if (error.code === 'engine_timeout' || error.code === 'engine_bad_output') {
+        return 'degraded';
+      }
+      if (error.code === 'engine_unavailable' || error.code === 'engine_invalid_request') {
+        return 'down';
+      }
+    }
+    throw error;
+  }
+}
+
+export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapter {
+  const client = createEngineClient({
+    baseUrl: options.baseUrl,
+    timeoutMs: options.timeoutMs,
+    retries: options.retries,
+  });
+  if (!/^sha256:[0-9a-f]{64}$/.test(options.imageDigest)) {
+    throw new Error('imageDigest must be a sha256 digest');
+  }
+  const now = options.now ?? Date.now;
+  const healthProbe = createHealthProbe({
+    now,
+    probe: (signal) => probeEngine(client, signal),
+  });
+  return {
+    translate: async (input, signal) => {
+      assertSignal(signal);
+      assertTranslateInput(input);
+      const { text, format, source, target, requestId } = input;
+      const languages = parseLanguages(await readJson(client, '/languages', signal));
+      assertPair(languages, source, target);
+      const specVersion = parseSpecVersion(await readJson(client, '/spec', signal));
+      const engineVersion = buildEngineVersion(options.imageDigest, specVersion, languages);
+      const answer = await client.request(
+        {
+          method: 'POST',
+          path: '/translate',
+          body: { q: text, source, target, format },
+          headers: { 'X-Request-Id': requestId },
+        },
+        signal,
+      );
+      if (!isObject(answer) || typeof answer.translatedText !== 'string') {
+        throw new EngineError('engine_bad_output', 'Missing translated text');
+      }
+      const translatedText = answer.translatedText;
+      if (translatedText.trim() === '' && text.trim() !== '') {
+        throw new EngineError('engine_bad_output', 'Empty translated text');
+      }
+      const reason = checkAnswer(text, translatedText, languageNames(languages));
+      if (reason !== undefined) {
+        return { status: 'answer_refused', reason };
+      }
+      return {
+        text: translatedText,
+        engineId: 'libretranslate',
+        engineVersion,
+        billedChars: text.length,
+      };
+    },
+    detect: async (text, signal) => {
+      assertSignal(signal);
+      if (text.length < MIN_DETECT_LENGTH) {
+        return { status: 'undetermined' };
+      }
+      const answer = await client.request(
+        { method: 'POST', path: '/detect', body: { q: text } },
+        signal,
+      );
+      const candidates = parseCandidates(answer);
+      if (candidates.length === 0) {
+        return { status: 'undetermined' };
+      }
+      const languages = parseLanguages(await readJson(client, '/languages', signal));
+      return pickDetected(candidates, languages);
+    },
+    languages: async (signal) => {
+      assertSignal(signal);
+      return parseLanguages(await readJson(client, '/languages', signal));
+    },
+    checkPair: async ({ source, target }, signal) => {
+      assertSignal(signal);
+      const languages = parseLanguages(await readJson(client, '/languages', signal));
+      assertPair(languages, source, target);
+    },
+    health: async (signal) => {
+      const status = await healthProbe(signal);
+      return { status };
+    },
+  };
+}
