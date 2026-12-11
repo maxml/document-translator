@@ -7,6 +7,7 @@ include:
   - compose/api.yml
   - compose/worker.yml
   - compose/web.yml
+  - compose/admin.yml
   - compose/storybook.yml
   - compose/volumes.yml
   - compose/translate-engine.yml
