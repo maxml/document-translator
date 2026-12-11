@@ -40,9 +40,11 @@ A5. If the caller is not the job's account, is blocked or is not signed in, then
 
 A6. While a stream is open, the system shall send a heartbeat comment at the configured interval, and if a client does not read and its buffer passes the configured bound, then the system shall close that connection and free its resources. → test: apps/api/src/progress/slow-client.int.spec.ts::a client that stops reading is disconnected at the bound
 
+A7. When the API process receives SIGTERM while a client holds a stream open and a request that takes 5 seconds is in flight, the system shall complete every open stream in its `BeforeApplicationShutdown` hook, let the request end with 200, and exit within 6 seconds of the signal, with `forceCloseConnections` left off. → test: apps/api/src/progress/shutdown.int.spec.ts::with an open stream and a 5 second request in flight, SIGTERM ends the stream, the request answers 200 and the process exits in under 6 seconds
+
 ## Test plan
 
-Integration tests run on Jest (ADR 0014) and start the API as it ships, on the Fastify adapter (ADR 0001), against a real PostgreSQL. The adapter run of ADR 0001 did not cover an event stream, so these tests are the first evidence that the stream, its heartbeat and the disconnect of a slow client work on that adapter; a test that passes only against a bare Node server does not count. Events are inserted by the test through the append function of DT-020, at controlled moments, so no worker is needed. The client is a raw HTTP client that parses the event stream, because a browser client hides reconnects.
+Integration tests run on Jest (ADR 0014) and start the API as it ships, on the Fastify adapter (ADR 0001), against a real PostgreSQL. The run in `tools/probes/http-adapter/depth/` showed resume, disconnect detection and 200 clients working on that adapter, and showed that a process with an open stream never exits on SIGTERM unless the streams are completed in the shutdown hook, while `forceCloseConnections` cuts the request in flight (A7); a test that passes only against a bare Node server does not count. Events are inserted by the test through the append function of DT-020, at controlled moments, so no worker is needed. The client is a raw HTTP client that parses the event stream, because a browser client hides reconnects.
 
 A2 drops the socket after a random number of events in 50 runs and compares the union of received ids with the rows.
 
@@ -64,9 +66,11 @@ Mutation for A5: skip the account check on the stream route; the authorization t
 
 Mutation for A6: remove the buffer bound; the slow client test goes red on memory held for the connection.
 
+A7 starts the API as a child process, records its pid and start time, and signals only that pid. Mutation for A7: remove the shutdown hook; the process does not exit and the test goes red at 6 seconds. Second mutation: remove the hook and switch `forceCloseConnections` on; the process exits and the test goes red on the request, which is cut before its answer.
+
 ## Must not
 
-Hold progress in process memory as the only copy. Send an event that was not first stored as a row. Put document text into an event. Let the stream answer a job the status resource would refuse.
+Hold progress in process memory as the only copy. Send an event that was not first stored as a row. Put document text into an event. Let the stream answer a job the status resource would refuse. Switch `forceCloseConnections` on to make the process exit.
 
 ## Out of scope
 
