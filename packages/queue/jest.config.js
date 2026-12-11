@@ -16,6 +16,7 @@ module.exports = {
     '^@document-translator/db$': path.join(src('db'), 'index.ts'),
     '^@document-translator/db/errors$': path.join(src('db'), 'errors.ts'),
     '^@document-translator/config$': path.join(src('config'), 'index.ts'),
+    '^@document-translator/ledger/fencing$': path.join(src('ledger'), 'fencing.ts'),
     '^@document-translator/ledger$': path.join(src('ledger'), 'index.ts'),
     '^@document-translator/queue$': path.join(src('queue'), 'index.ts'),
   },

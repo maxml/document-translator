@@ -71,6 +71,19 @@ describe('repository', () => {
   });
 });
 
+describe('ledger fencing subpath (conductor decision)', () => {
+  test('only files of the queue package import the ledger fence-maker, and the queue does', () => {
+    const importers: string[] = [];
+    for (const rel of walk(ROOT)) {
+      if (isTestFile(rel) || rel.startsWith('packages/ledger/')) continue;
+      const source = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      if (/['"](?:@document-translator\/ledger\/fencing|(?:\.{1,2}\/)+(?:packages\/)?ledger\/src\/fencing)(?:\.ts)?['"]/.test(source)) importers.push(rel);
+    }
+    expect(importers.length).toBeGreaterThan(0);
+    expect(importers.filter((rel) => !rel.startsWith('packages/queue/'))).toEqual([]);
+  });
+});
+
 describe('build check', () => {
   const libraryCases: Array<{ name: string; files: Record<string, string>; expected: Violation[] }> = [
     {
