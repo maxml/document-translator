@@ -54,7 +54,7 @@ test("the record reader parses the three value lines", () => {
 });
 
 test("the record reader reads the committed record 0019", () => {
-  assert.deepEqual(readRecordValues(readFileSync(realRecord, "utf8")), { unitMaximum: 300, ratioFloor: 0.6, ratioCeiling: 1.6 });
+  assert.deepEqual(readRecordValues(readFileSync(realRecord, "utf8")), { unitMaximum: 150, ratioFloor: 0.8, ratioCeiling: 1.25 });
 });
 
 test("the record reader fails when a value line is missing", () => {

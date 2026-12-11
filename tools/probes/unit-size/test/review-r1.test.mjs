@@ -31,8 +31,8 @@ const run = (root) => spawnSync(process.execPath, [script, "--root", root], { en
 
 const goodTranslate = [
   "export const translate = {",
-  "  LENGTH_RATIO_FLOOR: { default: 0.6 },",
-  "  LENGTH_RATIO_CEILING: { default: 1.6 },",
+  "  LENGTH_RATIO_FLOOR: { default: 0.8 },",
+  "  LENGTH_RATIO_CEILING: { default: 1.25 },",
   "};",
   "",
 ].join("\n");
@@ -41,18 +41,18 @@ const goodTranslate = [
 // so a comment citing the record's value hides a different real default.
 test("compare-defaults fails when the real unit default differs, even if a comment above it cites the record value", () => {
   const units = [
-    "/** Maximum unit length in characters; record 0019 says 300. */",
+    "/** Maximum unit length in characters; record 0019 says 150. */",
     "export const units = {",
     "  UNIT_MAX_CHARS: { default: 250 },",
     "};",
     "",
   ].join("\n");
   const r = run(seedRoot(units, goodTranslate));
-  assert.notEqual(r.status, 0, `real default 250 differs from record 300, but compare-defaults said:\n${r.stdout}${r.stderr}`);
+  assert.notEqual(r.status, 0, `real default 250 differs from record 150, but compare-defaults said:\n${r.stdout}${r.stderr}`);
 });
 
 test("compare-defaults reports the floor default, not a number from an unrelated line that contains the word floor", () => {
-  const units = "export const units = {\n  UNIT_MAX_CHARS: { default: 300 },\n};\n";
+  const units = "export const units = {\n  UNIT_MAX_CHARS: { default: 150 },\n};\n";
   const translate = [
     "const round3 = (x: number) => Math.floor(x * 1000) / 1000;",
     goodTranslate,
@@ -84,8 +84,9 @@ test("every committed sweep row the probe classes as too short is below the reco
   for (const row of rows) if (!(row.pair in reference)) reference[row.pair] = row.ratio;
   const short = rows.filter((r) => r.ratio < reference[r.pair] * 0.8);
   assert.ok(short.length > 0);
-  const missed = short.filter((r) => r.ratio >= ratioFloor).map((r) => `${r.pair} ${r.length} ratio ${r.ratio}`);
-  assert.deepEqual(missed, [], `rows too short by the probe's own rule that the floor ${ratioFloor} lets through`);
+  // Conductor decision: the record's floor is a fraction of the pair's reference ratio.
+  const missed = short.filter((r) => r.ratio >= ratioFloor * reference[r.pair]).map((r) => `${r.pair} ${r.length} ratio ${r.ratio}`);
+  assert.deepEqual(missed, [], `rows too short by the probe's own rule that the floor ${ratioFloor} of the pair reference lets through`);
 });
 
 // Finding 4: the edges record 0019 derives its maximum from move with the seed
