@@ -108,7 +108,7 @@ DO $$
 DECLARE
     v_app text;
 BEGIN
-    v_app := coalesce(nullif(current_setting('dt.app_role', true), ''), 'app');
+    v_app := public.dt_app_role();
     IF NOT EXISTS (
         SELECT 1
         FROM pg_catalog.pg_roles

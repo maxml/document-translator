@@ -129,10 +129,11 @@ async function checkDrops(folders, applied) {
   }
 }
 
-// Store the application role name for the migrations.
+// Store the application role name for the migrations as the function public.dt_app_role(): PostgreSQL
+// lets only a superuser set a custom setting at role level, and the migrator is not one.
 async function recordAppRole(db, appUser) {
   const sql = await db.query(
-    "SELECT format('ALTER ROLE %I IN DATABASE %I SET dt.app_role = %L', current_user, current_database(), $1::text) AS statement",
+    "SELECT format('CREATE OR REPLACE FUNCTION public.dt_app_role() RETURNS text LANGUAGE sql IMMUTABLE AS %L', format('SELECT %L::text', $1::text)) AS statement",
     [appUser],
   );
   await db.query(sql.rows[0].statement);

@@ -3,7 +3,7 @@
 -- PART 1: privileges of the application role (read/write rows, no schema changes)
 DO $$
 DECLARE
-  v_app text := coalesce(nullif(current_setting('dt.app_role', true), ''), 'app');
+  v_app text := public.dt_app_role();
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_app) THEN
     RAISE EXCEPTION 'application role "%" does not exist', v_app
@@ -146,7 +146,7 @@ REVOKE ALL ON FUNCTION public.transition_job(uuid, text, text) FROM PUBLIC;
 -- PART 3: function grants for the application role
 DO $$
 DECLARE
-  v_app text := coalesce(nullif(current_setting('dt.app_role', true), ''), 'app');
+  v_app text := public.dt_app_role();
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_app) THEN
     RAISE EXCEPTION 'application role "%" does not exist', v_app
