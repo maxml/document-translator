@@ -21,7 +21,7 @@ A deterministic machine translation engine (LibreTranslate, self-hosted in a sep
 
 ### Reason
 
-The engine returned the same output for the same input in the runs made, it costs a fraction of a model call, and a retry does not produce a different text. Sending a whole document through a chat model makes cost and latency scale with length. A model is used only where deterministic approaches fail. The LLM wording in the brief is therefore a declared trade-off. We also refused the video platform's own auto-translated caption track: it was refused with HTTP 429 three times out of three in our run, which argues for running our own engine. The argument is in DECISIONS.md, section "YouTube's auto-translated captions are not used".
+The engine returned the same output for the same input in the runs made, it costs a fraction of a model call, and a retry does not produce a different text. Sending a whole document through a chat model makes cost and latency scale with length. A model is used only where deterministic approaches fail. The LLM wording in the brief is therefore a declared trade-off. We also refused the video platform's own auto-translated caption track: it was refused with HTTP 429 three times out of three in our run (saved output: `../research/translation-engines/youtube-auto-translated-captions-429.txt`), which argues for running our own engine. The argument is in DECISIONS.md, section "YouTube's auto-translated captions are not used".
 
 ### Determinism scope
 
@@ -32,7 +32,7 @@ The same image digest, the same model files and the same input gave the same out
 - Numbers and units altered: 512 MB became 512 Mb; the thousands separator was kept English-style; OPUS-MT dropped a digit and attached "seconds" to a port number. Owners: DT-058 and DT-080.
 - Product names translated: Raspberry Pi 5 in LibreTranslate Ukrainian output; Grafana in OPUS-MT. Owners: DT-096 and DT-080.
 - Table cells translated without context: header cells in HTML mode, and one German rendering as the word for a failure. Owners: DT-012 and DT-023.
-- Markdown tables broken in plain-text mode (LibreTranslate and OPUS-MT), and a package name inside a code span changed in Ukrainian. Owners: DT-027 and DT-023.
+- Markdown tables broken in plain-text mode (all three engines: LibreTranslate and OPUS-MT destroyed the table, and Bergamot lost the separator row in both targets), and a package name inside a code span changed in Ukrainian. Owners: DT-027 and DT-023.
 
 ## Decision drivers
 
@@ -79,13 +79,13 @@ The choice is an engineering argument and makes no claim about translation quali
 ### Measured rows for the choice
 
 - Q1 LibreTranslate: output identical on both calls in 8 of 8 results.
-- Q2 LibreTranslate: output identical across a second run in fresh containers in 8 of 8 results.
-- Q3 OPUS-MT: 5 to 46 s per passage, far slower than LibreTranslate at 0.7 to 3.7 s.
+- Q2 LibreTranslate: output identical across a second run in a fresh container in 8 of 8 results.
+- Q3 OPUS-MT: 5.7 to 89.2 s for the first call of a passage, far slower than LibreTranslate at 1.0 to 7.4 s.
 - Q6 LibreTranslate: in HTML mode tags, link and code were kept.
 
 ### Measured rows against the choice
 
-- Q3 Bergamot: 0.1 to 1.6 s per passage, faster than LibreTranslate.
+- Q3 Bergamot: 0.05 to 2.8 s for the first call of a passage, faster than LibreTranslate in most results.
 - Q5 LibreTranslate: names or markup items not verbatim in 3 of 8 results, against 2 of 8 for Bergamot.
 - Q6 LibreTranslate: in text mode the table separator was destroyed and unrelated text was inserted.
 - Q6 LibreTranslate: in HTML mode header cells were translated without context.
@@ -114,7 +114,7 @@ The choice is an engineering argument and makes no claim about translation quali
 
 ### Bergamot
 
-- Good, it was much faster, at 0.1 to 1.6 s per passage in the runs made.
+- Good, it was faster in most results, at 0.05 to 2.8 s for the first call of a passage in the runs made.
 - Good, in HTML mode it kept the table better on the small sample.
 - Bad, there is no server image, the repository was last pushed 2024-05-12, and in text mode it separated link text from its URL and translated a flag in a code span.
 - Rejected because: we would have to build and maintain a server around it, and the small sample is not enough to prefer it on output.
@@ -122,7 +122,7 @@ The choice is an engineering argument and makes no claim about translation quali
 ### OPUS-MT
 
 - Good, the model card is apache-2.0 and it runs on CPU with identical output on every repeat in the runs made.
-- Bad, it is text only, took 5 to 46 s per passage, and broke the Markdown block (table lost, repeated dashes).
+- Bad, it is text only, took 5.7 to 89.2 s for the first call of a passage, and broke the Markdown block (table lost, repeated dashes).
 - Bad, numbers were not verbatim in 4 of 6 results and names in 3 of 6.
 - Rejected because: it is the slowest, it has no HTML mode and no server, and it had the most altered numbers in the runs made.
 
@@ -145,12 +145,12 @@ The choice is an engineering argument and makes no claim about translation quali
 | Q1 same output on both calls | LibreTranslate | 8 of 8 |
 | Q1 same output on both calls | Bergamot | 8 of 8 |
 | Q1 same output on both calls | OPUS-MT | 6 of 6 |
-| Q2 same output across fresh containers | LibreTranslate | 8 of 8 |
-| Q2 same output across fresh containers | Bergamot | 8 of 8 |
-| Q2 same output across fresh containers | OPUS-MT | 6 of 6 |
-| Q3 time per passage | LibreTranslate | 0.7 to 3.7 s |
-| Q3 time per passage | Bergamot | 0.1 to 1.6 s |
-| Q3 time per passage | OPUS-MT | 5 to 46 s |
+| Q2 same output in a second run | LibreTranslate (second run in a fresh container) | 8 of 8 |
+| Q2 same output in a second run | Bergamot (second run, no container) | 8 of 8 |
+| Q2 same output in a second run | OPUS-MT (second run, no container) | 6 of 6 |
+| Q3 time per passage, first call | LibreTranslate | 1.0 to 7.4 s |
+| Q3 time per passage, first call | Bergamot | 0.05 to 2.8 s |
+| Q3 time per passage, first call | OPUS-MT | 5.7 to 89.2 s |
 | Q4 numbers not verbatim | LibreTranslate | 2 of 8 |
 | Q4 numbers not verbatim | Bergamot | 2 of 8 |
 | Q4 numbers not verbatim | OPUS-MT | 4 of 6 |
@@ -161,7 +161,7 @@ The choice is an engineering argument and makes no claim about translation quali
 | Q6 markup handling | Bergamot | Text mode separated link text from its URL and translated a flag in a code span; HTML mode kept tags and code but lost spaces around code |
 | Q6 markup handling | OPUS-MT | Broke the Markdown block (table lost, repeated dashes); takes no HTML, so it has 6 results instead of 8 |
 
-A strict check counts an item as changed when it does not occur verbatim in the output, so a number in the local convention (2,4 for 2.4 in German) is listed as changed; the list is for a reader to judge. The second call to LibreTranslate often came back in about 3 ms, which points to a cache inside the server, so equal outputs on two calls in one container say less than equal outputs across two container starts; the second run therefore started fresh containers. Timings were taken on a laptop under load from other work, so they are orders of magnitude only.
+A strict check counts an item as changed when it does not occur verbatim in the output, so a number in the local convention (2,4 for 2.4 in German) is listed as changed; the list is for a reader to judge. The second call to LibreTranslate often came back in about 3 ms, which points to a cache inside the server, so equal outputs on two calls in one container say less than equal outputs across two container starts; the second run of LibreTranslate therefore started a fresh container (Bergamot and OPUS-MT run in virtual environments and start no container). The times in Q3 are those of the first call of each passage, measured without that cache; the mean of the two calls would understate LibreTranslate by about half. Timings were taken on a laptop under load from other work, so they are orders of magnitude only.
 
 ## Not tested
 
@@ -180,7 +180,7 @@ A strict check counts an item as changed when it does not occur verbatim in the 
 
 ## Reproduce
 
-The probe lives in `tools/probes/translation-engines`; run `tools/probes/translation-engines/run.sh`, which starts the container, records its id and stops the container by that id. The committed results are in `tools/probes/translation-engines/output/results.tsv` and the committed outputs are `tools/probes/translation-engines/samples/out-libretranslate.json`, `out-bergamot.json` and `out-opus-mt.json` in the same samples directory. Check the results against the outputs with `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/output/results.tsv`.
+The probe lives in `tools/probes/translation-engines`; run `tools/probes/translation-engines/run.sh`, which starts the container, records its id and stops the container by that id. A run writes only to a scratch folder, compares its outputs with the committed ones, exits 1 when a non-timing column of the table differs, and replaces the committed outputs and the table (from one run, latency included) only when called with `--update`; it removes the scratch folder it created on every exit. The committed results are in `tools/probes/translation-engines/output/results.tsv` and the committed outputs are `tools/probes/translation-engines/samples/out-libretranslate.json`, `out-bergamot.json` and `out-opus-mt.json` in the same samples directory. Check the results against the outputs with `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/output/results.tsv`.
 
 ## Links
 

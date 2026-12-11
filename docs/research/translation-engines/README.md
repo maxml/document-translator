@@ -17,7 +17,7 @@ All commands run from the repository root. The probe starts the LibreTranslate c
 
 | Command | What it does | Output |
 |---|---|---|
-| `tools/probes/translation-engines/run.sh` | translates the four committed passages (prose, a Markdown fragment as text and as HTML, numbers and product names) into Ukrainian and German with three engines, twice each | `tools/probes/translation-engines/samples/out-<engine>.json`, `tools/probes/translation-engines/output/results.tsv` |
+| `tools/probes/translation-engines/run.sh` | translates the four committed passages (prose, a Markdown fragment as text and as HTML, numbers and product names) into Ukrainian and German with three engines, twice each, compares the run with the committed outputs and exits 1 on a difference; `--update` replaces the committed files | `tools/probes/translation-engines/samples/out-<engine>.json`, `tools/probes/translation-engines/output/results.tsv` |
 | `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/output/results.tsv` | recomputes the table from the committed outputs and compares every column except the timing | exit 0 when equal, 1 on any difference |
 | `tools/probes/memo-duplicates/run.sh` | counts duplicate blocks in the committed sample documents | `tools/probes/memo-duplicates/output/results.tsv` |
 
@@ -29,13 +29,13 @@ A strict check is used for numbers and names: an item counts as changed when it 
 
 Two calls per passage and target. Timings come from a laptop under load from other work (load average 17 to 25 during the runs), so they are orders of magnitude only.
 
-| Engine | Same output on both calls | Same output in a second, separate run | Time per passage, observed range | Markup in text mode | Markup in HTML mode |
+| Engine | Same output on both calls | Same output in a second, separate run | Time of the first call per passage, observed range | Markup in text mode | Markup in HTML mode |
 |---|---|---|---|---|---|
-| LibreTranslate 1.10.0 | 8 of 8 | 8 of 8 | 0.7 to 3.7 s | table separator destroyed, unrelated text inserted | tags, link and code kept; header cells translated without context |
-| Bergamot, Firefox models | 8 of 8 | 8 of 8 | 0.1 to 1.6 s | link text separated from its URL, a flag inside a code span translated, separator shortened | tags and code kept; spaces around code lost |
-| OPUS-MT, CPU, beam 4 | 6 of 6 | 6 of 6 | 5 to 46 s | Markdown block broken (table lost, repeated dashes) | not run, the model takes plain text |
+| LibreTranslate 1.10.0 | 8 of 8 | 8 of 8 | 1.0 to 7.4 s | table separator destroyed, unrelated text inserted | tags, link and code kept; header cells translated without context |
+| Bergamot, Firefox models | 8 of 8 | 8 of 8 | 0.05 to 2.8 s | link text separated from its URL, a flag inside a code span translated, separator shortened | tags and code kept; spaces around code lost |
+| OPUS-MT, CPU, beam 4 | 6 of 6 | 6 of 6 | 5.7 to 89.2 s | Markdown block broken (table lost, repeated dashes) | not run, the model takes plain text |
 
-The second call to LibreTranslate often returned in about 3 ms, which points to a cache inside the server, so identical outputs on two calls in one container say less than identical outputs across two container starts. The second run therefore started fresh containers and compared the output text of every result with the first run: 8 of 8 for LibreTranslate, 8 of 8 for Bergamot, 6 of 6 for OPUS-MT, with the same image digest, the same model files and the same input. This is the scope of the determinism claim: it was observed in the runs made on one machine, and it is not a guarantee for other hardware, other image digests or other model files. Memoization must store what the engine returned and must not rely on determinism for correctness.
+The second call to LibreTranslate often returned in about 3 ms, which points to a cache inside the server, so identical outputs on two calls in one container say less than identical outputs across two container starts. The second run therefore started a fresh LibreTranslate container (Bergamot and OPUS-MT start no container, they run in virtual environments) and compared the output text of every result with the first run: 8 of 8 for LibreTranslate, 8 of 8 for Bergamot, 6 of 6 for OPUS-MT, with the same image digest, the same model files and the same input. This is the scope of the determinism claim: it was observed in the runs made on one machine, and it is not a guarantee for other hardware, other image digests or other model files. Memoization must store what the engine returned and must not rely on determinism for correctness.
 
 Results in which a number or a name did not survive verbatim (LibreTranslate and Bergamot gave 8 results each, four passages in two languages; OPUS-MT gave 6 because it does not take HTML):
 
@@ -50,13 +50,13 @@ Real defects seen, beyond locale conversion of numbers:
 - Numbers and units: 512 MB became "512 Mb" (LibreTranslate, Ukrainian); the thousands separator in 1,250 was kept English-style by Bergamot, and OPUS-MT dropped a digit ("250 requests") and turned "port 3000" into "port 3000 seconds". Owners: the accepted-translation check (DT-058) and the improvement stage (DT-080).
 - Product names: "Raspberry Pi 5" became a translated phrase in LibreTranslate Ukrainian output; OPUS-MT declined "Grafana" as a noun. Owners: the system glossary (DT-096) and the improvement stage (DT-080).
 - Table cells without context: in HTML mode LibreTranslate rendered the header cells "Option", "Default" and "Meaning" as unrelated words in Ukrainian and "Default" as the German word for a failure ("Ausfall"). Owner: the splitting of documents into units and their context (DT-012, DT-023).
-- Markdown tables in plain-text mode: LibreTranslate and OPUS-MT broke the table, and LibreTranslate also changed the package name inside a code span in Ukrainian. Owner: the internal document structure that decides what text is sent and in which format (DT-027, DT-023).
+- Markdown tables in plain-text mode: LibreTranslate and OPUS-MT broke the table, Bergamot lost the separator row in both targets, and LibreTranslate also changed the package name inside a code span in Ukrainian. Owner: the internal document structure that decides what text is sent and in which format (DT-027, DT-023).
 
 ## Duplicate blocks
 
 `tools/probes/memo-duplicates/run.sh` splits each committed sample document into blocks (heading, paragraph, list item, table cell, caption line), normalizes each block the way the memo key does (Unicode NFC, LF line ends, trimmed, inner whitespace untouched, case-sensitive) and counts blocks that repeat an earlier block of the same document. The two sample documents were written for the probe with ordinary repetition in them (a repeated note under three settings, spoken sign-offs in a transcript): 7 duplicate blocks out of 74, of which 4 are 25 characters or longer, and 10.7 percent of the characters. These numbers describe the samples, not documents in general. Run on the 101 Markdown files of `docs/backlog` the same command reports 549 duplicate blocks out of 4,665, almost all of them table cells in the index tables, with 0.3 percent of the characters. A duplicate-block count says how many requests an exact-match memo would have answered inside one document. It does not measure the benefit of memoization, which is measured in the kill-and-restart run (DT-047).
 
-Reproduce the second figure with `tools/probes/memo-duplicates/run.sh docs/backlog` (the run without arguments reads the committed samples and refreshes `output/results.tsv`).
+Reproduce the second figure with `tools/probes/memo-duplicates/run.sh docs/backlog` (the run without arguments counts the committed samples, compares the count with `output/results.tsv` and exits 1 on a difference; `--update` replaces the committed file).
 
 ## Options compared
 

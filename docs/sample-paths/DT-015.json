@@ -1,7 +1,7 @@
 {
   "ticket": "DT-015",
   "paths": [
-    "tools/probes/translation-engines/samples",
-    "tools/probes/memo-duplicates/samples"
+    "tools/probes/translation-engines/samples/",
+    "tools/probes/memo-duplicates/samples/"
   ]
 }

@@ -120,7 +120,7 @@ Chosen option: exact-match memo of engine requests, because a hit is provably th
 
 The probe splits each sample document into blocks (heading, paragraph, list item, table cell, caption line), normalizes each block the way the key does (Unicode NFC, LF line ends, trimmed, inner whitespace untouched, case-sensitive) and counts blocks that repeat an earlier block of the same document. The probe lives in `tools/probes/memo-duplicates`.
 
-- Command: `tools/probes/memo-duplicates/run.sh`
+- Command: `tools/probes/memo-duplicates/run.sh` (compares the count with the committed result and exits 1 on a difference; `--update` replaces the committed result)
 - Committed result: `tools/probes/memo-duplicates/output/results.tsv`
 - Samples: `tools/probes/memo-duplicates/samples`
 - Command with a folder argument: `tools/probes/memo-duplicates/run.sh docs/backlog`
