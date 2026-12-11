@@ -2,7 +2,7 @@
 // connection or the database functions: the client sets every setting it relies on at connect, and the
 // functions carry a fixed search path.
 import { connect, loadDb, migratedDatabase, withClient } from '../test/helpers/database';
-import { insertJob } from '../test/helpers/rows';
+import { accountOf, insertJob } from '../test/helpers/rows';
 
 describe('role-level settings of the application role', () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -28,7 +28,7 @@ describe('role-level settings of the application role', () => {
       const rows = await client.$queryRaw`SELECT current_setting('search_path') AS path, current_setting('TimeZone') AS zone`;
       expect(rows).toEqual([{ path: 'public', zone: 'UTC' }]);
       const id = await insertJob(mig, {});
-      expect(await getJobStatus(client, id)).not.toBeNull();
+      expect(await getJobStatus(client, await accountOf(mig, id), id)).not.toBeNull();
     } finally {
       await client.$disconnect();
       await mig.end();

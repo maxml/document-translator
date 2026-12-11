@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AuthError } from '@document-translator/auth';
+import { AuthError, requireAdministrator } from '@document-translator/auth';
 import type { Auth, Principal } from '@document-translator/auth';
 import { AUTH, AUTH_ORIGINS } from '../app.tokens';
 import { AUDIENCE_KEY } from './audience';
@@ -66,7 +66,9 @@ export class AuthGuard implements CanActivate {
 
   private async resolve(token: string | null, audience: AudienceName): Promise<Principal> {
     try {
-      return await this.auth.resolvePrincipal(token, audience);
+      const principal = await this.auth.resolvePrincipal(token, audience);
+      if (audience === 'admin') await requireAdministrator(principal);
+      return principal;
     } catch (error: unknown) {
       if (error instanceof AuthError) throw error;
       // Anything unexpected (for example a database failure) refuses the request.

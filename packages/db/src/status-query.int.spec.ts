@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { connect, loadDb, migratedDatabase, setDatabaseTimeZone } from '../test/helpers/database';
-import { ensureAccount, insertDocument, insertJob, insertUnit } from '../test/helpers/rows';
+import { accountOf, ensureAccount, insertDocument, insertJob, insertUnit } from '../test/helpers/rows';
 
 type Db = Awaited<ReturnType<typeof migratedDatabase>>;
 type PgClient = Awaited<ReturnType<typeof connect>>;
@@ -14,7 +14,7 @@ jest.setTimeout(60_000);
 const noop = (): void => undefined;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const open = async (): Promise<DbClient> => (await loadDb()).createDbClient({ url: db.appUrl });
-const statusOf = async (client: DbClient, id: string) => (await loadDb()).getJobStatus(client, id);
+const statusOf = async (client: DbClient, id: string) => (await loadDb()).getJobStatus(client, await accountOf(mig, id), id);
 const append = (c: PgClient, id: string, n: number) =>
   c.query('SELECT append_job_event($1::uuid, $2, $3::jsonb)', [id, 'progress', JSON.stringify({ n })]);
 const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0 };

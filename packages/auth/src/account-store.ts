@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { FirstAdminEmailTakenError } from './auth-error';
 
 export type Audience = 'user' | 'admin';
 export type AccountRole = 'user' | 'admin';
@@ -79,6 +80,17 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function isFirstAdminEmailTaken(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'P0001' &&
+    'message' in error &&
+    error.message === 'first_admin_email_taken'
+  );
+}
+
 export function createAccountStore(databaseUrl: string): AccountStore {
   const pool = new Pool({ connectionString: databaseUrl, max: 5 });
   // An idle-connection error must not crash the process; the next query reconnects.
@@ -115,11 +127,16 @@ export function createAccountStore(databaseUrl: string): AccountStore {
       }
     },
     async createFirstAdmin(email, passwordHash) {
-      const result = await pool.query<{ id: string | null }>(
-        'SELECT public.create_first_admin($1, $2) AS id',
-        [email, passwordHash],
-      );
-      return result.rows[0]?.id ?? null;
+      try {
+        const result = await pool.query<{ id: string | null }>(
+          'SELECT public.create_first_admin($1, $2) AS id',
+          [email, passwordHash],
+        );
+        return result.rows[0]?.id ?? null;
+      } catch (error) {
+        if (isFirstAdminEmailTaken(error)) throw new FirstAdminEmailTakenError();
+        throw error;
+      }
     },
     async insertSession(input) {
       await pool.query(

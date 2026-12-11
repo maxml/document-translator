@@ -14,3 +14,10 @@ export class AuthError extends Error {
     }
   }
 }
+
+export class FirstAdminEmailTakenError extends Error {
+  constructor() {
+    super('the first administrator email is already registered as another account; choose another FIRST_ADMIN_EMAIL or remove the account');
+    this.name = 'FirstAdminEmailTakenError';
+  }
+}

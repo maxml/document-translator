@@ -28,6 +28,11 @@ export async function ensureAccount(c: pg.Client, id: string): Promise<string> {
   return id;
 }
 
+export async function accountOf(c: pg.Client, jobId: string): Promise<string> {
+  const result = await c.query<{ account_id: string }>('SELECT account_id FROM jobs WHERE id = $1', [jobId]);
+  return result.rows[0].account_id;
+}
+
 export async function insertJob(c: pg.Client, overrides: JobOverrides = {}): Promise<string> {
   // Without an explicit account id the job gets a fresh account; an explicit id is used as given.
   const accountId = 'account_id' in overrides ? overrides.account_id : await ensureAccount(c, crypto.randomUUID());
