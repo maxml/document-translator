@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 // Temporary: runs the workspace typecheck target the way the workspace runs it and prints its summary. Removed in the next commit.
 test('nx typecheck of the whole workspace exits 0', () => {
-  const res = spawnSync(process.execPath, [join(process.cwd(), 'node_modules/nx/bin/nx.js'), 'run-many', '-t', 'typecheck', '--skip-nx-cache', '--outputStyle=static'], {
+  const res = spawnSync(join(process.cwd(), 'node_modules/.bin/nx'), ['run-many', '-t', 'typecheck', '--skip-nx-cache', '--outputStyle=static'], {
     cwd: process.cwd(), encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, NX_DAEMON: 'false' },
   });
   const text = `${res.stdout}\n${res.stderr}`;
