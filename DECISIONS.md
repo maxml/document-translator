@@ -108,6 +108,34 @@ Entry gate, run with the deny list supplied on the records, the review rounds, t
 entry gate: no findings
 ```
 
+### Translation engine and request memoization
+
+Records 0016 (engine) and 0017 (memo) hold the decision, the runs behind it and what was not measured. The engine is LibreTranslate in a separate container; the memo is exact-match and the benefit is measured in the kill-and-restart run (DT-047).
+
+Entry gate, run with the deny list supplied, on the two records, the research report, the probes and the fragments of this ticket (`node tools/adr/entry-gate.mjs docs/adr/0016-translation-engine.md docs/adr/0017-request-memoization.md docs/prompts/DT-015.md docs/sample-paths/DT-015.json docs/research/translation-engines tools/probes/translation-engines tools/probes/memo-duplicates`), exit code 0:
+
+```
+entry gate: no findings
+```
+
+### One role per document, kept apart by a check
+
+Each project document answers one kind of question: the rules for agents, the brief, the patterns, the technology list, the architecture onboarding, the contracts, the decision records, the index, and the digest. `node tools/docs/check.mjs` fails when one starts doing another's job: a memory file that carries a status word, an index with a narrative paragraph or a command block, a rules file that copies the routing table, a README section on architecture or decisions that grows into the essay. The thresholds and word lists are in `tools/docs/roles.json`, so a limit is one line to change and one line to remove in a test of the check. `pnpm run check:product` runs it through `tools/docs/product-check.mjs`.
+
+Three files are derived and never edited: `memory/techStack.md` (the declared version ranges of the workspace manifests, not the resolved versions of the lock file, so the file moves only when a manifest does), `CONTRACTS.md` (assembled from one fragment per boundary under `docs/contracts/`, owned by the work that builds the boundary) and `OVERVIEW.md` (the first paragraph of each memory file, the contract names and the ADR index). Each has a `--check` that fails on a hand edit.
+
+A boundary whose fragment is missing is pending while the decision fragment of its owner does not exist, and fails from the commit that adds that fragment. The same rule makes the links to the runbook and the diagrams in the index pending, and leaves the README unjudged until the decision fragment of its last owner exists. The cost: a boundary whose owner never writes its decision fragment stays pending, so each owner has to write that file, one line when it has nothing to record.
+
+The `.aiignore` check compares the two ignore files by their comment-headed groups: a group whose comment says secrets or build output in `.gitignore` has to be listed in `.aiignore`, and a secret group of `.aiignore` has to be in `.gitignore`. A group with no comment of its own takes the comment of the group before it, and a comment that mentions a token or a credential counts as a secrets comment. A pattern put under a group whose comment names neither is not compared.
+
+The line limits (an index paragraph, a README section) count real length, a line wrapped at 120 characters (`lineWidth` in `roles.json`), because the repository writes one paragraph per line. A contract fragment is judged on the number of lines it copies from its specification in all runs together, and on the test name it cites being present in the cited file.
+
+Entry gate, run with the deny list supplied on the files this change adds (`node tools/adr/entry-gate.mjs memory docs/README.md docs/decisions OVERVIEW.md CONTRACTS.md AGENTS.md .aiignore tools/docs`), exit code 0:
+
+```
+entry gate: no findings
+```
+
 ## What was cut or left outside
 
 - Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes what they need (structured logs with a trace id, health endpoints, metrics), and connecting them at production time is configuration.
