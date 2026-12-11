@@ -1,4 +1,4 @@
-import { startWorker } from '../main';
+import { startWorker } from '../../main';
 import { createDbClient } from '../../../../../packages/db/src';
 import type { HandlerEntry } from '../../../../../packages/queue/src';
 import { buildHandlers } from './handlers';

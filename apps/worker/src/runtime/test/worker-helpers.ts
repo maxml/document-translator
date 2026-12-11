@@ -157,18 +157,24 @@ const ENTRIES = {
 
 export function spawnWorker(env: WorkerEnv, opts: SpawnOptions = {}): WorkerProc {
   const entry = path.join(REPO_ROOT, ENTRIES[opts.entry ?? 'fixture']);
-  const child = spawn(process.execPath, ['-r', '@swc-node/register', entry], {
+  const app = opts.entry === 'api' ? 'api' : 'worker';
+  const child = spawn(
+    process.execPath,
+    ['-r', '@swc-node/register', '-r', path.join(__dirname, 'src-resolve.cjs'), entry],
+    {
     cwd: REPO_ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       PATH: process.env.PATH ?? '',
       NODE_OPTIONS: '',
+      SWC_NODE_PROJECT: path.join(REPO_ROOT, 'apps', app, 'tsconfig.json'),
       DATABASE_URL: env.db.appUrl,
       GATE_DIR: env.gateDir,
       ...FAST,
       ...opts.env,
     },
-  });
+    },
+  );
   child.on('error', () => {});
   const proc = new WorkerProc(child);
   registry.push(proc);
