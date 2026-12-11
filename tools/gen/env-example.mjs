@@ -1,7 +1,7 @@
 import { createJiti } from 'jiti';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { listFiles, isMain, runCli } from './lib.mjs';
+import { listFiles, isMain, runCli, readIfExists } from './lib.mjs';
 
 const DIR = 'packages/config/src/slices';
 const HEADER = [
@@ -89,6 +89,15 @@ export async function generate(root) {
       }
     } catch (err) {
       errors.push(`${path}: ${err && err.message !== undefined ? err.message : String(err)}`);
+    }
+  }
+  const existing = await readIfExists(join(root, '.env.example'));
+  const reported = new Set();
+  for (const line of (existing ?? '').split('\n')) {
+    const match = line.match(/^([A-Z][A-Z0-9_]*)=/);
+    if (match && !seen.has(match[1]) && !reported.has(match[1])) {
+      errors.push(`variable ${match[1]} is in .env.example but no slice declares it`);
+      reported.add(match[1]);
     }
   }
   return { files: { '.env.example': `${lines.join('\n')}\n` }, errors };

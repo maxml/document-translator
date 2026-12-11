@@ -59,12 +59,12 @@ function checkConventions(list, errors) {
   return valid;
 }
 
-function compile(pattern) {
+function compile(pattern, loose = false) {
   const names = [];
   const source = pattern.split(/(\{[^{}]+\})/).map((part) => {
     if (!/^\{[^{}]+\}$/.test(part)) return part.replace(/[\\^$.*+?()[\]{}|\-]/g, '\\$&');
     const name = part.slice(1, -1);
-    if (names.includes(name)) return `\\k<${name}>`;
+    if (names.includes(name)) return loose ? '[A-Za-z0-9_-]+' : `\\k<${name}>`;
     names.push(name);
     return `(?<${name}>[A-Za-z0-9_-]+)`;
   });
@@ -80,6 +80,20 @@ function matchFiles(conv, files) {
     const values = names.map((n) => m.groups[n]);
     if (names.length > 0 && (conv.exclude ?? []).includes(values[0])) continue;
     out.push({ path, id: names.length > 0 ? values.join('/') : path });
+  }
+  return out;
+}
+
+function nearMisses(conv, files) {
+  const { names, re } = compile(conv.pattern);
+  const loose = compile(conv.pattern, true).re;
+  const out = [];
+  for (const path of files) {
+    if (path.split('/').includes('generated')) continue;
+    const m = loose.exec(path);
+    if (!m || re.test(path)) continue;
+    if (names.length > 0 && (conv.exclude ?? []).includes(m.groups[names[0]])) continue;
+    out.push(path);
   }
   return out;
 }
@@ -133,6 +147,10 @@ export async function generate(root) {
   for (const segment of segments) sources.push(...(await listFiles(root, segment)));
   const files = {};
   for (const conv of convs) {
+    for (const path of nearMisses(conv, sources))
+      errors.push(
+        `${path}: follows no convention; it looks like "${conv.id}" but does not match ${conv.pattern}`,
+      );
     const matches = await sortMatches(conv, matchFiles(conv, sources), root, errors);
     const exists = (await readIfExists(join(root, conv.output))) !== null;
     if (matches.length > 0 || exists) files[conv.output] = render(conv, matches);
