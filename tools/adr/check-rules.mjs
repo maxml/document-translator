@@ -6,10 +6,23 @@ import path from 'node:path';
 import { SECTION_NAMES, FRONT_FIELDS, STATUSES, parseFront, parseHeadings, sectionText, readText } from './records.mjs';
 
 const VERSION_RE = /\b\d+\.\d+\.\d+\b/g;
-const REGISTRY_RE = /registry read \d{4}-\d{2}-\d{2}/i;
+const VERSION_TWO_RE = /(?<![\w/@.-])((?:[A-Z][A-Za-z0-9_-]*|`[^`\s]+`|[@A-Za-z0-9_.]*[A-Za-z0-9_][-/@][A-Za-z0-9_./@-]*))[\s@=]+v?(\d+\.\d+)(?![\d.])/g;
+const VERSION_ONE_RE = /\b([A-Z][A-Za-z0-9_-]*)[ \t@=]+v?(\d+)(?!\.\d|[\d\w])(?=\s*(?:$|[.,;:)]|\s(?:for|as|in|on|with|to|and|or|is|was|which|that|from)\b))/g;
+const REGISTRY_DATE_RE = /registry\s+read\s+(\d{4})-(\d{2})-(\d{2})/gi;
 const ID_RE = /^\s*[-*]\s*(D\d+)\b/;
 const REJECTED_RE = /^\s*[-*]\s*Rejected because:\s*\S/;
 const BAD_RE = /^\s*[-*]\s*Bad,\s*\S/;
+const VERSION_STOP = new Set([
+  'took', 'about', 'around', 'of', 'than', 'is', 'was', 'at', 'by', 'to', 'in',
+  'over', 'under', 'for', 'score', 'ratio', 'rate', 'mean', 'median', 'p50',
+  'p95', 'p99', 'and', 'or', 'from', 'with', 'only', 'up', 'down', 'minus',
+  'plus', 'x', 'section', 'sections', 'chapter', 'step', 'steps', 'figure',
+  'table', 'page', 'pages', 'line', 'lines', 'item', 'clause', 'paragraph',
+  'part', 'question', 'option', 'run', 'test', 'case', 'phase', 'stage',
+  'row', 'rows',
+  'situation', 'situations', 'scenario', 'scenarios', 'record', 'records', 'adr', 'ticket', 'tickets', 'epic', 'story', 'issue', 'example', 'examples', 'experiment', 'trial', 'attempt', 'probe', 'worker', 'workers', 'role', 'roles', 'seat', 'seats', 'q', 'd',
+  'pi', 'http', 'https', 'status', 'errno', 'sqlstate', 'exit', 'code', 'error',
+]);
 
 // Value checks for the front matter fields that have a fixed format.
 const FIELD_CHECKS = {
@@ -44,6 +57,21 @@ function splitLines(body) {
 
 function countLines(body, re) {
   return splitLines(body).filter((line) => re.test(line)).length;
+}
+
+function normalizeSentence(raw) {
+  return raw.normalize('NFKC').replace(/[*_`~\u200B-\u200D\u2060\uFEFF\u00AD]/g, '')
+    .replace(/\s+/gu, ' ').toLowerCase().trim();
+}
+
+function tableIds(text) {
+  const ids = new Set();
+  for (const row of tableRows(text) || []) {
+    const first = cellsOf(row.text)[0] || '';
+    const token = first.split(/\s+/)[0];
+    if (/^Q\d+$/.test(token)) ids.add(token);
+  }
+  return ids;
 }
 
 // Mark every line inside a fenced code block, fence lines included.
@@ -130,8 +158,18 @@ function notTestedRule(R) {
 
 function knownDifferencesRule(R) {
   const body = bodyOf(R.text, 'Known differences not measured');
-  if (body === null || countLines(body, ID_RE) > 0) return [];
-  return [['known-differences', 'no known difference is listed with an id such as D1']];
+  if (body === null) return [];
+  const out = [];
+  if (countLines(body, ID_RE) === 0) {
+    return [['known-differences', 'no known difference is listed with an id such as D1']];
+  }
+  for (const line of splitLines(body)) {
+    const listItem = /^\s*(?:[-*+]|\d+[.)])\s/.test(line);
+    if (listItem && !ID_RE.test(line)) {
+      out.push(['known-differences', 'a known difference is listed without an id such as D1']);
+    }
+  }
+  return out;
 }
 
 function questionsRule(R) {
@@ -160,7 +198,28 @@ function reproduceRule(R) {
 
 function rejectedRule(R) {
   const body = bodyOf(R.text, 'Pros and cons of the options', true);
-  if (body === null || countLines(body, REJECTED_RE) >= 2) return [];
+  if (body === null) return [];
+  const lines = splitLines(body);
+  const mask = fenceMask(lines);
+  const decision = bodyOf(R.text, 'Decision outcome', false) || '';
+  const found = /Chosen option:\s*([^,.\n]+?)\s*(?:[,.]|$|\sbecause\b)/im.exec(decision);
+  const chosen = found ? found[1].trim().toLowerCase() : null;
+  let inOption = false;
+  let count = 0;
+  let counted = false;
+  let skip = false;
+  lines.forEach((line, i) => {
+    if (mask[i]) return;
+    if (line.startsWith('### ')) {
+      inOption = true;
+      counted = false;
+      skip = chosen !== null && line.slice(4).trim().toLowerCase() === chosen;
+    } else if (inOption && !skip && !counted && REJECTED_RE.test(line)) {
+      counted = true;
+      count += 1;
+    }
+  });
+  if (count >= 2) return [];
   return [['rejected-options', 'fewer than 2 options carry a "Rejected because:" line']];
 }
 
@@ -176,10 +235,38 @@ function registryRule(R) {
   const out = [];
   R.lines.forEach((line, i) => {
     if (i < R.start || mask[i]) return;
-    const versions = line.match(VERSION_RE);
-    if (!versions || REGISTRY_RE.test(line)) return;
-    const list = [...new Set(versions)].join(', ');
-    out.push(['registry-date', `version ${list} on line ${i + 1} has no "registry read YYYY-MM-DD" date`]);
+    let hasRealDate = false;
+    for (const match of line.matchAll(REGISTRY_DATE_RE)) {
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      date.setUTCFullYear(year);
+      if (month >= 1 && month <= 12 && day >= 1
+        && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1
+        && date.getUTCDate() === day) {
+        hasRealDate = true;
+      } else {
+        out.push(['registry-date', `registry read date ${match[1]}-${match[2]}-${match[3]} is not a real calendar date`]);
+      }
+    }
+    const versions = line.match(VERSION_RE) || [];
+    for (const match of line.matchAll(VERSION_TWO_RE)) {
+      const [, word, version] = match;
+      if (VERSION_STOP.has(word.replaceAll('`', '').toLowerCase())) continue;
+      const following = line.slice(match.index + match[0].length);
+      if (/^\s*(?:%|(?:ms|s|sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|kb|mb|gb|x|times|per|row|rows|file|files|item|items)\b)/i.test(following)) continue;
+      versions.push(version);
+    }
+    for (const match of line.matchAll(VERSION_ONE_RE)) {
+      if (VERSION_STOP.has(match[1].toLowerCase())) continue;
+      if (/^0\d/.test(match[2])) continue;
+      versions.push(match[2]);
+    }
+    if (versions.length && !hasRealDate) {
+      const list = [...new Set(versions)].join(', ');
+      out.push(['registry-date', `version ${list} on line ${i + 1} has no "registry read YYYY-MM-DD" date`]);
+    }
   });
   return out;
 }
@@ -190,10 +277,26 @@ function decisionRowsRule(R) {
     ['decision-rows-for', 'Measured rows for the choice'],
     ['decision-rows-against', 'Measured rows against the choice'],
   ];
+  const ids = tableIds(R.text);
   const out = [];
+  let pointsAtTable = false;
   for (const [part, name] of wanted) {
     const body = subsectionOf(R.text, name);
-    if (body === null || body.trim() === '') out.push([part, `subsection "${name}" is missing or blank`]);
+    if (body === null || body.trim() === '') {
+      out.push([part, `subsection "${name}" is missing or blank`]);
+      continue;
+    }
+    const tokens = splitLines(body).map((line) => {
+      const stripped = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/^[*_`\s]+/, '');
+      return stripped.split(/\s+/)[0].replace(/[\p{P}*_`]+$/u, '');
+    });
+    if (!tokens.some((t) => /^Q\d+$/.test(t))) {
+      out.push([part, `subsection "${name}" has no row that starts with a question id`]);
+    }
+    if (tokens.some((t) => ids.has(t))) pointsAtTable = true;
+  }
+  if (!pointsAtTable && out.length === 0 && (tableRows(R.text) || []).length > 0) {
+    out.push(['decision-difference', 'the decision names no measured row that points at a row of the results table']);
   }
   return out;
 }
@@ -213,17 +316,38 @@ function exposureRule(R) {
 }
 
 function wordingRule(R) {
-  const phrases = R.ctx.phrases.map((p) => p.toLowerCase());
+  const phrases = R.ctx.phrases.map(normalizeSentence);
+  const patterns = R.ctx.patterns.map((source) => new RegExp(source, 'iu'));
   const exempt = new Set((tableRows(R.text) || []).map((row) => row.line));
   const out = [];
-  R.lines.forEach((line, i) => {
-    if (i < R.start || exempt.has(i)) return;
-    for (const raw of line.split(/(?<=[.!?])\s+/)) {
+  const seen = new Set();
+  let block = [];
+  const checkBlock = () => {
+    if (block.length === 0) return;
+    const joined = block.join(' ');
+    for (const raw of joined.split(/(?<=[.!?])\s+/)) {
       const sentence = raw.trim();
-      const low = sentence.toLowerCase();
-      if (phrases.some((p) => low.includes(p))) out.push(['wording', `sentence: ${sentence}`]);
+      const normalized = normalizeSentence(sentence);
+      if (seen.has(sentence)) continue;
+      const scoped = !sentence.trimStart().startsWith('|') && /\bq\d+\b/.test(normalized);
+      if (!scoped && (phrases.some((phrase) => normalized.includes(phrase))
+        || patterns.some((pattern) => pattern.test(normalized)))) {
+        seen.add(sentence);
+        out.push(['wording', `sentence: ${sentence}`]);
+      }
     }
+    block = [];
+  };
+  R.lines.forEach((line, i) => {
+    if (i < R.start) return;
+    if (exempt.has(i) || line.trim() === '') {
+      checkBlock();
+      return;
+    }
+    if (/^\s*(?:#|(?:[-*+]\s+|\d+[.)]\s+)|\|)/.test(line)) checkBlock();
+    block.push(line);
   });
+  checkBlock();
   return out;
 }
 
