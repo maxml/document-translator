@@ -33,10 +33,17 @@ describe('review r1: the surface check survives the project formatter', () => {
   // F3. The project's prettier config (printWidth 100, trailingComma all) rewrites a marker longer than 100
   // characters into a multi-line object with a trailing comma; the check must still read it.
   test('admit.ts formatted by the repository prettier config is still found as admit-job', async () => {
-    const prettier = require('prettier');
+    const { spawnSync } = require('node:child_process');
     const file = path.join(repoRoot, 'packages/plans/src/admit.ts');
-    const options = { ...(await prettier.resolveConfig(file)), filepath: file };
-    const formatted: string = await prettier.format(fs.readFileSync(file, 'utf8'), options);
+    const bin = path.join(repoRoot, 'node_modules/prettier/bin/prettier.cjs');
+    const run = spawnSync(process.execPath, [bin, '--stdin-filepath', file], {
+      cwd: repoRoot,
+      input: fs.readFileSync(file, 'utf8'),
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: os.tmpdir() },
+    });
+    expect(run.status).toBe(0);
+    const formatted: string = run.stdout;
     const root = makeTree({
       'packages/plans/src/admit.ts': formatted,
       'docs/decisions/DT-078.md': 'fragment\n',
