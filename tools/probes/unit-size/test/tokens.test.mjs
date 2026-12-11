@@ -1,0 +1,54 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { extractTokens, compareTokens } from "../lib/tokens.mjs";
+
+const keys = (text, lang) => extractTokens(text, lang).map((t) => t.key);
+const NB = " ";
+
+test("numbers are read by the convention of their language", () => {
+  assert.deepEqual(keys("it weighs 1,500 grams and costs 3.5 dollars", "en"), ["1500", "3.5"]);
+  assert.deepEqual(keys("es wiegt 1.500 gramm und kostet 3,5 euro", "de"), ["1500", "3.5"]);
+  assert.deepEqual(keys(`важить 1${NB}500 грамів і коштує 3,5 долара`, "uk"), ["1500", "3.5"]);
+  assert.deepEqual(keys("важить 1 500 грамів", "uk"), ["1500"]);
+});
+
+test("the same value compares equal across the pair, a changed value does not", () => {
+  const src = extractTokens("it weighs 1,500 grams and costs 3.5 dollars", "en");
+  const good = extractTokens(`важить 1${NB}500 грамів і коштує 3,5 долара`, "uk");
+  assert.equal(compareTokens(src, good).ok, true);
+  const bad = extractTokens("важить 1,5 грамів і коштує 3,5 долара", "uk");
+  const r = compareTokens(src, bad);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, ["1500"]);
+  assert.deepEqual(r.added, ["1.5"]);
+});
+
+test("identifiers with letters and digits are kept whole and compared exactly", () => {
+  assert.deepEqual(keys("part AB-4471 of version v2.4.1 from newstest2013.", "en"), ["AB-4471", "v2.4.1", "newstest2013"]);
+  const src = extractTokens("part AB-4471 and newstest2013", "en");
+  assert.equal(compareTokens(src, extractTokens("деталь AB-4471 і newstest2013", "uk")).ok, true);
+  const lost = compareTokens(src, extractTokens("деталь AB-4471 і newstest", "uk"));
+  assert.equal(lost.ok, false);
+  assert.deepEqual(lost.missing, ["newstest2013"]);
+});
+
+test("a digit inside an identifier is not also counted as a number", () => {
+  assert.deepEqual(keys("part AB-4471", "en"), ["AB-4471"]);
+});
+
+test("the comparison is on multisets: a dropped repeat is a loss, order does not matter", () => {
+  const src = extractTokens("7 and 7 and 9", "en");
+  const out = extractTokens("9 7", "uk");
+  const r = compareTokens(src, out);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, ["7"]);
+  assert.deepEqual(r.added, []);
+  assert.equal(compareTokens(src, extractTokens("9 7 7", "uk")).ok, true);
+});
+
+test("text without tokens compares ok, and an empty output loses every token", () => {
+  assert.equal(compareTokens([], []).ok, true);
+  const r = compareTokens(extractTokens("page 12", "en"), []);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, ["12"]);
+});
