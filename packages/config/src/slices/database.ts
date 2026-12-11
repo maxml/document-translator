@@ -1,16 +1,8 @@
 // Local values below are for local development only and are public on purpose.
 // They must never be used as real credentials in any deployed environment.
-import { defineSlice } from './slice';
+import { asPort, defineSlice } from './slice';
 
 const asString = (raw: string): string => raw;
-
-const asPort = (raw: string): number => {
-  const port = Number(raw);
-  if (raw.trim() === '' || !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`Invalid port "${raw}": expected an integer from 1 to 65535`);
-  }
-  return port;
-};
 
 export const databaseSlice = defineSlice({
   POSTGRES_DB: {

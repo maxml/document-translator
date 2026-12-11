@@ -4,6 +4,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
+import { unsafeDrops } from './drop-check.mjs';
 
 const packageDir = path.resolve(import.meta.dirname, '..');
 const databaseUrl = process.env.DATABASE_URL || '';
@@ -117,30 +118,54 @@ async function checkOrder(folders, applied) {
 }
 
 async function checkDrops(folders, applied) {
-  const dropPattern =
-    /ALTER\s+TABLE\s+(?:ONLY\s+)?(?:IF\s+EXISTS\s+)?("?[\w.]+"?)[\s\S]*?\bDROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?"?(\w+)"?/i;
   for (const folder of folders) {
     if (applied.has(folder.name)) continue;
     const sql = await readFile(folder.file, 'utf8');
-    const statements = sql.replace(/--[^\r\n]*/g, '').split(';');
-    for (let index = 0; index < statements.length; index += 1) {
-      const match = statements[index].match(dropPattern);
-      if (!match) continue;
-      const column = match[2];
-      const mention = new RegExp(`\\b${column}\\b`, 'i');
-      const copied = statements.slice(0, index).some((statement) => {
-        const update = /^\s*UPDATE\b/i.test(statement);
-        const insertSelect =
-          /^\s*INSERT\b/i.test(statement) && /\bSELECT\b/i.test(statement);
-        if (!update && !insertSelect) return false;
-        return mention.test(statement.replace(/ALTER\s+TABLE/gi, ''));
-      });
-      if (!copied) {
-        await refuse(
-          `folder ${folder.name}: dropping column ${column} requires ` +
-            'an earlier UPDATE or INSERT ... SELECT',
-        );
-      }
+    // Unsafe drops are decided by the drop-check module.
+    const reasons = unsafeDrops(sql);
+    if (reasons.length > 0) {
+      await refuse(`folder ${folder.name}: refused, ${reasons.join('; ')}`);
+    }
+  }
+}
+
+// Store the application role name for the migrations as the function public.dt_app_role(): PostgreSQL
+// lets only a superuser set a custom setting at role level, and the migrator is not one.
+async function recordAppRole(db, appUser) {
+  const sql = await db.query(
+    "SELECT format('CREATE OR REPLACE FUNCTION public.dt_app_role() RETURNS text LANGUAGE sql IMMUTABLE AS %L', format('SELECT %L::text', $1::text)) AS statement",
+    [appUser],
+  );
+  await db.query(sql.rows[0].statement);
+}
+
+// Refuse when the application role holds a privilege it must not.
+async function verifyAppRole(db, appUser) {
+  const checks = [
+    ['CREATE on schema public', "SELECT has_schema_privilege($1, 'public', 'CREATE') AS held"],
+    ['CREATE on the database', "SELECT has_database_privilege($1, current_database(), 'CREATE') AS held"],
+    ['UPDATE on jobs.state', "SELECT has_column_privilege($1, 'public.jobs', 'state', 'UPDATE') AS held"],
+    ['UPDATE on jobs.event_seq', "SELECT has_column_privilege($1, 'public.jobs', 'event_seq', 'UPDATE') AS held"],
+    ['INSERT on jobs.event_seq', "SELECT has_column_privilege($1, 'public.jobs', 'event_seq', 'INSERT') AS held"],
+    ['DELETE on jobs', "SELECT has_table_privilege($1, 'public.jobs', 'DELETE') AS held"],
+    ['INSERT on job_events', "SELECT has_table_privilege($1, 'public.job_events', 'INSERT') AS held"],
+    ['UPDATE on job_events', "SELECT has_table_privilege($1, 'public.job_events', 'UPDATE') AS held"],
+    ['DELETE on job_events', "SELECT has_table_privilege($1, 'public.job_events', 'DELETE') AS held"],
+    ['a superuser, role-creating or database-creating role', 'SELECT (rolsuper OR rolcreaterole OR rolcreatedb) AS held FROM pg_roles WHERE rolname = $1'],
+  ];
+  for (const [label, query] of checks) {
+    let held;
+    try {
+      const result = await db.query(query, [appUser]);
+      held = result.rows[0]?.held;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await refuse(`application role ${appUser} cannot be checked: ${message}`);
+    }
+    if (held === true) {
+      await refuse(
+        `application role ${appUser} holds a privilege it must not: ${label}`,
+      );
     }
   }
 }
@@ -206,10 +231,14 @@ async function main() {
   );
   const seedRoot = path.resolve(process.env.DT_SEED_ROOT || path.join(packageDir, '..'));
   const migratorUser = process.env.MIGRATOR_DB_USER || 'migrator';
+  const appUser = process.env.APP_DB_USER || 'app';
   const db = await connectClient();
   const current = await db.query('SELECT current_user');
   if (current.rows[0]?.current_user !== migratorUser) {
     await refuse('this step runs only as the migrator role');
+  }
+  if (current.rows[0]?.current_user === appUser) {
+    await refuse('this step never runs as the application role');
   }
   const folders = await listFolders(migrationsDir);
   await checkDomains(folders, schemaDir);
@@ -217,6 +246,7 @@ async function main() {
   await checkOrder(folders, applied);
   await checkDrops(folders, applied);
   // All refusals above happen before Prisma can change the database.
+  await recordAppRole(db, appUser);
   await closeClient();
   runDeploy(packageDir, {
     ...process.env,
@@ -225,6 +255,7 @@ async function main() {
     DT_SCHEMA_DIR: schemaDir,
   });
   await connectClient();
+  await verifyAppRole(client, appUser);
   await runLoaders(client, seedRoot);
   await closeClient();
   console.log('migrate: done');

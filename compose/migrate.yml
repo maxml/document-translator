@@ -2,7 +2,6 @@
 # The API and the worker wait for this service to complete successfully.
 services:
   migrate:
-    image: document-translator-migrate
     build:
       context: ..
       dockerfile: packages/db/Dockerfile

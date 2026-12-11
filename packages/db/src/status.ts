@@ -13,6 +13,8 @@ export interface UnitStatusGroup {
 }
 
 export interface JobStatus {
+  state: string;
+  errorCode: string | null;
   improvedBlocks: number;
   lowConfidence: boolean;
   lowConfidenceCount: number;
@@ -67,7 +69,7 @@ export async function getJobStatus(
     async (tx) => {
       const job = await tx.job.findUnique({
         where: { id: jobId },
-        select: { improvedBlocks: true, lowConfidence: true, lowConfidenceCount: true },
+        select: { state: true, errorCode: true, improvedBlocks: true, lowConfidence: true, lowConfidenceCount: true },
       });
       if (job === null) return null;
 
@@ -105,6 +107,8 @@ export async function getJobStatus(
           : { seq: event.seq, kind: event.kind, state: event.state };
 
       return {
+        state: job.state,
+        errorCode: job.errorCode,
         improvedBlocks: job.improvedBlocks,
         lowConfidence: job.lowConfidence,
         lowConfidenceCount: job.lowConfidenceCount,
