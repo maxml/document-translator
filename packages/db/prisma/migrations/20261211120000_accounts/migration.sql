@@ -73,6 +73,10 @@ BEGIN
   ON CONFLICT DO NOTHING
   RETURNING id INTO v_id;
 
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'first_admin_email_taken' USING ERRCODE = 'P0001';
+  END IF;
+
   RETURN v_id;
 END;
 $$;

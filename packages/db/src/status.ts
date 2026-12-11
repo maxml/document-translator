@@ -61,14 +61,22 @@ function checkRow(value: unknown): Row {
   };
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: unknown): boolean {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
 export async function getJobStatus(
   client: DbClient,
+  accountId: string,
   jobId: string,
 ): Promise<JobStatus | null> {
+  if (!isUuid(accountId) || !isUuid(jobId)) return null;
   return client.$transaction(
     async (tx) => {
-      const job = await tx.job.findUnique({
-        where: { id: jobId },
+      const job = await tx.job.findFirst({
+        where: { id: jobId, accountId },
         select: { state: true, errorCode: true, improvedBlocks: true, lowConfidence: true, lowConfidenceCount: true },
       });
       if (job === null) return null;

@@ -90,6 +90,12 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
 
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
-  await ensureFirstAdminFromEnv(deps.auth, deps.env ?? process.env, deps.logger);
+  try {
+    await ensureFirstAdminFromEnv(deps.auth, deps.env ?? process.env, deps.logger);
+  } catch (error) {
+    // A start that cannot create its administrator must not leave a half-started server behind.
+    await app.close();
+    throw error;
+  }
   return app;
 }

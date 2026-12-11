@@ -1,4 +1,4 @@
-export { AuthError } from './auth-error';
+export { AuthError, FirstAdminEmailTakenError } from './auth-error';
 export { defaultPasswordHasher, type PasswordHasher } from './password-hasher';
 export type { LoginRateOptions } from './login-rate';
 export type { Audience, AccountRole } from './account-store';
