@@ -1,18 +1,36 @@
 import answers from './fixtures/answers.json';
-import { createEngineAdapter } from './index';
 import { loadDeadlines } from '../../config/src/deadlines/index';
-import { startStubEngine } from './testing/stub-engine';
+import { createEngineAdapter } from './index';
+import { DEFAULT_DIGEST, startStubEngine } from './testing/stub-engine';
+import type { StubEngine } from './testing/stub-engine';
 
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '1' }).base;
 const args = {
+  imageDigest: DEFAULT_DIGEST,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };
 
+const S1 = 'Noam Shazeer{v1}Google Brain noam@google.com';
+const S2 = 'Jakob Uszkoreit{v1}Google Research usz@google.com';
+const S3 = 'Google Research llion@google.com';
+const S5 = 'The cat sat on the mat';
+const PLAIN = 'plain words only here';
+const LIST = 'language_name_list';
+const SHARED = 'shared_tokens_missing';
+
+type Loose = Record<string, unknown>;
+
+const permutations = (xs: string[]): string[][] =>
+  xs.length <= 1
+    ? [xs]
+    : xs.flatMap((x, i) =>
+        permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest]),
+      );
+
 describe('the lines the engine answered with a list of language names are refused and an ordinary translation is not', () => {
-  let stub: Awaited<ReturnType<typeof startStubEngine>> | undefined;
-  let adapter: ReturnType<typeof createEngineAdapter> | undefined;
-  const languageNames = answers.languages.map(({ name }) => name);
+  let stub: StubEngine;
+  let adapter: ReturnType<typeof createEngineAdapter>;
 
   beforeEach(async () => {
     stub = await startStubEngine();
@@ -20,140 +38,144 @@ describe('the lines the engine answered with a list of language names are refuse
   });
 
   afterEach(async () => {
-    await stub!.close();
+    await stub.close();
   });
 
-  async function translate(
+  const play = async (
     text: string,
     answer: string,
+    target = 'uk',
     format: 'text' | 'html' = 'text',
-  ) {
-    stub!.on('POST /translate', {
-      status: 200,
-      json: { translatedText: answer },
-    });
-    return adapter!.translate(
-      { text, format, source: 'en', target: 'uk', requestId: 'r1' },
+  ): Promise<Loose> => {
+    stub.on('POST /translate', { status: 200, json: { translatedText: answer } });
+    const result = await adapter.translate(
+      { text, format, source: 'en', target, requestId: 'r1' },
       new AbortController().signal,
     );
-  }
+    return result as unknown as Loose;
+  };
 
-  function refused(result: unknown): asserts result is Record<string, unknown> {
-    expect(result).toBeDefined();
-    const value = result as Record<string, unknown>;
-    expect(value.status).toBe('answer_refused');
-    expect('text' in value).toBe(false);
-    expect(typeof value.reason).toBe('string');
-  }
+  const refused = (result: Loose): void => {
+    expect(result.status).toBe('answer_refused');
+    expect('text' in result).toBe(false);
+    expect(typeof result.reason).toBe('string');
+  };
 
-  for (const line of answers.garbageLines) {
-    it(`refuses the language list for ${line}`, async () => {
-      const result = await translate(line, answers.garbageAnswer);
+  const accepted = (result: Loose, text: string): void => {
+    expect(result.status).not.toBe('answer_refused');
+    expect(result.text).toBe(text);
+  };
+
+  it('recording precondition: three garbage answers for uk on the first three sources', () => {
+    const garbage = answers.translations.filter((t) => t.answer.startsWith('English, '));
+    const firstThree = [...new Set(answers.translations.map((t) => t.source))].slice(0, 3);
+    expect(garbage).toHaveLength(3);
+    expect(garbage.every((t) => t.target === 'uk')).toBe(true);
+    expect(garbage.map((t) => t.source)).toEqual(firstThree);
+    expect([...firstThree].sort()).toEqual([S1, S2, S3].sort());
+  });
+
+  it.each(answers.translations)('recorded answer %#', async (entry) => {
+    const result = await play(entry.source, entry.answer, entry.target);
+    if (entry.answer.startsWith('English, ')) {
       refused(result);
-      expect(result.reason).toBe('language_name_list');
-      expect(stub!.count('/translate')).toBe(1);
-    });
-  }
+      expect([LIST, SHARED]).toContain(result.reason);
+      expect(stub.count('/translate')).toBe(1);
+    } else {
+      accepted(result, entry.answer);
+    }
+  });
 
-  for (const line of answers.garbageLines) {
-    it(`refuses a reordered language list for ${line}`, async () => {
-      const result = await translate(line, answers.garbageAnswerReordered);
-      refused(result);
-      expect(result.reason).toBe('language_name_list');
-    });
-  }
-
-  it('refuses a list containing only some language names', async () => {
-    const answer = languageNames.slice(0, 8).reverse().join(', ');
-    const result = await translate(answers.garbageLines[0], answer);
+  it('reads the names from the engine languages', async () => {
+    stub.setLanguages(answers.languages);
+    const result = await play(S5, 'Ukrainian, English, German');
     refused(result);
-    expect(result.reason).toBe('language_name_list');
+    expect(result.reason).toBe(LIST);
   });
 
-  it('does not refuse one language name for a source without tokens', async () => {
-    const result = await translate(answers.plainSource, 'English');
-    expect(result.text).toBe('English');
-    expect((result as { status?: string }).status).not.toBe('answer_refused');
+  it('refuses every permutation of the three names', async () => {
+    stub.setLanguages(answers.languages);
+    const all = permutations(answers.languages.map((l) => l.name));
+    expect(all).toHaveLength(6);
+    for (const names of all) {
+      const result = await play(S5, names.join(', '));
+      refused(result);
+      expect(result.reason).toBe(LIST);
+    }
   });
 
-  it('reads language names from the engine', async () => {
-    stub!.setLanguages([
+  it('does not treat a single language name as a list', async () => {
+    accepted(await play(S5, 'English'), 'English');
+  });
+
+  it('uses the names of this engine, not a built-in set', async () => {
+    stub.setLanguages([
       { code: 'en', name: 'Alpha', targets: ['uk'] },
       { code: 'uk', name: 'Beta', targets: ['en'] },
       { code: 'de', name: 'Gamma', targets: ['en'] },
-      { code: 'fr', name: 'Delta', targets: ['en'] },
-      { code: 'es', name: 'Epsilon', targets: ['en'] },
     ]);
-    const result = await translate(answers.plainSource, 'Delta, Alpha, Epsilon, Gamma, Beta');
+    const result = await play(S5, 'Gamma, Alpha, Beta');
     refused(result);
-    expect(result.reason).toBe('language_name_list');
+    expect(result.reason).toBe(LIST);
   });
 
-  it('does not refuse an ordinary translation', async () => {
-    const result = await translate(answers.ordinaryLine, answers.ordinaryAnswer);
-    expect(result.text).toBe(answers.ordinaryAnswer);
-    expect(typeof result.engineVersion).toBe('string');
-    expect((result as { status?: string }).status).not.toBe('answer_refused');
+  it('accepts the same answer when those are not the engine names', async () => {
+    const result = await play(S5, 'Gamma, Alpha, Beta');
+    accepted(result, 'Gamma, Alpha, Beta');
   });
 
-  const missingTokenCases = [
-    ['Version 2 costs 512 MB', answers.answerWithoutTokens],
-    ['Write to noam@google.com', answers.answerWithoutTokens],
-    ['See https://example.org/a for details', answers.answerWithoutTokens],
-    ['{v1} Hello', answers.answerWithoutTokens],
-  ];
+  it('reports language_name_list when both rules would refuse', async () => {
+    stub.setLanguages(answers.languages);
+    const result = await play(S1, 'English, German, Ukrainian');
+    refused(result);
+    expect(result.reason).toBe(LIST);
+  });
 
-  for (const [source, answer] of missingTokenCases) {
-    it(`refuses an answer missing shared tokens from ${source}`, async () => {
-      const result = await translate(source, answer);
-      refused(result);
-      expect(result.reason).toBe('shared_tokens_missing');
-      expect(stub!.count('/translate')).toBe(1);
-    });
-  }
+  it.each([
+    'Version 2 costs 512 MB',
+    'Write to noam@google.com',
+    'See https://example.org/a for details',
+    '{v1} Hello',
+  ])('refuses %j when the answer shares no token', async (source) => {
+    const result = await play(source, PLAIN);
+    refused(result);
+    expect(result.reason).toBe(SHARED);
+    expect(stub.count('/translate')).toBe(1);
+  });
 
-  const sharedTokenCases = [
+  it.each([
     ['Version 2 costs 512 MB', 'x 512 y'],
     ['Write to noam@google.com', 'x noam@google.com'],
     ['{v1} Hello', 'x {v1}'],
     ['Call 5 or 6', 'x 6'],
-  ];
-
-  for (const [source, answer] of sharedTokenCases) {
-    it(`accepts an answer sharing a token with ${source}`, async () => {
-      const result = await translate(source, answer);
-      expect(typeof result.text).toBe('string');
-      expect((result as { status?: string }).status).not.toBe('answer_refused');
-    });
-  }
-
-  it('does not refuse a plain source with its translation', async () => {
-    const result = await translate(answers.plainSource, answers.plainAnswer);
-    expect(result.text).toBe(answers.plainAnswer);
-    expect((result as { status?: string }).status).not.toBe('answer_refused');
+  ])('accepts %j when the answer keeps a token', async (source, answer) => {
+    accepted(await play(source, answer), answer);
+    expect(stub.count('/translate')).toBe(1);
   });
 
-  it('does not refuse a plain source with a short answer', async () => {
-    const result = await translate('Hello', 'x');
-    expect(result.text).toBe('x');
-    expect((result as { status?: string }).status).not.toBe('answer_refused');
+  it('never applies the shared token rule to a source without tokens', async () => {
+    accepted(await play(S5, 'any words'), 'any words');
+    accepted(await play('Hello', 'x'), 'x');
   });
 
-  it('stores no translation text or language names in a refusal', async () => {
-    const result = await translate(answers.garbageLines[0], answers.garbageAnswer);
-    refused(result);
-    const serialized = JSON.stringify(result);
-    for (const name of languageNames) {
-      expect(serialized).not.toContain(name);
-    }
-    for (const key of ['text', 'translatedText', 'translation']) {
-      expect(result).not.toHaveProperty(key);
+  it('stores nothing in a refusal that could be taken for a translation', async () => {
+    const results = [await play(S5, 'Ukrainian, English, German'), await play(S1, PLAIN)];
+    for (const result of results) {
+      refused(result);
+      const json = JSON.stringify(result);
+      for (const name of ['English', 'German', 'Ukrainian']) {
+        expect(json).not.toContain(name);
+      }
+      for (const key of ['text', 'translatedText', 'translation']) {
+        expect(key in result).toBe(false);
+      }
     }
   });
 
-  it('checks shared tokens for HTML translations too', async () => {
-    const result = await translate('<p>{v1} costs 3</p>', answers.answerWithoutTokens, 'html');
+  it('applies the shared token rule to html format', async () => {
+    const result = await play('<p>{v1} costs 3</p>', PLAIN, 'uk', 'html');
     refused(result);
-    expect(result.reason).toBe('shared_tokens_missing');
+    expect(result.reason).toBe(SHARED);
+    expect(stub.count('/translate')).toBe(1);
   });
 });

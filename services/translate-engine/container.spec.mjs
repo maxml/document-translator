@@ -163,6 +163,14 @@ describe('the engine container is pinned and checked', () => {
     expect(generated).not.toContain('No contract has landed yet');
   });
 
+  it('lists the recorded fixtures in the sample paths of the ticket', () => {
+    const data = JSON.parse(read('docs/sample-paths/DT-028.json'));
+    expect(data.ticket).toBe('DT-028');
+    expect(data.paths).toContain('packages/engine/src/fixtures/');
+    expect(existsSync(join(ROOT, 'packages/engine/src/fixtures/answers.json'))).toBe(true);
+    expect(existsSync(join(ROOT, 'packages/engine/src/fixtures/record.mjs'))).toBe(true);
+  });
+
   describe('verify.sh', () => {
     const verify = (tmp) => run('bash', [join(tmp, ENGINE_DIR, 'verify.sh')], { cwd: tmpdir() });
     const PINNED = /libretranslate\/libretranslate@sha256:[0-9a-f]{64}/;

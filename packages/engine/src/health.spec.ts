@@ -1,6 +1,6 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter, EngineError } from './index';
-import { startStubEngine, type StubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, startStubEngine, type StubEngine } from './testing/stub-engine';
 
 // The ticket states that the engine is probed at most once per 30 seconds.
 const WINDOW_MS = 30_000;
@@ -8,6 +8,7 @@ const START = 1_000_000;
 
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '0.3' }).base;
 const args = {
+  imageDigest: DEFAULT_DIGEST,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };

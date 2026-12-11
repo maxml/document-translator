@@ -1,10 +1,14 @@
-import { startRealEngine } from './testing/real-engine';
+import { pinnedBaseDigest, startRealEngine } from './testing/real-engine';
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter } from './index';
 import { MIN_DETECT_LENGTH } from './index';
 
 const base = loadDeadlines({}).base;
-const args = { timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000), retries: base.ENGINE_RETRIES };
+const args = {
+  imageDigest: pinnedBaseDigest(),
+  timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
+  retries: base.ENGINE_RETRIES,
+};
 
 let engine: Awaited<ReturnType<typeof startRealEngine>> | undefined;
 

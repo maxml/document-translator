@@ -1,26 +1,97 @@
 {
+  "recordedFrom": {
+    "image": "libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2",
+    "specVersion": "1.10.0"
+  },
   "languages": [
-    { "code": "en", "name": "English" },
-    { "code": "uk", "name": "Українська" },
-    { "code": "fr", "name": "Français" },
-    { "code": "de", "name": "Deutsch" },
-    { "code": "es", "name": "Español" },
-    { "code": "it", "name": "Italiano" },
-    { "code": "pt", "name": "Português" },
-    { "code": "pl", "name": "Polski" },
-    { "code": "nl", "name": "Nederlands" },
-    { "code": "cs", "name": "Čeština" }
+    {
+      "code": "en",
+      "name": "English",
+      "targets": [
+        "de",
+        "en",
+        "uk"
+      ]
+    },
+    {
+      "code": "de",
+      "name": "German",
+      "targets": [
+        "de",
+        "en",
+        "uk"
+      ]
+    },
+    {
+      "code": "uk",
+      "name": "Ukrainian",
+      "targets": [
+        "de",
+        "en",
+        "uk"
+      ]
+    }
   ],
-  "garbageAnswer": "English, Українська, Français, Deutsch, Español, Italiano, Português, Polski, Nederlands, Čeština",
-  "garbageAnswerReordered": "Polski, Deutsch, Čeština, English, Nederlands, Français, Italiano, Українська, Português, Español",
-  "garbageLines": [
-    "Noam Shazeer{v1}Google Brain noam@google.com",
-    "Jakob Uszkoreit{v1}Google Research usz@google.com",
-    "Google Research llion@google.com"
-  ],
-  "ordinaryLine": "Noam Shazeer{v1}Google Brain noam@google.com",
-  "ordinaryAnswer": "Ноам Шазір{v1}Google Brain noam@google.com",
-  "answerWithoutTokens": "Ноам Шазір, гугл",
-  "plainSource": "The cat sat on the mat",
-  "plainAnswer": "Кіт сидів на килимку"
+  "translations": [
+    {
+      "source": "Noam Shazeer{v1}Google Brain noam@google.com",
+      "from": "en",
+      "target": "uk",
+      "answer": "English, \u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430, Fran\u00e7ais.."
+    },
+    {
+      "source": "Noam Shazeer{v1}Google Brain noam@google.com",
+      "from": "en",
+      "target": "de",
+      "answer": "Noam Shazeer{v1}Google Brain noam@google.com"
+    },
+    {
+      "source": "Jakob Uszkoreit{v1}Google Research usz@google.com",
+      "from": "en",
+      "target": "uk",
+      "answer": "English, \u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430, Fran\u00e7ais.."
+    },
+    {
+      "source": "Jakob Uszkoreit{v1}Google Research usz@google.com",
+      "from": "en",
+      "target": "de",
+      "answer": "Jakob Uszkoreit{v1}Google Research usz@google.com"
+    },
+    {
+      "source": "Google Research llion@google.com",
+      "from": "en",
+      "target": "uk",
+      "answer": "English, \u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430, Fran\u00e7ais.."
+    },
+    {
+      "source": "Google Research llion@google.com",
+      "from": "en",
+      "target": "de",
+      "answer": "Google Research llion@google.com"
+    },
+    {
+      "source": "The server restarts at 03:30 and sends a report to ops@example.com.",
+      "from": "en",
+      "target": "uk",
+      "answer": "\u0421\u0435\u0440\u0432\u0435\u0440 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0454 \u0432 03:30 \u0456 \u043d\u0430\u0434\u0456\u0448\u043b\u0435\u043c\u043e \u0437\u0432\u0456\u0442 \u043d\u0430 ops@example.com."
+    },
+    {
+      "source": "The server restarts at 03:30 and sends a report to ops@example.com.",
+      "from": "en",
+      "target": "de",
+      "answer": "Der Server startet um 03:30 Uhr neu und sendet einen Bericht an ops@example.com."
+    },
+    {
+      "source": "The cat sat on the mat",
+      "from": "en",
+      "target": "uk",
+      "answer": "\u041a\u0456\u0448\u043a\u0430 \u0441\u0430\u0442\u0438 \u043d\u0430 \u043c\u0430\u0442\u0456"
+    },
+    {
+      "source": "The cat sat on the mat",
+      "from": "en",
+      "target": "de",
+      "answer": "Die Katze sa\u00df auf der Matte"
+    }
+  ]
 }

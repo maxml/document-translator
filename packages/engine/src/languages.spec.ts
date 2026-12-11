@@ -1,9 +1,10 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
-import { startStubEngine, type StubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, startStubEngine, type StubEngine } from './testing/stub-engine';
 import { createEngineAdapter, EngineError } from './index';
 
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '1' }).base;
 const args = {
+  imageDigest: DEFAULT_DIGEST,
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };

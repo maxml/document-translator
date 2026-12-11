@@ -1,14 +1,18 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { engineErrors } from '../../shared-types/src/errors/engine';
 import { createEngineAdapter, createFakeEngine, EngineError } from './index';
-import { startStubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, startStubEngine } from './testing/stub-engine';
 
 type Fake = ReturnType<typeof createFakeEngine>;
 type TranslateInput = Parameters<Fake['translate']>[0];
 type Code = Parameters<Fake['failNext']>[0];
 
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '1' }).base;
-const args = { timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000), retries: base.ENGINE_RETRIES };
+const args = {
+  imageDigest: DEFAULT_DIGEST,
+  timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
+  retries: base.ENGINE_RETRIES,
+};
 const signal = new AbortController().signal;
 const methods = ['translate', 'detect', 'languages', 'checkPair', 'health'];
 const input = (text: string): TranslateInput => ({

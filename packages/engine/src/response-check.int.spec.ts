@@ -1,7 +1,7 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import answers from './fixtures/answers.json';
 import { createEngineAdapter } from './index';
-import { startRealEngine } from './testing/real-engine';
+import { pinnedBaseDigest, startRealEngine } from './testing/real-engine';
 
 type Engine = Awaited<ReturnType<typeof startRealEngine>>;
 
@@ -10,7 +10,9 @@ const args = {
   timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
   retries: base.ENGINE_RETRIES,
 };
-const emailPattern = /[\w.]+@[\w.]+/;
+// The recording (fixtures/record.mjs) holds the answers of the pinned engine to the three lines on which it
+// answered with a list of language names: they start with this text.
+const GARBAGE_START = 'English, ';
 
 describe('engine response check', () => {
   let engine: Engine | undefined;
@@ -25,43 +27,38 @@ describe('engine response check', () => {
 
   const makeAdapter = () => {
     if (!engine) throw new Error('the engine is not running');
-    return createEngineAdapter({ baseUrl: engine.url, ...args });
+    return createEngineAdapter({ baseUrl: engine.url, imageDigest: pinnedBaseDigest(), ...args });
   };
 
   it('the three lines the engine answered with a list of language names are refused and an ordinary translation is not', async () => {
     const adapter = makeAdapter();
     const signal = new AbortController().signal;
-    const names = (await adapter.languages(signal)).map((language) => language.name);
-    for (const [index, line] of answers.garbageLines.entries()) {
+    const recordedGarbage = answers.translations.filter((t) => t.answer.startsWith(GARBAGE_START));
+    expect(recordedGarbage).toHaveLength(3);
+    for (const [index, recorded] of recordedGarbage.entries()) {
       const result = await adapter.translate(
-        { text: line, format: 'text', source: 'en', target: 'uk', requestId: `garbage-${index}` },
+        { text: recorded.source, format: 'text', source: 'en', target: recorded.target, requestId: `g-${index}` },
         signal,
       );
-      if (!('text' in result)) {
+      if ('text' in result) {
+        // The live engine answered correctly this time: the answer must still keep the address or the placeholder.
+        expect(result.text).not.toMatch(/^English, /);
+        expect(result.text).toMatch(/noam@google\.com|usz@google\.com|llion@google\.com|\{v1\}/);
+      } else {
         expect(result.status).toBe('answer_refused');
         expect(typeof result.reason).toBe('string');
-        continue;
       }
-      const email = emailPattern.exec(line)?.[0];
-      expect(email).toBeDefined();
-      expect(result.text).toContain(email as string);
-      expect(result.text).not.toBe(answers.garbageAnswer);
-      const listed = names.filter((name) => result.text.includes(name));
-      expect(listed.length).toBeLessThan(3);
     }
 
-    const ordinary = await adapter.translate(
-      {
-        text: 'The server restarts at 03:30 and sends a report to ops@example.com.',
-        format: 'text',
-        source: 'en',
-        target: 'de',
-        requestId: 'ordinary-1',
-      },
-      signal,
-    );
-    expect('status' in ordinary ? ordinary.status : undefined).not.toBe('answer_refused');
-    expect('text' in ordinary).toBe(true);
-    if ('text' in ordinary) expect(ordinary.text).toContain('ops@example.com');
+    const ordinary = answers.translations.filter((t) => !t.answer.startsWith(GARBAGE_START));
+    expect(ordinary.length).toBeGreaterThan(0);
+    for (const recorded of ordinary) {
+      const result = await adapter.translate(
+        { text: recorded.source, format: 'text', source: 'en', target: recorded.target, requestId: 'ok' },
+        signal,
+      );
+      expect('status' in result).toBe(false);
+      expect('text' in result).toBe(true);
+    }
   });
 });

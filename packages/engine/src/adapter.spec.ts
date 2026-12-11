@@ -1,18 +1,33 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { createEngineAdapter, EngineError } from './index';
-import { DEFAULT_DIGEST, DEFAULT_MODEL_VERSION, startStubEngine } from './testing/stub-engine';
-import type { StubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, DEFAULT_SPEC_VERSION, startStubEngine } from './testing/stub-engine';
+
+type Stub = Awaited<ReturnType<typeof startStubEngine>>;
+type Adapter = ReturnType<typeof createEngineAdapter>;
+type Reply = Parameters<Stub['on']>[1];
 
 const base = loadDeadlines({ ENGINE_TIMEOUT_S: '1' }).base;
-const args = { timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000), retries: base.ENGINE_RETRIES };
+const args = {
+  imageDigest: DEFAULT_DIGEST,
+  timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
+  retries: base.ENGINE_RETRIES,
+};
+const OTHER_DIGEST = 'sha256:' + 'b'.repeat(64);
+const EN = { code: 'en', name: 'English', targets: ['uk', 'fr'] };
+const UK = { code: 'uk', name: 'Ukrainian', targets: ['en'] };
+const FR = { code: 'fr', name: 'French', targets: ['en'] };
 
-type Adapter = ReturnType<typeof createEngineAdapter>;
-type Input = Parameters<Adapter['translate']>[0];
-type Result = Awaited<ReturnType<Adapter['translate']>>;
-type Reply = Parameters<StubEngine['on']>[1];
+async function failure(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
 
 describe('a translation returns the engine version', () => {
-  let stub: StubEngine;
+  let stub: Stub;
 
   beforeEach(async () => {
     stub = await startStubEngine();
@@ -22,86 +37,104 @@ describe('a translation returns the engine version', () => {
     await stub.close();
   });
 
-  const make = (): Adapter => createEngineAdapter({ baseUrl: stub.url, ...args });
-  const input = (text: string, format: Input['format'] = 'text', requestId = 'req-1'): Input => ({
-    text,
-    format,
-    source: 'en',
-    target: 'uk',
-    requestId,
-  });
-  const call = (adapter: Adapter, i: Input) => adapter.translate(i, new AbortController().signal);
-  const failure = async (p: Promise<unknown>): Promise<unknown> => {
-    try {
-      await p;
-    } catch (e) {
-      return e;
-    }
-    return undefined;
-  };
+  const make = (extra: object = {}): Adapter =>
+    createEngineAdapter({ baseUrl: stub.url, ...args, ...extra });
 
-  const triple = (r: Result) => [r.text, r.engineVersion, r.billedChars];
+  const run = (adapter: Adapter, text = 'Hello 2', format: 'text' | 'html' = 'text') =>
+    adapter.translate(
+      { text, format, source: 'en', target: 'uk', requestId: 'req-1' },
+      new AbortController().signal,
+    );
 
-  const cases: Array<[Input['format'], string]> = [
+  it.each([
     ['text', 'Hello 2'],
     ['html', '<p>Hello 2</p>'],
-  ];
-  it.each(cases)('translates format %s and forwards the input', async (format, text) => {
-    const i = input(text, format);
-    const result = await call(make(), i);
-    const keys = Object.keys(result).sort();
-    expect(keys).toEqual(['billedChars', 'engineId', 'engineVersion', 'text']);
-    expect(result.text).toBe('uk: ' + i.text);
+  ] as const)('translates format %s and reports the result shape', async (format, text) => {
+    const result = await run(make(), text, format);
+    expect(Object.keys(result).sort()).toEqual([
+      'billedChars',
+      'engineId',
+      'engineVersion',
+      'text',
+    ]);
+    expect(result.text).toBe('uk: ' + text);
     expect(result.engineId).toBe('libretranslate');
-    expect(result.billedChars).toBe(i.text.length);
-    const sent = stub.requests.filter((r) => r.path === '/translate');
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.body).toMatchObject({ q: i.text, source: 'en', target: 'uk', format });
+    expect(result.billedChars).toBe(text.length);
+    expect(stub.count('/translate')).toBe(1);
+    const body = stub.requests.find((r) => r.path === '/translate')?.body as Record<string, unknown>;
+    expect(body.q).toBe(text);
+    expect(body.source).toBe('en');
+    expect(body.target).toBe('uk');
+    expect(body.format).toBe(format);
   });
 
-  it('engineVersion contains the digest and the model version', async () => {
-    const result = await call(make(), input('Hello 2'));
+  it('engineVersion contains the digest and the spec version', async () => {
+    const result = await run(make());
     expect(result.engineVersion).toContain(DEFAULT_DIGEST);
-    expect(result.engineVersion).toContain(DEFAULT_MODEL_VERSION);
+    expect(result.engineVersion).toContain(DEFAULT_SPEC_VERSION);
   });
 
-  it('a new image never serves under the old version', async () => {
+  it('uses the digest of the adapter itself', async () => {
+    const result = await run(make({ imageDigest: OTHER_DIGEST }));
+    expect(result.engineVersion).toContain(OTHER_DIGEST);
+    expect(result.engineVersion).not.toContain(DEFAULT_DIGEST);
+  });
+
+  it.each([undefined, '', 'sha256:abc', 'latest', 'sha256:' + 'g'.repeat(64)])(
+    'throws synchronously for the image digest %j',
+    (imageDigest) => {
+      expect(() => make({ imageDigest })).toThrow();
+    },
+  );
+
+  it('a new engine never serves under the old version', async () => {
     const adapter = make();
-    const first = (await call(adapter, input('Hello 2'))).engineVersion;
-    const newDigest = 'sha256:' + 'b'.repeat(64);
-    stub.setVersion({ imageDigest: newDigest });
-    const second = (await call(adapter, input('Hello 2'))).engineVersion;
-    expect(second).toContain(newDigest);
-    expect(second).not.toContain(DEFAULT_DIGEST);
-    stub.setVersion({ modelVersion: 'models-next' });
-    const third = (await call(adapter, input('Hello 2'))).engineVersion;
-    expect(third).toContain('models-next');
-    expect(third).not.toContain(DEFAULT_MODEL_VERSION);
-    expect(new Set([first, second, third]).size).toBe(3);
+    const first = (await run(adapter)).engineVersion;
+    stub.setSpecVersion('1.11.0');
+    const bumped = (await run(adapter)).engineVersion;
+    expect(bumped).toContain('1.11.0');
+    expect(bumped).not.toContain(DEFAULT_SPEC_VERSION);
+
+    stub.setLanguages([EN, UK]);
+    const two = (await run(adapter)).engineVersion;
+    stub.setLanguages([EN, UK, FR]);
+    const three = (await run(adapter)).engineVersion;
+    expect(two).not.toBe(three);
+
+    stub.setLanguages([EN, { ...UK, targets: ['en', 'fr'] }, FR]);
+    const retargeted = (await run(adapter)).engineVersion;
+    expect(retargeted).not.toBe(three);
+    expect(new Set([first, bumped, two, three, retargeted]).size).toBe(5);
   });
 
-  const unusable: Reply[] = [
+  const unusableSpecReplies: Reply[] = [
     { status: 404, json: {} },
     { status: 200, json: {} },
-    { status: 200, json: { imageDigest: 'sha256:abc', modelVersion: 'm' } },
+    { status: 200, json: { info: { version: 5 } } },
     { status: 200, body: 'no' },
     { destroy: true },
   ];
-  it.each(unusable.map((reply) => ({ reply })))('unusable version %#', async ({ reply }) => {
-    stub.on('GET /engine-version', reply);
-    const error = await failure(call(make(), input('Hello 2')));
+
+  it.each(unusableSpecReplies)('returns no text when GET /spec replies %j', async (reply) => {
+    stub.on('GET /spec', reply);
+    const error = await failure(run(make()));
     expect(error).toBeInstanceOf(EngineError);
     expect(['engine_unavailable', 'engine_bad_output']).toContain((error as EngineError).code);
   });
 
   it('the same digest, models and input gave the same output in this run', async () => {
     const adapter = make();
-    const i = input('Hello 2');
-    const first = await call(adapter, i);
-    const runs = [await call(adapter, i), await call(adapter, i), await call(make(), i)];
-    for (const r of runs) {
-      expect(triple(r)).toEqual(triple(first));
-    }
+    const triple = (r: Awaited<ReturnType<typeof run>>) => ({
+      text: r.text,
+      engineVersion: r.engineVersion,
+      billedChars: r.billedChars,
+    });
+    const first = triple(await run(adapter));
+    const second = triple(await run(adapter));
+    const third = triple(await run(adapter));
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+    expect(triple(await run(make()))).toEqual(first);
   });
 
   it('billedChars counts the characters sent, not the answer', async () => {
@@ -109,28 +142,31 @@ describe('a translation returns the engine version', () => {
       status: 200,
       json: { translatedText: 'a much longer answer text' },
     });
-    const result = await call(make(), input('abcde'));
+    const result = await run(make(), 'abcde');
     expect(result.billedChars).toBe(5);
   });
 
   it('carries the requestId to the engine', async () => {
-    await call(make(), input('Hello 2', 'text', 'req-xyz-7'));
+    await make().translate(
+      { text: 'Hello 2', format: 'text', source: 'en', target: 'uk', requestId: 'req-xyz-7' },
+      new AbortController().signal,
+    );
     const seen = JSON.stringify([stub.requests.map((r) => r.headers), stub.requests.map((r) => r.body)]);
     expect(seen).toContain('req-xyz-7');
   });
 
   it('contacts only the engine', async () => {
-    await call(make(), input('Hello 2'));
+    await run(make());
     const host = new URL(stub.url).host;
     expect(stub.requests.length).toBeGreaterThan(0);
-    for (const r of stub.requests) {
-      expect(['/languages', '/translate', '/engine-version']).toContain(r.path);
-      expect(r.headers['host']).toBe(host);
+    for (const request of stub.requests) {
+      expect(['/languages', '/translate', '/spec']).toContain(request.path);
+      expect(request.headers['host']).toBe(host);
     }
   });
 
-  it('refuses an empty text before any request', async () => {
-    const error = await failure(call(make(), input('')));
+  it('refuses an empty text before a request is made', async () => {
+    const error = await failure(run(make(), ''));
     expect(error).toBeInstanceOf(EngineError);
     expect((error as EngineError).code).toBe('engine_invalid_request');
     expect(stub.count('/translate')).toBe(0);

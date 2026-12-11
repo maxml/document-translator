@@ -1,4 +1,5 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
+import answers from './fixtures/answers.json';
 import { createEngineAdapter, EngineError } from './index';
 import { pinnedBaseDigest, startRealEngine } from './testing/real-engine';
 
@@ -38,7 +39,7 @@ describe('adapter against the real engine', () => {
 
   function makeAdapter(): Adapter {
     if (!engine) throw new Error('the real engine is not running');
-    return createEngineAdapter({ baseUrl: engine.url, ...args });
+    return createEngineAdapter({ baseUrl: engine.url, imageDigest: pinnedBaseDigest(), ...args });
   }
 
   it('a translation returns the engine version, and the same digest, models and input gave the same output in this run', async () => {
@@ -62,7 +63,9 @@ describe('adapter against the real engine', () => {
       expect(r.text).not.toBe(input);
       expect(r.engineVersion).toContain(digest);
       expect(r.engineVersion).toMatch(/sha256:[0-9a-f]{64}/);
-      expect(r.engineVersion.length).toBeGreaterThan(digest.length + 1);
+      // The engine software version is read from the running engine (GET /spec), not configured.
+      expect(r.engineVersion).toContain(answers.recordedFrom.specVersion);
+      expect(r.engineVersion.length).toBeGreaterThan(digest.length + answers.recordedFrom.specVersion.length);
     }
     // Equality holds for the three runs made here; it is no proof of determinism in general.
     expect({ text: results[1]?.text, v: results[1]?.engineVersion }).toEqual({

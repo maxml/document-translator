@@ -1,6 +1,6 @@
 import { loadDeadlines } from '../../config/src/deadlines/index';
 import { EngineError, createEngineAdapter } from './index';
-import { startStubEngine, StubEngine } from './testing/stub-engine';
+import { DEFAULT_DIGEST, startStubEngine, StubEngine } from './testing/stub-engine';
 
 const input = {
   text: 'Hello 2',
@@ -33,12 +33,13 @@ async function waitForCount(stub: StubEngine, count: number): Promise<void> {
 
 describe('each engine failure maps to one class and only unavailable is retried once', () => {
   let stub: StubEngine;
-  let args: { timeoutMs: number; retries: number };
+  let args: { imageDigest: string; timeoutMs: number; retries: number };
 
   beforeEach(async () => {
     stub = await startStubEngine();
     const base = loadDeadlines({ ENGINE_TIMEOUT_S: '0.3' }).base;
     args = {
+      imageDigest: DEFAULT_DIGEST,
       timeoutMs: Math.round(base.ENGINE_TIMEOUT_S * 1000),
       retries: base.ENGINE_RETRIES,
     };
@@ -105,6 +106,7 @@ describe('each engine failure maps to one class and only unavailable is retried 
     const controller = new AbortController();
     const longer = createEngineAdapter({
       baseUrl: stub.url,
+      imageDigest: DEFAULT_DIGEST,
       timeoutMs: args.timeoutMs * 3,
       retries: args.retries,
     });
@@ -125,6 +127,7 @@ describe('each engine failure maps to one class and only unavailable is retried 
     const longBase = loadDeadlines({ ENGINE_TIMEOUT_S: '30' }).base;
     const adapter = createEngineAdapter({
       baseUrl: stub.url,
+      imageDigest: DEFAULT_DIGEST,
       timeoutMs: Math.round(longBase.ENGINE_TIMEOUT_S * 1000),
       retries: longBase.ENGINE_RETRIES,
     });
@@ -172,11 +175,14 @@ describe('each engine failure maps to one class and only unavailable is retried 
 
   it('requires explicit timeout and retry settings', () => {
     const create = createEngineAdapter as (options: any) => unknown;
-    expect(() => create({ baseUrl: stub.url })).toThrow();
-    expect(() => create({ baseUrl: stub.url, timeoutMs: args.timeoutMs })).toThrow();
-    expect(() => create({ baseUrl: stub.url, retries: 1 })).toThrow();
-    expect(() => create({ baseUrl: stub.url, timeoutMs: -1, retries: 1 })).toThrow();
-    expect(() => create({ baseUrl: stub.url, timeoutMs: NaN, retries: 1 })).toThrow();
+    // Every case carries a valid imageDigest, so only the timeout or retry setting can make it throw.
+    const own = { baseUrl: stub.url, imageDigest: DEFAULT_DIGEST };
+    expect(() => create({ ...own, timeoutMs: args.timeoutMs, retries: args.retries })).not.toThrow();
+    expect(() => create({ ...own })).toThrow();
+    expect(() => create({ ...own, timeoutMs: args.timeoutMs })).toThrow();
+    expect(() => create({ ...own, retries: 1 })).toThrow();
+    expect(() => create({ ...own, timeoutMs: -1, retries: 1 })).toThrow();
+    expect(() => create({ ...own, timeoutMs: NaN, retries: 1 })).toThrow();
   });
 
   it('does not follow redirects to another engine', async () => {
