@@ -31,6 +31,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "invalid_storage_key": {
+      "message": "The file reference is not valid.",
+      "next_step": "Upload the file again to get a new reference.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/storage.messages.json"
+    },
     "origin_not_allowed": {
       "message": "This origin is not allowed.",
       "next_step": "Open the application from its official address and try again.",
@@ -42,6 +48,24 @@
       "next_step": "Wait a few minutes and try again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "storage_full": {
+      "message": "There is not enough free space to store this file.",
+      "next_step": "Try again later or with a smaller file. If it keeps happening, tell the operator that storage is nearly full.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/storage.messages.json"
+    },
+    "storage_not_found": {
+      "message": "The file could not be found.",
+      "next_step": "Check that the file was uploaded and has not been removed, then upload it again if needed.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/storage.messages.json"
+    },
+    "storage_write_failed": {
+      "message": "The file could not be saved completely.",
+      "next_step": "Upload the file again. If it keeps failing, tell the operator that file storage needs attention.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/storage.messages.json"
     },
     "unauthenticated": {
       "message": "Sign in is required.",
