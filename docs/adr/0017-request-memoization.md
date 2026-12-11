@@ -96,10 +96,12 @@ Chosen option: exact-match memo of engine requests, because a hit is provably th
 
 ## Questions asked and results
 
-| Question | Option | Result |
-| --- | --- | --- |
-| Q1 duplicate-block count on the samples | Exact-match memo | 7 duplicate blocks of 74 (runbook 4 of 54, transcript 3 of 20), 67 distinct |
-| Q2 duplicate-block count on the sample documents' long blocks | Exact-match memo | 4 of the 7 duplicate blocks are long blocks (column duplicate_blocks_min25 of the output) |
+| Question | Option | Result | Output |
+| --- | --- | --- | --- |
+| Q1 duplicate-block count on the samples, both documents together | Exact-match memo | 7 duplicate blocks of 74, 67 distinct | memo-duplicates/results.tsv:TOTAL |
+| Q1 duplicate-block count on the samples, the runbook | Exact-match memo | runbook 4 duplicate blocks of 54 | memo-duplicates/results.tsv:runbook.md |
+| Q1 duplicate-block count on the samples, the transcript | Exact-match memo | transcript 3 duplicate blocks of 20 | memo-duplicates/results.tsv:talk-transcript.txt |
+| Q2 duplicate-block count on the sample documents' long blocks | Exact-match memo | 4 of the 7 duplicate blocks are long blocks (column duplicate_blocks_min25 of the output) | memo-duplicates/results.tsv:TOTAL |
 
 ## Not tested
 

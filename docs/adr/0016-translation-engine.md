@@ -140,31 +140,31 @@ The choice is an engineering argument and makes no claim about translation quali
 
 ## Questions asked and results
 
-| Question | Option | Result |
-| --- | --- | --- |
-| Q1 same output on both calls | LibreTranslate | 8 of 8 |
-| Q1 same output on both calls | Bergamot | 8 of 8 |
-| Q1 same output on both calls | OPUS-MT | 6 of 6 |
-| Q2 same output in a second run | LibreTranslate (second run in a fresh container) | 8 of 8 |
-| Q2 same output in a second run | Bergamot (second run, no container) | 8 of 8 |
-| Q2 same output in a second run | OPUS-MT (second run, no container) | 6 of 6 |
-| Q3 time per passage, first call | LibreTranslate | 0.734 to 6.949 s |
-| Q3 time per passage, first call | Bergamot | 0.116 to 2.832 s |
-| Q3 time per passage, first call | OPUS-MT | 2.058 to 17.522 s |
-| Q3b time per passage, second call | LibreTranslate | 0.002 to 1.847 s, partly cache hits |
-| Q3b time per passage, second call | Bergamot | 0.218 to 1.446 s |
-| Q3b time per passage, second call | OPUS-MT | 2.02 to 19.601 s |
-| Q3c model load, once per target language | Bergamot | 0.495 and 3.549 s |
-| Q3c model load, once per target language | OPUS-MT | 94.377 and 100.832 s |
-| Q4 numbers not verbatim | LibreTranslate | 2 of 8 |
-| Q4 numbers not verbatim | Bergamot | 2 of 8 |
-| Q4 numbers not verbatim | OPUS-MT | 4 of 6 |
-| Q5 names or markup items not verbatim | LibreTranslate | 3 of 8 |
-| Q5 names or markup items not verbatim | Bergamot | 2 of 8 |
-| Q5 names or markup items not verbatim | OPUS-MT | 3 of 6 |
-| Q6 markup handling | LibreTranslate | Text mode destroyed the table separator and inserted unrelated text; HTML mode kept tags, link and code but translated header cells without context |
-| Q6 markup handling | Bergamot | Text mode separated link text from its URL and translated a flag in a code span; HTML mode kept tags and code but lost spaces around code |
-| Q6 markup handling | OPUS-MT | Broke the Markdown block (table lost, repeated dashes); takes no HTML, so it has 6 results instead of 8 |
+| Question | Option | Result | Output |
+| --- | --- | --- | --- |
+| Q1 same output on both calls | LibreTranslate | 8 of 8 | translation-engines/summary.tsv:libretranslate |
+| Q1 same output on both calls | Bergamot | 8 of 8 | translation-engines/summary.tsv:bergamot |
+| Q1 same output on both calls | OPUS-MT | 6 of 6 | translation-engines/summary.tsv:opus-mt |
+| Q2 same output in a second run | LibreTranslate (second run in a fresh container) | 8 of 8 | translation-engines/summary.tsv:libretranslate |
+| Q2 same output in a second run | Bergamot (second run, no container) | 8 of 8 | translation-engines/summary.tsv:bergamot |
+| Q2 same output in a second run | OPUS-MT (second run, no container) | 6 of 6 | translation-engines/summary.tsv:opus-mt |
+| Q3 time per passage, first call | LibreTranslate | 0.734 to 6.949 s | translation-engines/summary.tsv:libretranslate |
+| Q3 time per passage, first call | Bergamot | 0.116 to 2.832 s | translation-engines/summary.tsv:bergamot |
+| Q3 time per passage, first call | OPUS-MT | 2.058 to 17.522 s | translation-engines/summary.tsv:opus-mt |
+| Q3b time per passage, second call | LibreTranslate | 0.002 to 1.847 s, partly cache hits | translation-engines/summary.tsv:libretranslate |
+| Q3b time per passage, second call | Bergamot | 0.218 to 1.446 s | translation-engines/summary.tsv:bergamot |
+| Q3b time per passage, second call | OPUS-MT | 2.02 to 19.601 s | translation-engines/summary.tsv:opus-mt |
+| Q3c model load, once per target language | Bergamot | 0.495 and 3.549 s | translation-engines/summary.tsv:bergamot |
+| Q3c model load, once per target language | OPUS-MT | 94.377 and 100.832 s | translation-engines/summary.tsv:opus-mt |
+| Q4 numbers not verbatim | LibreTranslate | 2 of 8 | translation-engines/summary.tsv:libretranslate |
+| Q4 numbers not verbatim | Bergamot | 2 of 8 | translation-engines/summary.tsv:bergamot |
+| Q4 numbers not verbatim | OPUS-MT | 4 of 6 | translation-engines/summary.tsv:opus-mt |
+| Q5 names or markup items not verbatim | LibreTranslate | 3 of 8 | translation-engines/summary.tsv:libretranslate |
+| Q5 names or markup items not verbatim | Bergamot | 2 of 8 | translation-engines/summary.tsv:bergamot |
+| Q5 names or markup items not verbatim | OPUS-MT | 3 of 6 | translation-engines/summary.tsv:opus-mt |
+| Q6 markup handling | LibreTranslate | Text mode destroyed the table separator and inserted unrelated text; HTML mode kept tags, link and code but translated header cells without context | no number quoted |
+| Q6 markup handling | Bergamot | Text mode separated link text from its URL and translated a flag in a code span; HTML mode kept tags and code but lost spaces around code | no number quoted |
+| Q6 markup handling | OPUS-MT | Broke the Markdown block (table lost, repeated dashes); takes no HTML, so it has 6 results instead of 8 | translation-engines/summary.tsv:opus-mt; translation-engines/summary.tsv:bergamot |
 
 A strict check counts an item as changed when it does not occur verbatim in the output, so a number in the local convention (2,4 for 2.4 in German) is listed as changed; the list is for a reader to judge. The second call to LibreTranslate often came back in about 3 ms, which points to a cache inside the server, so equal outputs on two calls in one container say less than equal outputs across two container starts; the second run of LibreTranslate therefore started a fresh container (Bergamot and OPUS-MT run in virtual environments and start no container). The probe loads each model before the timer starts and records the load time on its own (Q3c), so the first call (Q3) and the second call (Q3b) of the other two engines are translation time; the second call of LibreTranslate is partly served from the server cache and says nothing about its translation time. Timings were taken on a laptop under heavy load from other work (load average 36 to 40 during the run), so they are orders of magnitude only.
 
