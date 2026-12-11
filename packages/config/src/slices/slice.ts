@@ -11,6 +11,14 @@ export type Slice = Record<string, Variable<unknown>>;
 
 export type Values<S extends Slice> = { [K in keyof S]: ReturnType<S[K]['parse']> };
 
+export const asPort = (raw: string): number => {
+  const port = Number(raw);
+  if (raw.trim() === '' || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid port "${raw}": expected an integer from 1 to 65535`);
+  }
+  return port;
+};
+
 /** Returns the same slice object, after checking that every variable is documented. */
 export function defineSlice<S extends Record<string, Variable<unknown>>>(slice: S): S {
   for (const [name, variable] of Object.entries(slice)) {
