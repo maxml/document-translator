@@ -1,0 +1,4 @@
+# Only the two file store volumes; every other service declares its volumes in its own fragment.
+volumes:
+  uploaded_files:
+  produced_files:
