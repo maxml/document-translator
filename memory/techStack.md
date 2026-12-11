@@ -189,6 +189,17 @@ Package: @document-translator/config
 | jest | ^30.5.2 | development |
 | typescript | ~6.0.3 | development |
 
+## packages/engine
+
+Package: @document-translator/engine
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+| typescript | ~6.0.3 | development |
+
 ## packages/logger
 
 Package: @document-translator/logger

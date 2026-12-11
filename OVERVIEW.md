@@ -28,7 +28,7 @@ Source: [memory/architecture/README.md](memory/architecture/README.md)
 
 ## Contracts
 
-No contract has landed yet.
+- translation-engine
 
 Source: [CONTRACTS.md](CONTRACTS.md)
 
@@ -38,5 +38,7 @@ Source: [CONTRACTS.md](CONTRACTS.md)
 | --- | --- | --- | --- |
 | 0004 | 0004 Job queue: pg-boss on PostgreSQL | accepted | [0004-pg-boss-job-queue.md](docs/adr/0004-pg-boss-job-queue.md) |
 | 0011 | 0011 Ledger: an append-only table and a memo table in PostgreSQL | accepted | [0011-append-only-ledger-and-memo.md](docs/adr/0011-append-only-ledger-and-memo.md) |
+| 0016 | 0016 Translation engine: a self-hosted machine translation server, not the LLM | accepted | [0016-translation-engine.md](docs/adr/0016-translation-engine.md) |
+| 0017 | 0017 Request memoization: exact-match memo of engine requests, no translation memory | accepted | [0017-request-memoization.md](docs/adr/0017-request-memoization.md) |
 
 Source: [docs/adr/README.md](docs/adr/README.md)

@@ -30,6 +30,12 @@ Constrained in the briefs: the determinism claim is limited to the same image di
 
 Constrained in the briefs: the duplicate-block count is not called the benefit of the memo. It counts repeats inside one document, and the benefit is left to the kill-and-restart run.
 
+### Engine container and adapter
+
+Delegated: the adapter modules (transport with timeout, retry and abort, response check, health cache, fake engine), the Dockerfile with the model installer, the verification and offline-start scripts and the compose fragment, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the words the package may not contain. Written by hand: the recorded model checksums, the contract fragment and this record.
+
+The briefs carried the rules of the response check as two separate rules, because a first reading of the ticket assumed the garbage answer could be recognised from the language names alone, and the recording of the real engine showed it cannot.
+
 ## What I decided myself
 
 - Who the product is for: people who run the same YouTube channel in several languages.
