@@ -8,6 +8,7 @@ module.exports = {
   transform: { '^.+\\.(t|j|mj)sx?$': ['@swc/jest', require('../testing/swc-options.cjs')] },
   // pg-boss and some of its dependencies (serialize-error, ...) are ES-module-only: every package goes through the swc transform.
   transformIgnorePatterns: [],
+  coverageProvider: 'istanbul',
   testEnvironment: 'node',
   roots: ['<rootDir>/src', '<rootDir>/test'],
   testMatch: ['**/*.spec.ts'],

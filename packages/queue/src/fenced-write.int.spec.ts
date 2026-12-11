@@ -47,6 +47,8 @@ describe('fenced writes', () => {
     await teardownQueueEnv(env);
   });
   beforeEach(async () => {
+    // Clean state per test: an item an earlier test left in 'retry' or 'created' would be fetched first (FIFO).
+    await env.admin.query("DELETE FROM pgboss.job WHERE name = 'unit'");
     seed = await seedJob(env, { units: 1 });
     await enqueueUnit(env, seed, 0);
     held = await fetchHeld(env, 'unit');
@@ -147,6 +149,7 @@ describe('fenced writes after attempt expiry', () => {
     await teardownQueueEnv(env);
   });
   beforeEach(async () => {
+    await env.admin.query("DELETE FROM pgboss.job WHERE name = 'unit'"); // clean state per test
     seed = await seedJob(env, { units: 1 });
     await enqueueUnit(env, seed, 0);
     held = await fetchHeld(env, 'unit');
