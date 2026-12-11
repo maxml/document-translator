@@ -10,7 +10,7 @@ tools/probes/pdf-engine/run.sh
 
 `run.sh` runs the five probes in order and prints one exit code per probe. A single probe is run by name, for example `tools/probes/pdf-engine/run.sh egress`, or by calling its script directly.
 
-Needs Docker, Node 24, `pdftotext` and `pdfinfo` (poppler-utils) on the host, and internet for the first image pull and for the one-time download of the translation models (about 210 MB, into a volume the run creates and removes). A full run takes about half an hour on an idle machine. Each script waits while the one-minute load average is 20 or higher.
+Needs Docker, Node 24, `pdftotext` and `pdfinfo` (poppler-utils) on the host, and internet for the first image pull and for the one-time download of the translation models (about 210 MB, into a volume the run creates and removes). Each script waits while the one-minute load average is 20 or higher.
 
 ## What each probe shows
 

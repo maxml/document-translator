@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compare two PDFs page by page using their extracted text.
 // Usage: node compare-pdfs.mjs NAME_A FILE_A NAME_B FILE_B
-// Exit codes: 0 page counts match, 1 page counts differ, 2 usage/read error.
+// Exit codes: 0 page counts match and the normalised text of every page matches, 1 otherwise, 2 usage/read error.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 

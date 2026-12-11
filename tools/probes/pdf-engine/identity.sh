@@ -83,7 +83,8 @@ emit "value_301_message=${msg:-none}"
 missing=0
 rows=('^\[run1\]$' '^\[run2\]$' '^max_in_flight=[0-9]+$' '^same_string_set=(yes|no)$'
       '^default_timeout_seconds=[0-9]+$' '^observed_last_tick_seconds=[0-9]+$' '^setting=--clitranslator-timeout$'
-      '^largest_value_accepted=300$' '^output_text_after_timeout=')
+      '^largest_value_accepted=300$' '^output_text_after_timeout=source text kept$' '^attempts_per_string=3$'
+      '^engine_exit_code=0$' '^output_pdf_after_timeout=present$')
 for re in "${rows[@]}"; do
   require_row "$IDF" "$re" || { log "missing required row: $re"; missing=1; }
 done
