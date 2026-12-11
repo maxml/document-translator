@@ -61,21 +61,47 @@ const rows = input.startsWith("[")
   ? JSON.parse(input)
   : input.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
 rows.sort((a, b) => (a.Service < b.Service ? -1 : a.Service > b.Service ? 1 : 0));
+const fs = require("fs");
+const oneShot = new Set();
+let files = [];
+try {
+  files = fs.readdirSync("compose").filter((f) => /\.ya?ml$/.test(f)).sort();
+} catch (e) {}
+for (const f of files) {
+  let inServices = false;
+  let current = null;
+  for (const l of fs.readFileSync("compose/" + f, "utf8").split(/\r?\n/)) {
+    if (/^services:\s*$/.test(l)) { inServices = true; current = null; continue; }
+    if (/^[^\s#]/.test(l)) { inServices = false; current = null; continue; }
+    const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(l);
+    if (inServices && m) current = m[1];
+    if (inServices && current && /health\.probe['"]?\s*[:=]\s*['"]?one-shot/.test(l)) oneShot.add(current);
+  }
+}
 let bad = 0;
 for (const r of rows) {
   const line = `${r.Service} ${r.State} ${r.Health || "-"} ${r.ExitCode}`;
   console.log(line);
-  const badRun = r.State === "running" && r.Health !== "healthy";
-  const badExit = r.State === "exited" && Number(r.ExitCode) !== 0;
-  if (badRun || badExit) {
+  const ok = (r.State === "running" && r.Health === "healthy") ||
+    (oneShot.has(r.Service) && r.State === "exited" && /^0$/.test(String(r.ExitCode)));
+  if (!ok) {
     console.error(line);
     bad = 1;
   }
+}
+const exp = (process.env.EXPECTED_SERVICES || "").split(",").map((s) => s.trim()).filter(Boolean);
+if (exp.length) {
+  const seen = new Set(rows.map((r) => r.Service));
+  for (const s of exp) if (!seen.has(s)) { console.error("missing: " + s); bad = 1; }
+  for (const s of seen) if (!exp.includes(s)) { console.error("unexpected: " + s); bad = 1; }
 }
 process.exit(bad);
 EOF
 )
 
 # Print the services and check them (pipefail + set -e abort on failure).
+# Compare the running set with the services the compose files declare.
+EXPECTED_SERVICES="$(docker compose -p "$PROJECT" config --services | sort | paste -sd, -)"
+export EXPECTED_SERVICES
 docker compose -p "$PROJECT" ps --all --format json | node -e "$JS"
 echo "plain-clone: ok"
