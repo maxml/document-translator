@@ -2,7 +2,7 @@
 
 Date of the runs: 2026-12-11. The engine is pdf2zh-next 2.10.2 with BabelDOC 0.7.1, run from the image `awwaawwa/pdfmathtranslate-next@sha256:d7ff3755f8ae93a7d42a655ce228722990dbdddd5eaff7ea86ee8a3fb80bf453`. The translation engine behind it is LibreTranslate v1.10.0, image `libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2`, English to Ukrainian. Every figure below comes from the probes in `tools/probes/pdf-engine/` and is committed in `tools/probes/pdf-engine/output/`. Translation quality is out of scope: the probes look at what the engine sends, what comes back, what it contacts and how it fails.
 
-Run everything with `tools/probes/pdf-engine/run.sh`, or one probe with the script named below. A full run took about 55 minutes on a loaded laptop and takes about half an hour on an idle machine. All counts below are for the committed synthetic fixtures (nine pages in two columns with formulas, numbers and a table), so they describe the engine on that input and are not bounds.
+Run everything with `tools/probes/pdf-engine/run.sh`, or one probe with the script named below. All counts below are for the committed synthetic fixtures (nine pages in two columns with formulas, numbers and a table), so they describe the engine on that input and are not bounds.
 
 ## Conclusions
 
@@ -12,7 +12,7 @@ The `{vN}` placeholders the engine puts into the strings it sends need no protec
 
 On an internal network the engine contacts nothing outside and its output is identical to the run on an open network. The engine exits with code 0 on every failure we tried, so success must be decided by the presence of an output file.
 
-A PDF is one unit of recovery: a run killed in the middle leaves no output file, and the engine's own cache is not a reliable way to resume. Page ranges translate and merge into a file with the right page count, but the merged ranges had matching text on the committed fixture and different text on a longer real paper, they are not faster (206.9 s against 203.1 s) and they give no recovery that a whole-file retry does not.
+A PDF is one unit of recovery: a run killed in the middle leaves no output file, and the engine's own cache is not a reliable way to resume. Page ranges translate and merge into a file with the right page count, and on the committed fixture the merged text matched the whole-file text on every page. In three repeats of the committed run the summed time of the ranges was 1.24 to 1.34 times the whole-file time, under a load average of 13.24 to 17.19, so that run showed no speed gain from ranges. It is one fixture on one loaded machine.
 
 ## Placeholders, numbers and the answer that is no translation
 
@@ -20,11 +20,9 @@ Script: `placeholders.sh`. Output: `output/placeholders.txt`, per string in `out
 
 The fixture has 9 pages; the output has 9 pages and no `{vN}` text left. The engine sent 195 requests, 49 of them with placeholders (55 occurrences). All 49 came back with their placeholders, 55 occurrences returned, and every placeholder has the shape `{vN}`.
 
-One answer is a list of language names instead of a translation. The source is a line made of two organisation names and two example addresses (`output/placeholders.txt`, section `garbage-answer`, `count=1`). In our trials only standalone lines that start with a "Google ..." organisation name followed by an address triggered it; invented names and organisations alone did not, so the trigger is a property of the translator's model and not of the layout.
+One answer is a list of language names instead of a translation. The source is a line made of two organisation names and two example addresses (`output/placeholders.txt`, section `garbage-answer`, `count=1`).
 
 Of 158 requests that contain numbers, 93 differ when compared character by character and 25 still differ after separators are normalised. The first figure is localisation, the second includes real loss or change and is what a check should flag.
-
-A longer real paper behaves worse than this fixture: it showed requests whose placeholders did not come back and more answers of the language-list kind. The fixture counts above are therefore a floor, not a typical value.
 
 ## Network use
 
@@ -40,17 +38,15 @@ The capture sees only the engine container's namespace, only during these two ru
 
 Script: `ranges.sh`. Output: `output/ranges.txt`.
 
-Translated whole, the nine pages took 203.1 s. Three ranges of three pages took 91.6, 56.5 and 58.8 s, 206.9 s in total. The merged ranges have 9 pages and the text of 9 of 9 pages matched the whole run (`text_differing_pages=0`). Ranges are therefore possible, and not faster.
+Three repeats of the comparison gave a ratio of the summed time of the three ranges to the whole-file time of 1.34, 1.27 and 1.24 (the lowest 1.24, the highest 1.34). The load average at the start of the runs was between 13.24 and 17.19 (`output/ranges.txt`, rows `timing_repeat` and `timing_summary`). These figures describe one fixture on one loaded machine.
 
-The probe now fails (exit code 1) when the page count matches but the text of any page differs after whitespace is normalised, and prints `text_differing_pages=N`. It used to pass on the page count alone, which was a false green on the longer real paper.
+The whole run and the merged ranges each have 9 pages and each has 9 pages with Cyrillic text (`translated_pages`). On the fixture 9 of 9 pages matched in text after whitespace is normalised (`text_differing_pages=0`). The probe fails when the page count matches and the text of any page differs, and when nothing was translated.
 
-On the fixture the equality is a property of this small file: on a longer real paper the merged ranges had the same page count as the whole run but the text of most pages differed (we did not establish why). Its figures are from a run outside the committed output and are not quoted. A merged range output is a different translation, not the same one.
+Without `--only-include-translated-page` a range run returns all 9 pages of the input and translates only 3 of them; the other 6 stay in the source language.
 
-Without `--only-include-translated-page` a range run returns all 9 pages of the input and translates only the 3 of the range; the other 6 stay in the source language.
+A run killed during a range run, after 14 strings had been sent, exited with code 137 and left `engine.log` and `requests.jsonl` and no output file. Nothing the engine writes can be resumed from.
 
-A run killed during the second range (10 strings had been sent when the container was killed) leaves `engine.log` and `requests.jsonl` and no output file. Nothing the engine writes can be resumed from.
-
-The engine cache is keyed by container state: the same range run twice in one container sent 66 strings the first time and 3 the second; with `--ignore-cache` it sent 69; in a fresh container it sent 66 again. Production runs use `--ignore-cache`, and a retry in a new container starts from nothing. `output/ranges.txt` carries one timing line per run, so a rerun differs in those numbers, and the page-level rows are what a rerun must reproduce.
+The engine cache is keyed by container state: the same range run twice in one container sent 66 strings the first time and 3 the second; with `--ignore-cache` it sent 69; in a fresh container it sent 66 again. Production runs use `--ignore-cache`, and a retry in a new container starts from nothing. Timings differ between runs, so a rerun reproduces the page-level rows, not the seconds.
 
 ## Broken input
 
@@ -62,7 +58,7 @@ Script: `bad-input.sh`. Output: `output/bad-input.txt`.
 | not a PDF | 0 | 0 | `Failed to open file ... as type pdf` |
 | truncated | 0 | 0 | `PDFError: object ID 13 0 not found` |
 | user password | 0 | 0 | `document closed or encrypted` |
-| owner password only | 0 | 2 | none, translated normally |
+| owner password only | 0 | 2 | none |
 
 With no translation engine selected the engine silently uses `SiliconFlowFree`, a hosted free service, and prints `using SiliconFlow Free`. On an internal network that run produced no output. The engine must always be started with the command translator selected explicitly.
 
@@ -72,7 +68,7 @@ Script: `identity.sh`. Output: `output/identity.txt`, logged strings in `samples
 
 A translator command receives the text on standard input and nothing else: no extra arguments, one argument vector, no environment names beyond the shell's and the terminal width we set. A string has no identifier; within one job it is identified by its text. Two runs on the same file sent the same set of 16 distinct strings (19 requests, 2 strings asked for more than once, at most 3 times for one string), with up to 8 requests in flight at once.
 
-With a command that sleeps past the timeout: the engine's own setting is 60 s by default, read from the running engine (`clitranslator_timeout`, default 60, allowed 1 to 300). The probe's own observation is the last one-second progress tick of a timed-out call, 60 s after its start in the committed run (an earlier run saw 59 s: the tick is a lower bound of the setting, so the engine's value, 60 s, is the one to quote). Each string was attempted 3 times, the engine exited with code 0, produced its output file, and kept the source text for the strings that timed out. The setting that raises it is `--clitranslator-timeout`: with 90 s a call of 65 s was answered once, in one attempt. The largest accepted value is 300; 301 is refused with `Input should be less than or equal to 300`.
+With a command that sleeps past the timeout: the engine's own setting is 60 s by default (`output/identity.txt`, `default_timeout_seconds`). The probe observed the last one-second progress tick of a timed-out call 60 s after its start; a tick count is a lower bound of the setting. Each string was attempted 3 times, the engine exited with code 0, produced its output file, and kept the source text for the strings that timed out. The setting that raises it is `--clitranslator-timeout`: with it raised, a call that outlasted the default was answered, 1 call in 1 attempt. The largest accepted value is 300; a value above it is refused with `Input should be less than or equal to 300`.
 
 ## Candidates
 
@@ -96,7 +92,7 @@ Test coverage claimed here is for the version embedded in the pinned image only 
 
 ## Memory
 
-A peak of about 1.4 GB for the engine was quoted from the first survey runs. It came from a cumulative container counter, so it is an upper bound and not a measured limit. The limit has to come from a load test of the pipeline, which is not part of these probes.
+The memory figure quoted from the first survey runs came from a cumulative container counter, so it is an upper bound and not a measured limit. The limit has to come from a load test of the pipeline, which is not part of these probes.
 
 ## Wording
 
@@ -104,7 +100,7 @@ The BabelDOC README says its Python interface is not supported for direct use, s
 
 ## Not tested
 
-The same-file comparison of candidates on a report, a two-column paper, tables and a scan has no probe here. Scanned input was not run through the engine in these probes. Translation quality and glossary behaviour were not examined. Only English to Ukrainian was run. Documents above 15 pages, encrypted files with a user password that we know, and PDFs with embedded forms were not run. The engine's behaviour with a different version of the translator image was not run. Also not tested: the content of the call to the telemetry host and a kill during the final save of the PDF.
+The same-file comparison of candidates on a report, a two-column paper, tables and a scan has no probe here. Scanned input was not run through the engine in these probes. Translation quality and glossary behaviour were not examined. Only English to Ukrainian was run. Documents longer than the nine-page fixture, encrypted files with a user password that we know, and PDFs with embedded forms were not run. The engine's behaviour with a different version of the translator image was not run. Also not tested: the content of the call to the telemetry host and a kill during the final save of the PDF. The timing of page ranges against the whole file on an idle machine, and whether finished ranges help recovery after a kill, were not measured; the committed timing run was under a load average of 13.24 to 17.19. Whether merged ranges reproduce the whole-file text on files other than the fixture was not measured.
 
 ## Sources
 
