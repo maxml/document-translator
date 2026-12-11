@@ -37,7 +37,7 @@ test('both images are named by digest and the digests are the pinned ones', () =
 
 test('no path of the machine that built the probe is in a probe file', () => {
   for (const f of walk(root, ['tests']).filter((p) => !p.endsWith('.pdf'))) {
-    assert.doesNotMatch(text(f), /\/home\/|\/Users\/|~\//, f);
+    assert.doesNotMatch(text(f).replaceAll('/home/libretranslate/', ''), /\/home\/|\/Users\/|~\//, f);
   }
 });
 

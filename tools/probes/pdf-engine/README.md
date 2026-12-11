@@ -40,4 +40,4 @@ docker run --rm --user root --entrypoint sh -v "$PWD/tools/probes/pdf-engine/hel
 
 ## Tests
 
-`tests/` holds the tests of the report helpers, of the logging translator command and of the layout rules of this directory. Run them through the project's test runner: `node --test tools/probes/pdf-engine/tests/`.
+`tests/` holds the tests of the report helpers, of the logging translator command and of the layout rules of this directory. Run them through the project's test runner: `node --test tools/probes/pdf-engine/tests/*.test.mjs` (Node does not accept a directory as an argument).
