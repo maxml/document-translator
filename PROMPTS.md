@@ -22,6 +22,14 @@ Models and what each does:
 - Six research packages run in parallel, each with a brief written before any search: translation engine, PDF translation project, YouTube transcript source, untrusted uploads with attack and load testing, technology choices, Stark branding. Search engines with model answers were used for leads only. A claim counts as verified only if the author opened the primary source or ran the thing; anything else stays in the report marked as unverified.
 - Drafting the backlog tickets and the ADRs.
 
+### Translation engine and memo records
+
+Delegated: the comparison runs of three self-hosted engines, the duplicate-block counter, and the first drafts of ADR 0016 and ADR 0017, each from a brief that listed the facts and the checker's format rules. Written by hand: the decision itself (a deterministic engine for the draft, a model only for the improvement) and the wording of what the runs do not show.
+
+Constrained in the briefs: the determinism claim is limited to the same image digest, model files and input on one machine, because the second call to the server often returned in about 3 ms, which points to a cache; the runs were repeated in fresh containers.
+
+Constrained in the briefs: the duplicate-block count is not called the benefit of the memo. It counts repeats inside one document, and the benefit is left to the kill-and-restart run.
+
 ## What I decided myself
 
 - Who the product is for: people who run the same YouTube channel in several languages.

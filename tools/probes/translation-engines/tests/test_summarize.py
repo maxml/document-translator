@@ -45,7 +45,7 @@ class SummarizeTest(unittest.TestCase):
         good = "8 GB, 1,250, Grafana, Raspberry Pi 5"
         self.write_out("out-a.json", "alpha", [
             result("P3", good, good),
-            result("P3", "8 ГБ, 1250, Grafana", "other", target="de"),
+            result("P3", "8 \N{CYRILLIC CAPITAL LETTER GHE}\N{CYRILLIC CAPITAL LETTER BE}, 1250, Grafana", "other", target="de"),
             result("P1", "text", None),
         ])
         rows = summarize.build_rows(self.passages, self.dir)

@@ -108,6 +108,16 @@ Entry gate, run with the deny list supplied on the records, the review rounds, t
 entry gate: no findings
 ```
 
+### Translation engine and request memoization
+
+Records 0016 (engine) and 0017 (memo) hold the decision, the runs behind it and what was not measured. The engine is LibreTranslate in a separate container; the memo is exact-match and the benefit is measured in the kill-and-restart run (DT-047).
+
+Entry gate, run with the deny list supplied, on the two records, the research report, the probes and the fragments of this ticket (`node tools/adr/entry-gate.mjs docs/adr/0016-translation-engine.md docs/adr/0017-request-memoization.md docs/prompts/DT-015.md docs/sample-paths/DT-015.json docs/research/translation-engines tools/probes/translation-engines tools/probes/memo-duplicates`), exit code 0:
+
+```
+entry gate: no findings
+```
+
 ### Ledger and budget cap
 
 The ledger is the table `ledger_events` in `packages/db` (migration folder `20261211090200_ledger`, Prisma model `LedgerEvent`) and the package `packages/ledger`. A logical call is job, subject, turn index (0 when the stage has no turns) and stage. A call id adds the attempt number. Each attempt has one `reserved` row, written before the call, and at most one `settled` row, written after it. The unique key is the call id plus the event, so a second row of either kind is a unique violation, whether it arrives from a model call (`P2002`) or from a raw statement (`P2010`).
