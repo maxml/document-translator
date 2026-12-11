@@ -83,6 +83,14 @@ describe('design tokens', () => {
     expect(existsSync(stylesheetPath)).toBe(true);
   });
 
+  it('the variable list has one entry per token of the tokens object, counted from the object itself', () => {
+    const count = (value: unknown): number =>
+      value !== null && typeof value === 'object'
+        ? Object.values(value).reduce<number>((sum, inner) => sum + count(inner), 0)
+        : 1;
+    expect(Object.keys(tokenVariables()).length).toBe(count(tokens));
+  });
+
   it('every token has a distinct variable name', () => {
     const names = Object.keys(tokenVariables());
     expect(new Set(names).size).toBe(names.length);
