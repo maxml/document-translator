@@ -7,7 +7,7 @@ import { SECTION_NAMES, FRONT_FIELDS, STATUSES, parseFront, parseHeadings, secti
 
 const VERSION_RE = /\b\d+\.\d+\.\d+\b/g;
 const VERSION_TWO_RE = /\b([A-Za-z][A-Za-z0-9_-]*)[\s@=]+v?(\d+\.\d+)(?![\d.])/g;
-const VERSION_ONE_RE = /\b([A-Z][A-Za-z0-9_-]*)[ \t@=]+v?(\d+)(?![\d.\w])(?=\s*(?:$|[.,;:)]|\s(?:for|as|in|on|with|to|and|or|is|was|which|that|from)\b))/g;
+const VERSION_ONE_RE = /\b([A-Z][A-Za-z0-9_-]*)[ \t@=]+v?(\d+)(?!\.\d|[\d\w])(?=\s*(?:$|[.,;:)]|\s(?:for|as|in|on|with|to|and|or|is|was|which|that|from)\b))/g;
 const REGISTRY_DATE_RE = /registry\s+read\s+(\d{4})-(\d{2})-(\d{2})/gi;
 const ID_RE = /^\s*[-*]\s*(D\d+)\b/;
 const REJECTED_RE = /^\s*[-*]\s*Rejected because:\s*\S/;
@@ -20,6 +20,8 @@ const VERSION_STOP = new Set([
   'table', 'page', 'pages', 'line', 'lines', 'item', 'clause', 'paragraph',
   'part', 'question', 'option', 'run', 'test', 'case', 'phase', 'stage',
   'row', 'rows',
+  'situation', 'situations', 'scenario', 'scenarios', 'record', 'records', 'adr', 'ticket', 'tickets', 'epic', 'story', 'issue', 'example', 'examples', 'experiment', 'trial', 'attempt', 'probe', 'worker', 'workers', 'role', 'roles', 'seat', 'seats', 'q', 'd',
+  'pi', 'http', 'https', 'status', 'errno', 'sqlstate', 'exit', 'code', 'error',
 ]);
 
 // Value checks for the front matter fields that have a fixed format.
@@ -258,6 +260,7 @@ function registryRule(R) {
     }
     for (const match of line.matchAll(VERSION_ONE_RE)) {
       if (VERSION_STOP.has(match[1].toLowerCase())) continue;
+      if (/^0\d/.test(match[2])) continue;
       versions.push(match[2]);
     }
     if (versions.length && !hasRealDate) {
