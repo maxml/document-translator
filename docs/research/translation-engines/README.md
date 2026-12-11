@@ -96,7 +96,7 @@ A document block (heading, paragraph, list item, table cell) is the natural unit
 
 ## Footprint of the LibreTranslate container
 
-Image 660 MB. With the three languages loaded the container needed about 111 s to become healthy in the recorded run, because the language models are downloaded at start; baking them into the image removes that wait.
+Image 660 MB. With the three languages loaded the container needed 111 s to become healthy in the first run and 227 s in the second (the machine was busier), because the language models are downloaded at start; baking them into the image removes that wait.
 
 ## Where model-assisted post-editing helps
 
