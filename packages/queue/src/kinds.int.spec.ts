@@ -1,4 +1,4 @@
-import { setupQueueEnv, teardownQueueEnv, fixtureHandlers, queueModule, seedJob, enqueueIn, enqueueUnit, itemRows, errCode, race } from '../test/queue-helpers';
+import { setupQueueEnv, teardownQueueEnv, fixtureHandlers, queueModule, seedJob, enqueueIn, enqueueUnit, itemRows, errCode, race, completeItem, fetchHeld } from '../test/queue-helpers';
 
 async function rejection(promise: Promise<unknown>): Promise<any> {
   try {
@@ -124,22 +124,27 @@ describe('queue item kinds', () => {
     expect(secondPrepare.created).toBe(false);
     expect(await itemRows(env, 'prepare', seed.jobId)).toHaveLength(1);
 
-    await enqueueIn(env, { kind: 'finalize', data: { jobId: seed.jobId } });
-    const secondFinalize = await enqueueIn(env, {
-      kind: 'finalize',
-      data: { jobId: seed.jobId },
-    });
-    expect(secondFinalize.created).toBe(false);
-    const finalizeRows = await itemRows(env, 'finalize', seed.jobId);
+    // Conductor decision: finalize is created only by the finisher path (the completion of the last unit).
+    const finish = async (units: number) => {
+      await env.admin.query("DELETE FROM pgboss.job WHERE name = 'unit'"); // items of earlier tests would be fetched first
+      const job = await seedJob(env, { units, unitsComplete: true });
+      for (let i = 0; i < units; i += 1) await enqueueUnit(env, job, i);
+      for (let i = 0; i < units; i += 1) await completeItem(env, await fetchHeld(env, 'unit'));
+      return job;
+    };
+    const finished = await finish(2);
+    const finalizeRows = await itemRows(env, 'finalize', finished.jobId);
     expect(finalizeRows).toHaveLength(1);
-    expect(finalizeRows[0].singleton_key).toBe(seed.jobId);
+    expect(finalizeRows[0].singleton_key).toBe(finished.jobId);
 
-    const otherJob = await seedJob(env);
-    await enqueueIn(env, {
-      kind: 'finalize',
-      data: { jobId: otherJob.jobId },
-    });
+    const otherJob = await finish(1);
     expect(await itemRows(env, 'finalize', otherJob.jobId)).toHaveLength(1);
+    expect(await itemRows(env, 'finalize', finished.jobId)).toHaveLength(1);
+
+    // A public enqueue of finalize is refused and adds nothing.
+    await rejection(enqueueIn(env, { kind: 'finalize', data: { jobId: finished.jobId } }));
+    await rejection(enqueueIn(env, { kind: 'finalize', data: { jobId: (await seedJob(env)).jobId } }));
+    expect(await itemRows(env, 'finalize', finished.jobId)).toHaveLength(1);
   });
 });
 

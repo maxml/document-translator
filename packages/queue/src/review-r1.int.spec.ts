@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { connect, createTestDatabase } from '../../db/test/helpers/database';
 import { createDbClient } from '../../db/src';
 import {
-  enqueueIn, enqueueUnit, fetchHeld, itemRows, queueModule, rejection, seedJob, setupQueueEnv, sleep, teardownQueueEnv,
+  enqueueIn, enqueueUnit, errCode, fetchHeld, itemRows, queueModule, rejection, seedJob, setupQueueEnv, sleep, teardownQueueEnv,
 } from '../test/queue-helpers';
 import type { QueueEnv } from '../test/queue-helpers';
 
@@ -181,7 +181,8 @@ describe('enqueue, completion and finalize', () => {
     expect({ finalize: finalize.length, queuedImprove: improve.length }).not.toEqual({ finalize: 1, queuedImprove: 1 });
   });
 
-  test('R1-F12: two enqueues of one unit and stage in caller transactions stricter than READ COMMITTED keep one item', async () => {
+  // Conductor decision: only READ COMMITTED is supported (as the ledger); the property stays "no duplicate unit items".
+  const enqueuePair = async (isolationLevel: 'RepeatableRead' | 'ReadCommitted') => {
     const seed = await seedJob(env, { units: 1 });
     const item = { kind: 'unit', data: { jobId: seed.jobId, unitId: seed.unitIds[0], stage: 'translate' } };
     let arrived = 0;
@@ -193,9 +194,22 @@ describe('enqueue, completion and finalize', () => {
       if (arrived === 2) release();
       await bothStarted;
       return env.queue.enqueue(tx, item);
-    }, { isolationLevel: 'RepeatableRead', timeout: 30000, maxWait: 30000 });
-    await Promise.allSettled([one(), one()]);
-    expect(await itemRows(env, 'unit', seed.jobId)).toHaveLength(1);
+    }, { isolationLevel, timeout: 30000, maxWait: 30000 });
+    const results = await Promise.allSettled([one(), one()]);
+    return { results, rows: await itemRows(env, 'unit', seed.jobId) };
+  };
+
+  test('R1-F12: two enqueues of one unit and stage at REPEATABLE READ are both refused and leave no item', async () => {
+    const { results, rows } = await enqueuePair('RepeatableRead');
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(results.map((r: any) => errCode(r.reason))).toEqual(['isolation_not_supported', 'isolation_not_supported']);
+    expect(rows).toHaveLength(0);
+  });
+
+  test('R1-F12: two enqueues of one unit and stage at READ COMMITTED leave exactly one item', async () => {
+    const { results, rows } = await enqueuePair('ReadCommitted');
+    expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+    expect(rows).toHaveLength(1);
   });
 
   test('R1-F6 (Must not): the public enqueue does not let a handler enqueue finalize while units are unfinished', async () => {
