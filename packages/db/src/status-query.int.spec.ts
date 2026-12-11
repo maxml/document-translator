@@ -17,7 +17,7 @@ const open = async (): Promise<DbClient> => (await loadDb()).createDbClient({ ur
 const statusOf = async (client: DbClient, id: string) => (await loadDb()).getJobStatus(client, id);
 const append = (c: PgClient, id: string, n: number) =>
   c.query('SELECT append_job_event($1::uuid, $2, $3::jsonb)', [id, 'progress', JSON.stringify({ n })]);
-const NONE = { improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0 };
+const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0 };
 
 async function seed(jobId: string, units: Array<Record<string, unknown>>): Promise<string> {
   const doc = await insertDocument(mig, jobId);
@@ -76,6 +76,7 @@ describe('job status query and UTC sessions', () => {
     const third = await mig.query('SELECT kind FROM job_events WHERE job_id = $1 ORDER BY seq OFFSET 2 LIMIT 1', [id]);
     expect(third.rows).toHaveLength(1);
     const expected = {
+      state: 'checking', errorCode: null,
       improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3,
       units: [
         { state: 'dead', count: 1, failureCount: 3, deliveryCount: 5, deadReasons: ['delivery_limit'], textSources: ['shared_call'] },
