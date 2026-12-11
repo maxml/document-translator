@@ -86,7 +86,8 @@ test("a changed separator fails the strict numbers column but not the digits col
   assert.deepEqual(row.digitsMissing, []);
   assert.deepEqual(row.digitsAdded, []);
   assert.equal(row.pass, true);
-  assert.match(r.report, /^en-en\s+5000\s+\d+\s+\d+\s+1\.000\s+ok\s+lost\s+pass\s*$/m);
+  assert.match(r.report, /^en-en\s+5000\s+\d+\s+\d+\s+1\.000\s+0\/[1-9]\d*\s+lost\s+pass\s*$/m);
+  assert.ok(row.digitsTotal > 0);
 });
 
 test("largestPass stops at the first failure even when a longer input passes again", async () => {
@@ -126,8 +127,11 @@ test("the report is the same on a second run, names pair, length, ratio and the 
   const a = await runProbe(base());
   const b = await runProbe(base());
   assert.equal(a.report, b.report);
-  assert.match(a.report, /^en-en\s+500\s+\d+\s+\d+\s+0\.\d{3}\s+(ok|lost)\s+(ok|lost)\s+fail\s*$/m);
-  assert.match(a.report, /^en-en\s+300\s+\d+\s+\d+\s+1\.000\s+ok\s+ok\s+pass\s*$/m);
+  assert.match(a.report, /^en-en\s+500\s+\d+\s+\d+\s+0\.\d{3}\s+\d+\/\d+\s+(ok|lost)\s+fail\s*$/m);
+  assert.match(a.report, /^en-en\s+300\s+\d+\s+\d+\s+1\.000\s+0\/\d+\s+ok\s+pass\s*$/m);
+  const big = a.sweep[4];
+  assert.match(a.report, new RegExp(`^en-en\\s+5000\\s+\\d+\\s+\\d+\\s+\\d\\.\\d{3}\\s+${big.digitsMissing.length}\\/${big.digitsTotal}\\s+`, "m"));
+  assert.ok(big.digitsTotal >= big.digitsMissing.length && big.digitsMissing.length > 0);
   assert.match(a.report, /largest passing length/i);
   const text = a.sweep[1].inputText;
   assert.ok(typeof text === "string" && text.length > 0);

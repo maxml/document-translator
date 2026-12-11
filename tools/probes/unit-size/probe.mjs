@@ -146,7 +146,7 @@ async function main() {
     phrases,
     pairs: list(args.pairs, "en-uk,uk-en,en-de,de-en"),
     lengths: list(args.lengths, "100,200,300,400,500,600,700,800,900,1000,1500,2000,3000,4000,5000").map(Number),
-    units: list(args.units, "300,500,700").map(Number),
+    units: list(args.units, "100,150,200,250,300,500,700").map(Number),
     totalChars: Number(args.total ?? 5000),
     seed: Number(args.seed ?? 20261211),
     log: (line) => console.error(line),
