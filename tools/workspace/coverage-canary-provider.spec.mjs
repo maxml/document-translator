@@ -20,7 +20,8 @@ function canaryVerdict(provider) {
       '--experimental-vm-modules',
       './node_modules/jest/bin/jest.js',
       '--config', 'jest.config.js',
-      `--coverageProvider=${provider}`,
+      // The jest CLI names the istanbul provider `babel`; the config file accepts `istanbul`.
+      `--coverageProvider=${provider === 'istanbul' ? 'babel' : provider}`,
       '--runTestsByPath', 'src/canary/canary.test.ts',
       '--coverage',
       '--collectCoverageFrom=src/canary/uncalled.ts',
