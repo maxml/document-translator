@@ -1,6 +1,5 @@
 import { defineStage } from '@document-translator/ledger';
-import { loadDeadlines, readSlice } from '@document-translator/config';
-import { llmSlice } from '../../../../packages/config/src/slices/llm';
+import { llmSlice, loadDeadlines, readSlice } from '@document-translator/config';
 import { createGateway, createOpenAiProvider, MODEL_PRICES } from '@document-translator/llm';
 import type { Gateway } from '@document-translator/llm';
 

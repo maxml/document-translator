@@ -14,7 +14,7 @@ export const llmSlice = defineSlice({
     local: 'gpt-4.1-mini',
   },
   LLM_JOB_CAP_MICROS: {
-    comment: 'Cap on the model cost of one job, in integer micro-dollars (1000000 is one dollar); placeholder until the cost report sets it',
+    comment: 'Cap on the model cost of one job, in integer micro-dollars (1000000 is one dollar); the default is 125 worst-case calls of 4000 input and 1000 output tokens at the default model price',
     parse: (raw: string): number => {
       const value = Number(raw);
       if (raw.trim() === '' || !Number.isSafeInteger(value) || value < 1) {
@@ -22,6 +22,6 @@ export const llmSlice = defineSlice({
       }
       return value;
     },
-    local: '500000',
+    local: '400000',
   },
 });

@@ -555,9 +555,18 @@ importers:
 
   apps/worker:
     dependencies:
+      '@document-translator/config':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/config
       '@document-translator/db':
         specifier: workspace:^1.0.0
         version: link:../../packages/db
+      '@document-translator/ledger':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/ledger
+      '@document-translator/llm':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/llm
       '@document-translator/queue':
         specifier: workspace:^1.0.0
         version: link:../../packages/queue
