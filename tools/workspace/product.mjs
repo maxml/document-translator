@@ -189,7 +189,20 @@ for (const path of files) {
   }
 }
 
-git(['remote', '-v']);
+const remoteResult = git(['remote', '-v']);
+if (remoteResult.status === 0 && remoteResult.stdout) {
+  const seen = new Set();
+  for (const line of remoteResult.stdout.split(/\r?\n/)) {
+    const match = line.match(/^([^\t]+)\t(.+) \((?:fetch|push)\)$/);
+    if (!match) continue;
+    const [, name, url] = match;
+    if (name === 'origin') continue;
+    const key = JSON.stringify([name, url]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    report(`product: remote ${name} (${url}) is not a declared remote; only origin may exist`);
+  }
+}
 
 for (const path of files) {
   const match = path.match(/^tools\/([^/]+)\/product-check\.mjs$/);

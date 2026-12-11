@@ -7,6 +7,7 @@
 import { relative, sep } from 'node:path';
 
 const LOADERS: Readonly<Record<string, () => Record<string, unknown>>> = {
+  'src/canary/uncalled.ts': () => require('../canary/uncalled') as Record<string, unknown>,
   'src/config.ts': () => require('../config') as Record<string, unknown>,
   'src/factory.ts': () => require('../factory') as Record<string, unknown>,
   'src/global-setup-postgres.ts': () =>

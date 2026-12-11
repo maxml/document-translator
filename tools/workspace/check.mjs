@@ -157,14 +157,36 @@ function checkTypecheck(path, scripts) {
   }
 }
 
+function effectiveTestCommand(root, path, manifest) {
+  const file = join(root, path, 'project.json');
+  if (existsSync(file)) {
+    const project = readManifest(file, `${path}/project.json`);
+    if (project?.targets && Object.hasOwn(project.targets, 'test')) {
+      const target = project.targets.test;
+      const options = target?.options;
+      if (typeof options?.command === 'string') return options.command;
+      if (
+        Array.isArray(options?.commands)
+        && options.commands.every((command) => typeof command === 'string')
+      ) {
+        return options.commands.join(' && ');
+      }
+      if (target?.executor === '@nx/jest:jest') return 'jest --experimental-vm-modules';
+      return '';
+    }
+  }
+  return manifest.scripts?.test;
+}
+
 function checkProject(root, path, manifest) {
   const dir = join(root, path);
   const scripts = manifest.scripts ?? {};
-  const test = scripts.test;
+  const test = effectiveTestCommand(root, path, manifest);
   const configName = JEST_CONFIGS.find((name) => existsSync(join(dir, name)));
 
   if (typeof test !== 'string') {
     if (configName) bad(path, 'jest config present but no test script');
+    if (path.startsWith('packages/')) bad(path, 'no test target: every package runs its tests on Jest');
     return;
   }
   if (test.includes('vitest')) {
@@ -198,11 +220,20 @@ function checkProjects(root, projects) {
 
 // ---- 3. queue libraries ----
 
-function checkManifestQueues(rel, manifest, usedAllowed) {
+const QUEUE_LIBRARY_PATTERN = /(^|[/@._-])(bull|bullmq|bee-queue|kue|agenda|graphile-worker|redis|ioredis|amqplib|rabbitmq|rsmq|bree)([/@._-]|$)/i;
+
+function isForbiddenQueue(name) {
+  return name !== 'pg-boss'
+    && (FORBIDDEN_QUEUES.has(name) || QUEUE_LIBRARY_PATTERN.test(name));
+}
+
+function checkManifestQueues(rel, manifest, libraries, forbidden) {
   for (const section of MANIFEST_SECTIONS) {
     for (const name of Object.keys(manifest?.[section] ?? {})) {
-      if (name === 'pg-boss') usedAllowed.add(name);
-      else if (FORBIDDEN_QUEUES.has(name)) {
+      const isForbidden = isForbiddenQueue(name);
+      if (name === 'pg-boss' || isForbidden) libraries.add(name);
+      if (isForbidden) {
+        forbidden.add(name);
         bad(rel, `${name} (queue library other than pg-boss)`);
       }
     }
@@ -216,25 +247,32 @@ function lockKeyName(key) {
   return at > 0 ? k.slice(0, at) : k;
 }
 
-function checkLockQueues(lock) {
+function checkLockQueues(lock, libraries, forbidden) {
   const seen = new Set();
   for (const key of Object.keys(lock?.packages ?? {})) {
     const name = lockKeyName(key);
-    if (!FORBIDDEN_QUEUES.has(name) || seen.has(name)) continue;
+    const isForbidden = isForbiddenQueue(name);
+    if (name !== 'pg-boss' && !isForbidden) continue;
+    libraries.add(name);
+    if (!isForbidden || seen.has(name)) continue;
     seen.add(name);
+    forbidden.add(name);
     bad('pnpm-lock.yaml', `${name} (queue library other than pg-boss)`);
   }
 }
 
 function checkQueues(root, manifests, lock) {
-  const usedAllowed = new Set();
+  const libraries = new Set();
+  const forbidden = new Set();
   const rootManifest = readManifest(join(root, 'package.json'), 'package.json');
-  if (rootManifest) checkManifestQueues('package.json', rootManifest, usedAllowed);
+  if (rootManifest) checkManifestQueues('package.json', rootManifest, libraries, forbidden);
   for (const [path, manifest] of manifests) {
-    checkManifestQueues(`${path}/package.json`, manifest, usedAllowed);
+    checkManifestQueues(`${path}/package.json`, manifest, libraries, forbidden);
   }
-  checkLockQueues(lock);
-  report.push(`queue libraries: ${usedAllowed.size ? 'pg-boss' : 'none'}`);
+  checkLockQueues(lock, libraries, forbidden);
+  const names = [...libraries].sort();
+  report.push(`queue libraries: ${names.length ? names.join(', ') : 'none'}`);
+  return [...forbidden].sort();
 }
 
 // ---- 4. compose ----
@@ -245,16 +283,29 @@ function isRedisImage(image) {
   );
 }
 
+function checkComposeFile(file, label) {
+  const doc = readYaml(file, label);
+  for (const [name, service] of Object.entries(doc?.services ?? {})) {
+    if (typeof service?.image === 'string' && isRedisImage(service.image)) {
+      bad(label, `service ${name} runs redis`);
+    }
+  }
+}
+
 function checkCompose(root) {
   const dir = join(root, 'compose');
-  if (!existsSync(dir)) return;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.yml')).sort()) {
-    const doc = readYaml(join(dir, file), `compose/${file}`);
-    for (const [name, service] of Object.entries(doc?.services ?? {})) {
-      if (typeof service?.image === 'string' && isRedisImage(service.image)) {
-        bad(`compose/${file}`, `service ${name} runs redis`);
-      }
+  if (existsSync(dir)) {
+    for (
+      const file of readdirSync(dir)
+        .filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'))
+        .sort()
+    ) {
+      checkComposeFile(join(dir, file), `compose/${file}`);
     }
+  }
+  for (const file of ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml']) {
+    const path = join(root, file);
+    if (existsSync(path)) checkComposeFile(path, file);
   }
 }
 
@@ -275,9 +326,12 @@ async function main() {
   const workspace = readYaml(join(root, 'pnpm-workspace.yaml'), 'pnpm-workspace.yaml');
   if (lock) checkVersions(root, lock);
   const manifests = checkProjects(root, listProjects(root, workspace));
-  checkQueues(root, manifests, lock);
+  const forbiddenQueues = checkQueues(root, manifests, lock);
   checkCompose(root);
-  report.push('queue option: off');
+  const queueOption = forbiddenQueues.length
+    ? `queue option: on (${forbiddenQueues.join(', ')})`
+    : 'queue option: off';
+  report.push(queueOption);
   process.stdout.write(`${report.join('\n')}\n`);
   process.exit(violations.length > 0 ? 1 : 0);
 }

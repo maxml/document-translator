@@ -175,10 +175,28 @@ describe('registration claims a demo-created passwordless user', () => {
     const http = app.getHttpAdapter().getInstance();
     const email = 'demo@example.com';
 
-    // 1) Public, passwordless creation (the demo flow).
+    // 0) A session issued by the real auth service: creating accounts needs one.
+    const staff = await http.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { email: 'staff@example.com', password: 'password123' },
+    });
+    expect(staff.statusCode).toBe(201);
+    const headers = { authorization: `Bearer ${staff.json().token}` };
+
+    // The same call without a session is refused.
+    const anonymous = await http.inject({
+      method: 'POST',
+      url: '/api/users',
+      payload: { email, name: 'Demo' },
+    });
+    expect(anonymous.statusCode).toBe(401);
+
+    // 1) Passwordless creation by a signed-in user (the demo flow).
     const created = await http.inject({
       method: 'POST',
       url: '/api/users',
+      headers,
       payload: { email, name: 'Demo' },
     });
     expect(created.statusCode).toBe(201);
