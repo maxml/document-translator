@@ -12,6 +12,21 @@ function errorMessage(error) {
   return message || 'Unknown error';
 }
 
+function isValidPattern(source) {
+  if (typeof source !== 'string' || source.length === 0) return false;
+  try {
+    new RegExp(source, 'iu');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function listedStatus(record, hasFindings) {
+  if (hasFindings) return 'rejected';
+  return record.status ?? 'unknown';
+}
+
 function loadPhrases() {
   const file = path.join(scriptDir, 'wording.json');
   const value = JSON.parse(readFileSync(file, 'utf8'));
@@ -22,7 +37,11 @@ function loadPhrases() {
       !value.phrases.every(phrase => typeof phrase === 'string' && phrase.length > 0)) {
     throw new Error('wording.json phrases must be an array of non-empty strings');
   }
-  return value.phrases;
+  const patterns = value.patterns === undefined ? [] : value.patterns;
+  if (!Array.isArray(patterns) || !patterns.every(isValidPattern)) {
+    throw new Error('wording.json patterns must be an array of valid regular expressions');
+  }
+  return { phrases: value.phrases, patterns };
 }
 
 function compareText(left, right) {
@@ -38,7 +57,7 @@ function sortFindings(findings) {
 
 function runRecords() {
   const files = listRecordFiles(root);
-  const phrases = loadPhrases();
+  const { phrases, patterns } = loadPhrases();
   const findings = [];
   const records = [];
   const probes = new Map();
@@ -53,7 +72,7 @@ function runRecords() {
       continue;
     }
     const text = readText(path.join(root, 'docs', 'adr', file));
-    const ownFindings = checkRecord(file, text, { root, phrases });
+    const ownFindings = checkRecord(file, text, { root, phrases, patterns });
     findings.push(...ownFindings);
     records.push({
       file,
@@ -259,7 +278,7 @@ function emit(result, json, mode) {
   if (mode === null && result.records) {
     for (const record of result.records) {
       const hasFindings = result.findings.some(finding => finding.record === record.file);
-      const status = hasFindings ? 'rejected' : 'accepted';
+      const status = listedStatus(record, hasFindings);
       process.stdout.write(`${record.number} ${status} ${record.file}\n`);
     }
   }

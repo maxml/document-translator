@@ -7,5 +7,12 @@
     "options have no advantages",
     "no difference decides",
     "not risks"
+  ],
+  "patterns": [
+    "\\b(?:are|is|were|was|seem|seems|appear|appears|remain|remains|prove|proves|look|looks)\\s+(?:\\w+ly\\s+)*(?:equivalent|interchangeable|indistinguishable|identical)\\b",
+    "\\b(?:options?|alternatives?|candidates?|choices?|both)\\b[^.!?]{0,40}\\b(?:are|is|were|was|seem|seems|appear|appears|remain|remains|prove|proves)\\s+(?:\\w+ly\\s+)*(?:similar|comparable|equal|the same|same|alike|equally\\s+\\w+)\\b",
+    "\\bneither\\s+(?:option|alternative|candidate|choice|one|of them)\\b[^.!?]{0,40}\\b(?:advantage|better|worse|wins?|ahead|superior|edge)",
+    "\\bno\\s+(?:single\\s+|one\\s+)?(?:difference|advantage|factor|criterion|measure)\\s+(?:decides|decided|is\\s+decisive|settles|matters|separates)\\b",
+    "\\b(?:options?|alternatives?|candidates?|choices?)\\s+(?:have|has|had|offer|offers)\\s+(?:\\w+\\s+)?no\\s+(?:real\\s+|clear\\s+|single\\s+)?(?:advantages?|differences?|edge)\\b"
   ]
 }
