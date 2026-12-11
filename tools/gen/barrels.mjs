@@ -84,18 +84,82 @@ function matchFiles(conv, files) {
   return out;
 }
 
-function nearMisses(conv, files) {
-  const { names, re } = compile(conv.pattern);
-  const loose = compile(conv.pattern, true).re;
+function compileDeep(pattern) {
+  const source = (text) =>
+    text
+      .split(/(\{[^}]+\})/)
+      .map((part) =>
+        /^\{[^}]+\}$/.test(part) ? '[A-Za-z0-9_-]+' : part.replace(/[\\^$.*+?()[\]{}|\-]/g, '\\$&'),
+      )
+      .join('');
+  const slash = pattern.lastIndexOf('/');
+  const dir = pattern.slice(0, slash);
+  const file = pattern.slice(slash + 1);
+  return new RegExp('^' + source(dir) + '(?:/[A-Za-z0-9_-]+)+/' + source(file) + '$');
+}
+
+function folderMisses(conv, files) {
+  if (!conv.pattern.endsWith('/index.ts')) return [];
+  const dirPattern = conv.pattern.slice(0, -'/index.ts'.length);
+  const { names, re } = compile(dirPattern);
+  const present = new Set(files);
   const out = [];
   for (const path of files) {
     if (path.split('/').includes('generated')) continue;
-    const m = loose.exec(path);
-    if (!m || re.test(path)) continue;
-    if (names.length > 0 && (conv.exclude ?? []).includes(m.groups[names[0]])) continue;
-    out.push(path);
+    const folder = posix.dirname(path);
+    const match = re.exec(folder);
+    if (!match) continue;
+    if (names.length > 0 && (conv.exclude ?? []).includes(match.groups[names[0]])) continue;
+    const base = posix.basename(path);
+    if (!/\.(?:ts|tsx)$/.test(base)) continue;
+    if (base === 'index.ts') continue;
+    if (/\.(?:spec|test)\.(?:ts|tsx)$/.test(base) || /\.d\.ts$/.test(base)) continue;
+    if (present.has(folder + '/index.ts')) continue;
+    out.push(
+      `${path}: its folder has no index.ts, so the convention "${conv.id}" does not register it`,
+    );
   }
   return out;
+}
+
+function nearMisses(conv, files) {
+  const { names, re } = compile(conv.pattern);
+  const loose = compile(conv.pattern, true).re;
+  const deep = compileDeep(conv.pattern);
+  const out = [];
+  const seen = new Set();
+  const message = (path) =>
+    `${path}: follows no convention; it looks like "${conv.id}" but does not match ${conv.pattern}`;
+  for (const path of files) {
+    if (path.split('/').includes('generated')) continue;
+    const match = loose.exec(path);
+    if (!match || re.test(path)) continue;
+    if (names.length > 0 && (conv.exclude ?? []).includes(match.groups[names[0]])) continue;
+    out.push(message(path));
+    seen.add(path);
+  }
+  if (conv.pattern.slice(conv.pattern.lastIndexOf('/') + 1) !== 'index.ts') {
+    for (const path of files) {
+      if (
+        seen.has(path) ||
+        path.split('/').includes('generated') ||
+        !deep.test(path) ||
+        re.test(path)
+      )
+        continue;
+      const first = conv.pattern.indexOf('{');
+      const prefix = conv.pattern.slice(0, first);
+      if (
+        first !== -1 &&
+        path.startsWith(prefix) &&
+        (conv.exclude ?? []).includes(path.slice(prefix.length).split('/')[0])
+      )
+        continue;
+      out.push(message(path));
+      seen.add(path);
+    }
+  }
+  return out.concat(folderMisses(conv, files));
 }
 
 async function readOrders(matches, root, errors) {
@@ -147,10 +211,7 @@ export async function generate(root) {
   for (const segment of segments) sources.push(...(await listFiles(root, segment)));
   const files = {};
   for (const conv of convs) {
-    for (const path of nearMisses(conv, sources))
-      errors.push(
-        `${path}: follows no convention; it looks like "${conv.id}" but does not match ${conv.pattern}`,
-      );
+    errors.push(...nearMisses(conv, sources));
     const matches = await sortMatches(conv, matchFiles(conv, sources), root, errors);
     const exists = (await readIfExists(join(root, conv.output))) !== null;
     if (matches.length > 0 || exists) files[conv.output] = render(conv, matches);
