@@ -76,7 +76,7 @@ describe('ledger budget (integration)', () => {
 
   it('a settled known cost replaces the estimate and an unknown price keeps it', async () => {
     const settle = (jobId: string, model: string) =>
-      settleCall(env, { jobId, subjectId: 'A', stage: STAGE, attempt: 1, status: 'success', model, tokensIn: 5 });
+      settleCall(env, { jobId, subjectId: 'A', stage: STAGE, attempt: 1, status: 'success', model, tokensIn: 5, tokensOut: 0 });
     const job1 = await newJob(env);
     await reserve(job1, 'A', 60);
     await settle(job1, 'm-a');
@@ -103,7 +103,7 @@ describe('ledger budget (integration)', () => {
       for (let i = 0; i < 5; i++) await reserve(jobId, `u-${i}`, 20);
       const results = await race(25, (i: number) =>
         i < 5
-          ? settleCall(env, { jobId, subjectId: `u-${i}`, stage: STAGE, attempt: 1, status: 'success', model: 'm-a', tokensIn: 5 })
+          ? settleCall(env, { jobId, subjectId: `u-${i}`, stage: STAGE, attempt: 1, status: 'success', model: 'm-a', tokensIn: 5, tokensOut: 0 })
           : reserve(jobId, `n-${i}`, 10));
       expect(countBy(results.slice(0, 5), 'fulfilled')).toBe(5);
       expect(allBudget(results)).toBe(true);

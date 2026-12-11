@@ -129,7 +129,7 @@ describe('ledger integration', () => {
     const { attempt } = await reserveCall(env, { jobId, subjectId: 'u1', stage: 'improve' });
     await settleCall(env, {
       jobId, subjectId: 'u1', stage: 'improve', attempt, status: 'success',
-      model: 'm-a', tokensIn: 5,
+      model: 'm-a', tokensIn: 5, tokensOut: 0,
     });
     const before = await ledgerRows(env, jobId);
     const error = await captureRejection(settleCall(env, {

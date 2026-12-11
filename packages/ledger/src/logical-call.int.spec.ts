@@ -43,7 +43,7 @@ describe('logical call identity in the ledger', () => {
     await settle(jobId, 'u-err', 'engine', 1, { status: 'error', errorCode: 'timeout' });
     expect((await find(env, jobId, 'u-err', 'engine')) ?? null).toBeNull();
     expect(await reserve(jobId, 'u-err', 'engine')).toBe(2);
-    await settle(jobId, 'u-err', 'engine', 2, { tokensIn: 5, model: 'm-a' });
+    await settle(jobId, 'u-err', 'engine', 2, { tokensIn: 5, tokensOut: 0, model: 'm-a' });
     expect(await find(env, jobId, 'u-err', 'engine')).toMatchObject({ attempt: 2, status: 'success' });
     expect(await reserve(jobId, 'u-gone', 'engine')).toBe(1);
     expect((await find(env, jobId, 'u-gone', 'engine')) ?? null).toBeNull();

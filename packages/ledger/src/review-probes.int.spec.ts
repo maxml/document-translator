@@ -55,7 +55,7 @@ describe('ledger review probes (integration)', () => {
   test('a settle above its estimate is recorded in full and blocks every later reservation, zero included', async () => {
     const jobId = await newJob(env);
     await reserveCall(env, { jobId, subjectId: 'A', stage: STAGE, estimatedCostMicros: 90, capMicros: CAP });
-    await settleCall(env, { jobId, subjectId: 'A', stage: STAGE, attempt: 1, status: 'success', model: 'm-a', tokensIn: 1000 });
+    await settleCall(env, { jobId, subjectId: 'A', stage: STAGE, attempt: 1, status: 'success', model: 'm-a', tokensIn: 1000, tokensOut: 0 });
     const { total } = await ledger().readJobLedger(env.app, jobId);
     expect(total.costMicros).toBe(2000); // spend above the cap is possible: the cap bounds estimates
     expect(await outcome(reserveCall(env, { jobId, subjectId: 'B', stage: STAGE, estimatedCostMicros: 0, capMicros: CAP })))
