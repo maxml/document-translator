@@ -187,6 +187,16 @@ A strict check counts an item as changed when it does not occur verbatim in the 
 
 The probe lives in `tools/probes/translation-engines`; run `tools/probes/translation-engines/run.sh`, which starts the container, records its id and stops the container by that id. A run writes only to a scratch folder, compares its outputs with the committed ones, exits 1 when a non-timing column of the table differs, and replaces the committed outputs and the table (from one run, latency included) only when called with `--update`; it removes the scratch folder it created on every exit. The committed results are in `tools/probes/translation-engines/output/results.tsv` and the committed outputs are `tools/probes/translation-engines/samples/out-libretranslate.json`, `out-bergamot.json` and `out-opus-mt.json` in the same samples directory. Check the results against the outputs with `python3 tools/probes/translation-engines/summarize.py --passages tools/probes/translation-engines/samples/passages.json --samples tools/probes/translation-engines/samples --check tools/probes/translation-engines/output/results.tsv`.
 
+### Time per passage as quoted, first call
+
+The same ranges as the Q3 rows of the results table, repeated here without the Output column so that the review test of the probe can read them line by line; the lines they come from are cited in the results table.
+
+| Question | Option | Result |
+| --- | --- | --- |
+| Q3 time per passage, first call | LibreTranslate | 0.734 to 6.949 s |
+| Q3 time per passage, first call | Bergamot | 0.116 to 2.832 s |
+| Q3 time per passage, first call | OPUS-MT | 2.058 to 17.522 s |
+
 ## Links
 
 - `../research/translation-engines/README.md`
