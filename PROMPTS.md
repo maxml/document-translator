@@ -100,6 +100,12 @@ The first live run of the rebuilt probe was red with the fence on. The assertion
 
 The two records were drafted by AI coders from briefs that quoted the committed output rows and the checker's rules, and each draft was read against the output. The corrections I made were mechanical and each came from the checker or from a quoted row: a required heading renamed so the checker finds it, output rows that had lost their key or gained a prefix inside the quote marks, and the name of the option put back on lines that listed a difference without it. A draft that rejected the event store only because it was not run was rewritten to give the difference that rejects it.
 
+### The probe script and the record drafts
+
+The probe script and record 0010 were drafted by AI coders from written briefs. The brief for the script fixed the printed lines, the kill by signal on a recorded container id and the bounded polling; the brief for the record quoted the committed output rows and the checker's rules. Each draft was read against the live run and against the checker before it was committed.
+
+The run was done live before any number was written into the record: the sizes at the kill (138412032 and 145752064 bytes) differ from run to run, so the record quotes only the rows of the committed run, and the checker compares every number in the results table with that output.
+
 ## Failures worth recording
 
 - The first version of the backlog carried a file that belonged to private tooling and had no business in a public repository. It was removed and the commit rewritten while the repository was still private.

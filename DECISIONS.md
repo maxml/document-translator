@@ -128,6 +128,24 @@ Entry gate, run with the deny list supplied, on the two records, the research re
 entry gate: no findings
 ```
 
+### Files on a named volume
+
+Record 0010 chooses a named Docker volume behind a storage interface for uploaded and produced files in the first version, against object storage from the first version and against file bytes in the database. Only the volume was run. The other two options were compared by reasoning, and the record lists them under Not tested.
+
+What the run shows, from the committed output of `tools/probes/volume`:
+
+- A 32 MiB file written by a non-root user was read back with the same sha-256 after the container was killed with SIGKILL and started again.
+- A writer killed in the middle of a write made straight to the final name left a partial file at that name (138412032 bytes of 1073741824). A writer killed in the middle of a write made to a temporary name left nothing at the final name and a temporary file of 145752064 bytes. That is the evidence for the write rule of the storage package ticket: a temporary name, a sync and a rename.
+- A fresh named volume refused a write by user 10001 until the mount directory was prepared.
+
+What this costs: one host and no replication, so losing the host loses the files; the run kills the container and not the machine, so it does not show that the sync before the rename survives a power cut; the free-space check before an upload is accepted is the project's own code and was not run here.
+
+Entry gate, run on the probe directory before it was committed (`node tools/adr/entry-gate.mjs tools/probes/volume`, with the deny list supplied), exit code 0:
+
+```
+entry gate: no findings
+```
+
 ### Ledger and budget cap
 
 The ledger is the table `ledger_events` in `packages/db` (migration folder `20261211090200_ledger`, Prisma model `LedgerEvent`) and the package `packages/ledger`. A logical call is job, subject, turn index (0 when the stage has no turns) and stage. A call id adds the attempt number. Each attempt has one `reserved` row, written before the call, and at most one `settled` row, written after it. The unique key is the call id plus the event, so a second row of either kind is a unique violation, whether it arrives from a model call (`P2002`) or from a raw statement (`P2010`).
