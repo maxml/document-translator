@@ -1,6 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import type { CreateUserInput, User } from '@document-translator/shared-types';
+import { databaseUrlFromParts } from '../config';
 
 export class DuplicateUserError extends Error {
   constructor() {
@@ -47,7 +48,9 @@ class PrismaPostgresDatabase implements AppDatabase, AuthDatabase {
   // Prisma 7 reaches the database through a driver adapter; the URL (with its sslmode) is the
   // validated DATABASE_URL.
   private readonly client = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    adapter: new PrismaPg({
+      connectionString: process.env.DATABASE_URL || databaseUrlFromParts(process.env),
+    }),
   });
 
   async connect(): Promise<void> {
