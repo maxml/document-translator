@@ -15,7 +15,7 @@ function spawnChild(env: any, jobId: string, subject: string, mode: 'after-commi
     ['-r', '@swc-node/register', path.resolve(__dirname, '../test/crash-child.ts')],
     {
       cwd: path.resolve(__dirname, '../../..'),
-      env: { ...process.env, DATABASE_URL: env.db.appUrl, JOB_ID: jobId, SUBJECT: subject, MODE: mode },
+      env: { ...process.env, NODE_OPTIONS: '', DATABASE_URL: env.db.appUrl, JOB_ID: jobId, SUBJECT: subject, MODE: mode },
       stdio: 'pipe',
     },
   );
