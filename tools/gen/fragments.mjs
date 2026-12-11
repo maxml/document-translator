@@ -38,20 +38,24 @@ export function parseFragment(text) {
   const seen = new Set();
   let section = null;
   let replaces = null;
+  let marker = null;
   for (const [i, line] of header.entries()) {
     const m = /^([a-z]+): (.+)$/.exec(line);
     if (!m && i === 0)
       return { error: 'first line must be "section: <heading>" or "section: none"' };
     if (!m) return { error: 'header line is not "key: value"' };
     const key = m[1];
-    if (key !== 'section' && key !== 'replaces') return { error: `unknown header key "${key}"` };
+    if (!['section', 'replaces', 'marker'].includes(key))
+      return { error: `unknown header key "${key}"` };
     if (i === 0 && key !== 'section')
       return { error: 'first line must be "section: <heading>" or "section: none"' };
     if (seen.has(key)) return { error: `duplicate header key "${key}"` };
     seen.add(key);
     if (key === 'section') section = m[2];
-    else replaces = m[2];
+    else if (key === 'replaces') replaces = m[2];
+    else marker = m[2];
   }
+  if (marker !== null && replaces === null) return { error: '"marker" needs "replaces"' };
   if (section === null)
     return { error: 'first line must be "section: <heading>" or "section: none"' };
   if (replaces !== null && section === 'none')
@@ -64,7 +68,7 @@ export function parseFragment(text) {
           .join('\n')
           .replace(/^(\r?\n)+/, '')
           .trimEnd();
-  return { section, replaces, body };
+  return { section, replaces, marker, body };
 }
 
 export function headings(text) {
@@ -86,9 +90,27 @@ export function headings(text) {
   return out;
 }
 
+export function lostLines(expected, text) {
+  const counts = new Map();
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  const lost = [];
+  for (const raw of expected) {
+    if (raw.trim() === '') continue;
+    const line = raw.replace(/\r$/, '');
+    const n = counts.get(line) ?? 0;
+    if (n > 0) counts.set(line, n - 1);
+    else lost.push(raw);
+  }
+  return lost;
+}
+
 export function assemble(kind, base, fragments) {
   let text = base;
   const errors = [];
+  const expected = base.split('\n');
   for (const { path, text: src } of fragments) {
     const fail = (msg) => errors.push(`${path}: ${msg}`);
     const p = parseFragment(src);
@@ -96,7 +118,7 @@ export function assemble(kind, base, fragments) {
       fail(p.error);
       continue;
     }
-    const { section, replaces, body } = p;
+    const { section, replaces, marker, body } = p;
     if (section === 'none') continue;
     const hs = headings(text);
     if (!kind.sections.includes(section) && !hs.some((h) => h.level === 1 && h.text === section)) {
@@ -129,6 +151,7 @@ export function assemble(kind, base, fragments) {
       const before = text.slice(0, secEnd).replace(/\n*$/, '\n\n');
       const after = text.slice(secEnd);
       text = before + body + (after ? '\n\n' + after : '\n');
+      expected.push(...body.split('\n'));
       continue;
     }
     const inside = hs.filter((h) => h.start >= secStart && h.start < secEnd && h.text === replaces);
@@ -154,13 +177,30 @@ export function assemble(kind, base, fragments) {
       fail(`no paragraph with the marker under "${replaces}"`);
       continue;
     }
-    for (let i = hits.length - 1; i > 0; i--) {
-      const [a, b] = hits[i];
-      let e = b + 1;
-      if (text[e] === '\n') e = b + 2;
-      text = text.slice(0, a) + text.slice(Math.min(e, text.length));
+    let pick = hits[0];
+    if (marker !== null) {
+      const found = hits.filter(([a, b]) => text.slice(a, b).includes(marker));
+      if (found.length !== 1) {
+        fail(
+          found.length
+            ? `more than one marked paragraph under "${replaces}" holds "${marker}"`
+            : `no marked paragraph under "${replaces}" holds "${marker}"`,
+        );
+        continue;
+      }
+      pick = found[0];
     }
-    text = text.slice(0, hits[0][0]) + body + text.slice(hits[0][1]);
+    const line = text.slice(pick[0], pick[1]);
+    text = text.slice(0, pick[0]) + body + text.slice(pick[1]);
+    const gone = expected.indexOf(line);
+    if (gone !== -1) expected.splice(gone, 1);
+    expected.push(...body.split('\n'));
+  }
+  const lost = lostLines(expected, text);
+  for (const line of lost) {
+    errors.push(
+      `${kind.rootFile}: the line "${line.length > 80 ? line.slice(0, 80) + '...' : line}" was lost in assembly`,
+    );
   }
   return { text, errors };
 }

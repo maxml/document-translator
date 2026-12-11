@@ -36,6 +36,13 @@ function fixtureFiles() {
     alpha_two: { message: 'Two.', next_step: 'Do two.' },
     alpha_one: { message: 'One.', next_step: 'Do one.' },
   });
+  for (const name of ['beta', 'gamma']) {
+    const base = `packages/shared-types/src/errors/zz-${name}`;
+    files[`${base}.ts`] = `export const errors = { ${name}_one: { status: 400 } };\n`;
+    files[`${base}.messages.json`] = JSON.stringify({
+      [`${name}_one`]: { message: 'One.', next_step: 'Do one.' },
+    });
+  }
   files['docs/design/messages.draft.json'] = JSON.stringify({
     draft_only: { message: 'Draft.', next_step: 'Wait.' },
   });

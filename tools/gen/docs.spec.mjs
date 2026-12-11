@@ -102,7 +102,7 @@ test('an appended fragment with no heading of its own fails with its path and wr
   }
 });
 
-test('one replacing fragment takes the place of every marked paragraph under its heading', () => {
+test('a replacing fragment takes the place of the first marked paragraph under its heading only', () => {
   const base = [
     '# Title',
     '',
@@ -141,6 +141,8 @@ test('one replacing fragment takes the place of every marked paragraph under its
         'Numbers are in.',
         '',
         'An unmarked paragraph stays.',
+        '',
+        `Second. ${MARKER}: two.`,
         '',
         '### Other',
         '',
