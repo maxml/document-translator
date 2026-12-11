@@ -3,16 +3,25 @@
   "version": "1.0.0",
   "private": true,
   "license": "UNLICENSED",
+  "main": "src/index.ts",
   "scripts": {
+    "generate": "prisma generate",
+    "postinstall": "prisma generate",
+    "migrate": "node bin/migrate.mjs",
     "test": "jest --config jest.config.js --maxWorkers=2",
     "test:with-postgres": "sh test/run-with-postgres.sh"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1",
+    "prisma": "7.10.1"
   },
   "devDependencies": {
     "@swc/jest": "0.2.39",
     "@types/jest": "^30.0.0",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
-    "jest": "^30.5.2",
-    "pg": "8.23.1"
+    "jest": "^30.5.2"
   }
 }
