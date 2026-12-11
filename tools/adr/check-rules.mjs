@@ -6,7 +6,7 @@ import path from 'node:path';
 import { SECTION_NAMES, FRONT_FIELDS, STATUSES, parseFront, parseHeadings, sectionText, readText } from './records.mjs';
 
 const VERSION_RE = /\b\d+\.\d+\.\d+\b/g;
-const VERSION_TWO_RE = /\b([A-Za-z][A-Za-z0-9_-]*)[\s@=]+v?(\d+\.\d+)(?![\d.])/g;
+const VERSION_TWO_RE = /(?<![\w/@.-])((?:[A-Z][A-Za-z0-9_-]*|`[^`\s]+`|[@A-Za-z0-9_.]*[A-Za-z0-9_][-/@][A-Za-z0-9_./@-]*))[\s@=]+v?(\d+\.\d+)(?![\d.])/g;
 const VERSION_ONE_RE = /\b([A-Z][A-Za-z0-9_-]*)[ \t@=]+v?(\d+)(?!\.\d|[\d\w])(?=\s*(?:$|[.,;:)]|\s(?:for|as|in|on|with|to|and|or|is|was|which|that|from)\b))/g;
 const REGISTRY_DATE_RE = /registry\s+read\s+(\d{4})-(\d{2})-(\d{2})/gi;
 const ID_RE = /^\s*[-*]\s*(D\d+)\b/;
@@ -253,7 +253,7 @@ function registryRule(R) {
     const versions = line.match(VERSION_RE) || [];
     for (const match of line.matchAll(VERSION_TWO_RE)) {
       const [, word, version] = match;
-      if (VERSION_STOP.has(word.toLowerCase())) continue;
+      if (VERSION_STOP.has(word.replaceAll('`', '').toLowerCase())) continue;
       const following = line.slice(match.index + match[0].length);
       if (/^\s*(?:%|(?:ms|s|sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|kb|mb|gb|x|times|per|row|rows|file|files|item|items)\b)/i.test(following)) continue;
       versions.push(version);

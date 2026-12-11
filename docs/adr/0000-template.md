@@ -51,7 +51,7 @@ Chosen option: <option>, because <reason>.
 - D1: <a difference between the options that no run measured>
 
 ## Reproduce
-Run `tools/probes/<probe name>/run.sh`. The committed output of the quoted run is under `tools/probes/<probe name>/output/`. A version quoted in this record is written with the date it was read: `registry read YYYY-MM-DD`.
+Run `tools/probes/<probe name>/run.sh`. The committed output of the quoted run is under `tools/probes/<probe name>/output/`. A version quoted in this record follows the name of its package or product, written with a capital letter or in a code span, and carries the date it was read: `registry read YYYY-MM-DD`.
 
 ## Links
 - <link>
