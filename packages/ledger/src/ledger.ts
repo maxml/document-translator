@@ -102,7 +102,7 @@ export async function reserve(tx: FencedTx, input: ReserveInput): Promise<{ atte
 function priceCost(price: ModelPrice, tokensIn: number | undefined, tokensOut: number | undefined): number | null {
   const { inputMicrosPerMillion: pin, outputMicrosPerMillion: pout } = price;
   if (!isCount(pin) || !isCount(pout)) throw invalid('model price must use safe integers >= 0');
-  if (tokensIn === undefined && tokensOut === undefined) return null;
+  if ((tokensIn === undefined && pin > 0) || (tokensOut === undefined && pout > 0)) return null;
   const sum = BigInt(tokensIn ?? 0) * BigInt(pin) + BigInt(tokensOut ?? 0) * BigInt(pout);
   const cost = (sum + 999999n) / 1000000n;
   if (cost > BigInt(Number.MAX_SAFE_INTEGER)) throw invalid('computed cost is too large');
