@@ -159,6 +159,18 @@ These come from probes run before the build and are the reasons for several deci
 
 TODO(placeholder), each from a recorded run: how much faster a repeated or restarted job is than a first run; what dominates the cost of a document; what happens at the seams between blocks when a document is larger than a model's context window; how long adding a new input format takes and which files it touches.
 
+### Deadlines, leases and ceilings
+
+Deadlines, leases and ceilings: every duration of the service is a typed base value in `packages/config/src/slices/deadlines.ts` (46 values, each with a shipped default and an environment variable that refuses a negative number, a zero where a duration or a count is needed, and text that is not a plain decimal number). The derived values (the fenced transaction timeout, the engine and model call, the bridge deadline and improvement budget, the handler deadlines of `unit`, `prepare` and `pdf-run`, the job deadlines) are computed from the base values in `packages/config/src/deadlines/derive.ts`, have no environment variable and no setter, and are never typed a second time.
+
+The fenced transaction timeout is derived from the work inside the transaction: 6 seconds plus 200 rows at 0.02 seconds is 10 seconds. A batch size of 400 gives 14 seconds, and with the 4 second connection wait that is no longer shorter than the 15 second heartbeat, so `assertDeadlines` refuses it; at the shipped allowances the batch sizes that pass every relation are 71 to 249 rows (below 71 a text file of the ceiling needs so many batches that its job passes the maximum deadline; above 249 the timeout plus the wait reaches the heartbeat). The reason for deriving it: a fixed default timeout of 5 seconds with a 2 second connection wait failed 15 to 20 of 50 transactions at a pool size of 5 in a stack probe.
+
+`assertDeadlines` checks fourteen relations and the list of registered item kinds. Each relation was run violated alone, with one base value changed, and each is refused with the names and the values of both sides in the message. Relations that hold for any positive base values (a job deadline is a sum that contains the handler deadlines it needs) are not checked.
+
+Measured on the shipped values: fenced transaction timeout 10, engine call 65, model call 125, bridge deadline 280, improvement budget 140, `unit` handler deadline 3200, `prepare` 130 for 20,000 bytes and 210 for 170,000 bytes, text job deadline 4030 and 7110 for the same files, PDF run deadline 405, 3360 and 6360 for 3, 200 and 400 pages, `pdf-run` handler 465, 3420 and 6420, PDF job 1230, 7140 and 13140. The largest text file whose job deadline fits under 7200 seconds is 174,500 bytes (one byte more gives 7202). The unit handler deadline adds a fixed 60 seconds to its parts; that 60 is a named constant of the rule, not a base value.
+
+The base values are assumptions until a run measures them. The per-page allowance of 15 seconds has the probe's ten seconds a page behind it; the per-row allowance, the bytes per unit and the 2 seconds per unit have no measurement yet, and the 2 seconds per unit can be wrong in either direction.
+
 ## Risks that remain
 
 TODO(placeholder): written at submission from what the kill tests, the file attacks and the load run showed. Known today: the translation engine and the PDF engine are third-party projects pinned by digest, and a PDF job repeats its layout work after a kill.
