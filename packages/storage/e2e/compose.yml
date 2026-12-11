@@ -1,0 +1,22 @@
+include:
+  - ../../../compose/volumes.yml
+services:
+  store-writer:
+    build:
+      context: ../../..
+      dockerfile: packages/storage/Dockerfile
+    command: ['sleep', 'infinity']
+    init: true
+    volumes:
+      - uploaded_files:/data/uploads
+      - produced_files:/data/results
+      - ./harness.cjs:/e2e/harness.cjs:ro
+    labels:
+      com.document-translator.e2e: dt017
+volumes:
+  uploaded_files:
+    labels:
+      com.document-translator.e2e: dt017
+  produced_files:
+    labels:
+      com.document-translator.e2e: dt017
