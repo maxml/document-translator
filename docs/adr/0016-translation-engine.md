@@ -80,12 +80,12 @@ The choice is an engineering argument and makes no claim about translation quali
 
 - Q1 LibreTranslate: output identical on both calls in 8 of 8 results.
 - Q2 LibreTranslate: output identical across a second run in a fresh container in 8 of 8 results.
-- Q3 OPUS-MT: 5.7 to 89.2 s for the first call of a passage, far slower than LibreTranslate at 1.0 to 7.4 s.
+- Q3 OPUS-MT: 2.1 to 17.5 s for the first call of a passage after its model was loaded (median 3.2 s), slower than LibreTranslate at 0.7 to 6.9 s (median 1.4 s); loading the models took 94 and 101 s and is reported on its own.
 - Q6 LibreTranslate: in HTML mode tags, link and code were kept.
 
 ### Measured rows against the choice
 
-- Q3 Bergamot: 0.05 to 2.8 s for the first call of a passage, faster than LibreTranslate in most results.
+- Q3 Bergamot: 0.12 to 2.8 s for the first call of a passage after its model was loaded (median 0.9 s against 1.4 s for LibreTranslate); loading took 3.5 and 0.5 s.
 - Q5 LibreTranslate: names or markup items not verbatim in 3 of 8 results, against 2 of 8 for Bergamot.
 - Q6 LibreTranslate: in text mode the table separator was destroyed and unrelated text was inserted.
 - Q6 LibreTranslate: in HTML mode header cells were translated without context.
@@ -114,7 +114,7 @@ The choice is an engineering argument and makes no claim about translation quali
 
 ### Bergamot
 
-- Good, it was faster in most results, at 0.05 to 2.8 s for the first call of a passage in the runs made.
+- Good, it was somewhat faster, at 0.12 to 2.8 s for the first call of a passage after loading (median 0.9 s against 1.4 s for LibreTranslate) in the runs made.
 - Good, in HTML mode it kept the table better on the small sample.
 - Bad, there is no server image, the repository was last pushed 2024-05-12, and in text mode it separated link text from its URL and translated a flag in a code span.
 - Rejected because: we would have to build and maintain a server around it, and the small sample is not enough to prefer it on output.
@@ -122,7 +122,7 @@ The choice is an engineering argument and makes no claim about translation quali
 ### OPUS-MT
 
 - Good, the model card is apache-2.0 and it runs on CPU with identical output on every repeat in the runs made.
-- Bad, it is text only, took 5.7 to 89.2 s for the first call of a passage, and broke the Markdown block (table lost, repeated dashes).
+- Bad, it is text only, took 2.1 to 17.5 s for the first call of a passage after loading (its models took 94 and 101 s to load), and broke the Markdown block (table lost, repeated dashes).
 - Bad, numbers were not verbatim in 4 of 6 results and names in 3 of 6.
 - Rejected because: it is the slowest, it has no HTML mode and no server, and it had the most altered numbers in the runs made.
 
@@ -148,9 +148,14 @@ The choice is an engineering argument and makes no claim about translation quali
 | Q2 same output in a second run | LibreTranslate (second run in a fresh container) | 8 of 8 |
 | Q2 same output in a second run | Bergamot (second run, no container) | 8 of 8 |
 | Q2 same output in a second run | OPUS-MT (second run, no container) | 6 of 6 |
-| Q3 time per passage, first call | LibreTranslate | 1.0 to 7.4 s |
-| Q3 time per passage, first call | Bergamot | 0.05 to 2.8 s |
-| Q3 time per passage, first call | OPUS-MT | 5.7 to 89.2 s |
+| Q3 time per passage, first call | LibreTranslate | 0.7 to 6.9 s |
+| Q3 time per passage, first call | Bergamot | 0.12 to 2.8 s |
+| Q3 time per passage, first call | OPUS-MT | 2.1 to 17.5 s |
+| Q3b time per passage, second call | LibreTranslate | 0.002 to 1.8 s, partly cache hits |
+| Q3b time per passage, second call | Bergamot | 0.22 to 1.4 s |
+| Q3b time per passage, second call | OPUS-MT | 2.0 to 19.6 s |
+| Q3c model load, once per target language | Bergamot | 0.5 and 3.5 s |
+| Q3c model load, once per target language | OPUS-MT | 94 and 101 s |
 | Q4 numbers not verbatim | LibreTranslate | 2 of 8 |
 | Q4 numbers not verbatim | Bergamot | 2 of 8 |
 | Q4 numbers not verbatim | OPUS-MT | 4 of 6 |
@@ -161,7 +166,7 @@ The choice is an engineering argument and makes no claim about translation quali
 | Q6 markup handling | Bergamot | Text mode separated link text from its URL and translated a flag in a code span; HTML mode kept tags and code but lost spaces around code |
 | Q6 markup handling | OPUS-MT | Broke the Markdown block (table lost, repeated dashes); takes no HTML, so it has 6 results instead of 8 |
 
-A strict check counts an item as changed when it does not occur verbatim in the output, so a number in the local convention (2,4 for 2.4 in German) is listed as changed; the list is for a reader to judge. The second call to LibreTranslate often came back in about 3 ms, which points to a cache inside the server, so equal outputs on two calls in one container say less than equal outputs across two container starts; the second run of LibreTranslate therefore started a fresh container (Bergamot and OPUS-MT run in virtual environments and start no container). The times in Q3 are those of the first call of each passage, measured without that cache; the mean of the two calls would understate LibreTranslate by about half. Timings were taken on a laptop under load from other work, so they are orders of magnitude only.
+A strict check counts an item as changed when it does not occur verbatim in the output, so a number in the local convention (2,4 for 2.4 in German) is listed as changed; the list is for a reader to judge. The second call to LibreTranslate often came back in about 3 ms, which points to a cache inside the server, so equal outputs on two calls in one container say less than equal outputs across two container starts; the second run of LibreTranslate therefore started a fresh container (Bergamot and OPUS-MT run in virtual environments and start no container). The probe loads each model before the timer starts and records the load time on its own (Q3c), so the first call (Q3) and the second call (Q3b) of the other two engines are translation time; the second call of LibreTranslate is partly served from the server cache and says nothing about its translation time. Timings were taken on a laptop under heavy load from other work (load average 36 to 40 during the run), so they are orders of magnitude only.
 
 ## Not tested
 
