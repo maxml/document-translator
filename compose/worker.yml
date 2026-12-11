@@ -1,6 +1,5 @@
 services:
   worker:
-    image: document-translator-worker
     build:
       context: ..
       dockerfile: apps/worker/Dockerfile

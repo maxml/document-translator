@@ -1,0 +1,37 @@
+ranges: input_pages=9 ranges=1-3,4-6,7-9
+RESULT label=whole rc=0 seconds=203.1
+whole: rc=0 pages=9 seconds=203.1
+RESULT label=range-1-3 rc=0 seconds=91.6
+RESULT label=range-4-6 rc=0 seconds=56.5
+RESULT label=range-7-9 rc=0 seconds=58.8
+range 1-3: rc=0 pages=3 seconds=91.6
+range 4-6: rc=0 pages=3 seconds=56.5
+range 7-9: rc=0 pages=3 seconds=58.8
+merged 3 files -> /runs/merged.mono.pdf pages=9
+merged ranges: pages=9
+sum of range seconds=206.9 whole seconds=203.1
+pages: whole=9 merged=9 match=yes
+page 1: identical
+page 2: identical
+page 3: identical
+page 4: identical
+page 5: identical
+page 6: identical
+page 7: identical
+page 8: identical
+page 9: identical
+identical_pages=9 differing_pages=0
+text_differing_pages=0
+RESULT label=range-noflag rc=0 seconds=73.9
+without_only_include_translated_page: pages=9 translated_pages=3
+untranslated_pages_in_output=6
+killed: container_state=exited exit=137
+killed: strings_sent_before_kill=10
+killed: output_pdfs=0
+killed: result_file=absent
+killed: files_left=engine.log,requests.jsonl
+RESULT label=cache-1 rc=0 seconds=43.5
+RESULT label=cache-2 rc=0 seconds=35.3
+RESULT label=cache-off rc=0 seconds=42.7
+RESULT label=cache-fresh-container rc=0 seconds=44.8
+engine_cache: strings_sent first_run=66 second_run_same_container=3 ignore_cache_run=69 first_run_new_container=66

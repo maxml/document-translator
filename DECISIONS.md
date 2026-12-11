@@ -88,6 +88,26 @@ Uploaded and produced files live on a named volume behind a storage interface. M
 
 Translation quality is scored on a golden dataset by an LLM judge from a different model family than the model it scores. The judge is not calibrated against human labels, so its score is a diagnostic for comparing two versions of the pipeline on the same data. It is not an absolute quality grade.
 
+### The job queue and the ledger
+
+Record 0004 chooses pg-boss on the application's PostgreSQL as the job queue, and record 0011 chooses an append-only ledger and a memo table in the same database. Each record compares its choice with the alternatives named in its Context, says which of them were run and which were not, and lists the differences nobody measured with the ticket that would show a problem. Only the chosen queue and the chosen ledger, and for the ledger a JSON lines file, were run. The hand-written table, Graphile Worker, BullMQ on Redis, a message broker, a workflow engine and an event store were compared by reasoning only, and the records say so.
+
+What the runs show, from the committed output of `tools/probes/queue-transaction`, `tools/probes/stale-worker`, `tools/probes/queue-heartbeat` and `tools/probes/ledger`:
+
+- A job and its ledger row commit or roll back together through Prisma, and a duplicate ledger key rolls back the job sent in the same transaction.
+- A worker that never completes an item loses it: the item was delivered a second time after 5.3 seconds with a 5 second expiry, and a killed worker's item came back after 9.5 seconds with the heartbeat on and 10.5 seconds with it off. The queue delivers at least once.
+- A live handler that runs three times longer than the expiry window was delivered once with the heartbeat on and three times with it off.
+- A worker paused past its expiry and resumed does not write or complete with the fence on (14 assertions passed, none red), and with the fence off 9 assertions were red. Removing the check and the affected-row count together, removing the lock and the count together, removing the check alone and removing the lock alone each went red; removing the count alone stayed green, because under the lock the check and the count test the same row version. The record states that and does not claim the count is pinned by one mutation.
+- The application role refused UPDATE, DELETE and TRUNCATE on the ledger (three refusals) and the owner role was not refused.
+
+What this costs: the library reports a stale attempt as zero affected rows and raises nothing, so the fence is code this project owns. The application role needs insert, update and delete on the queue's tables. The default Prisma transaction timeout of 5 seconds fails a 7 second transaction and has to be raised. A call that was reserved and never settled has an unknown outcome, and the ledger cannot tell whether the provider charged for it; which stages resend and which stop is a rule of the stage, not of the ledger. One limit of the runs: starting the library as the application role with its own migration switched on said ok only because the schema was already current, so migrations run under a separate role.
+
+Entry gate, run with the deny list supplied on the records, the review rounds, the fragments and the four probe directories (`node tools/adr/entry-gate.mjs docs/adr docs/review docs/research docs/decisions docs/prompts tools/probes`), exit code 0:
+
+```
+entry gate: no findings
+```
+
 ## What was cut or left outside
 
 - Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes what they need (structured logs with a trace id, health endpoints, metrics), and connecting them at production time is configuration.
@@ -138,6 +158,18 @@ These come from probes run before the build and are the reasons for several deci
 ### Answers the brief asks for with numbers
 
 TODO(placeholder), each from a recorded run: how much faster a repeated or restarted job is than a first run; what dominates the cost of a document; what happens at the seams between blocks when a document is larger than a model's context window; how long adding a new input format takes and which files it touches.
+
+### Deadlines, leases and ceilings
+
+Deadlines, leases and ceilings: every duration of the service is a typed base value in `packages/config/src/slices/deadlines.ts` (46 values, each with a shipped default and an environment variable that refuses a negative number, a zero where a duration or a count is needed, and text that is not a plain decimal number). The derived values (the fenced transaction timeout, the engine and model call, the bridge deadline and improvement budget, the handler deadlines of `unit`, `prepare` and `pdf-run`, the job deadlines) are computed from the base values in `packages/config/src/deadlines/derive.ts`, have no environment variable and no setter, and are never typed a second time.
+
+The fenced transaction timeout is derived from the work inside the transaction: 6 seconds plus 200 rows at 0.02 seconds is 10 seconds. A batch size of 400 gives 14 seconds, and with the 4 second connection wait that is no longer shorter than the 15 second heartbeat, so `assertDeadlines` refuses it; at the shipped allowances the batch sizes that pass every relation are 71 to 249 rows (below 71 a text file of the ceiling needs so many batches that its job passes the maximum deadline; above 249 the timeout plus the wait reaches the heartbeat). The reason for deriving it: a fixed default timeout of 5 seconds with a 2 second connection wait failed 15 to 20 of 50 transactions at a pool size of 5 in a stack probe.
+
+`assertDeadlines` checks fourteen relations and the list of registered item kinds. Each relation was run violated alone, with one base value changed, and each is refused with the names and the values of both sides in the message. Relations that hold for any positive base values (a job deadline is a sum that contains the handler deadlines it needs) are not checked.
+
+Measured on the shipped values: fenced transaction timeout 10, engine call 65, model call 125, bridge deadline 280, improvement budget 140, `unit` handler deadline 3200, `prepare` 130 for 20,000 bytes and 210 for 170,000 bytes, text job deadline 4030 and 7110 for the same files, PDF run deadline 405, 3360 and 6360 for 3, 200 and 400 pages, `pdf-run` handler 465, 3420 and 6420, PDF job 1230, 7140 and 13140. The largest text file whose job deadline fits under 7200 seconds is 174,500 bytes (one byte more gives 7202). The unit handler deadline adds a fixed 60 seconds to its parts; that 60 is a named constant of the rule, not a base value.
+
+The base values are assumptions until a run measures them. The per-page allowance of 15 seconds has the probe's ten seconds a page behind it; the per-row allowance, the bytes per unit and the 2 seconds per unit have no measurement yet, and the 2 seconds per unit can be wrong in either direction.
 
 ## Risks that remain
 
