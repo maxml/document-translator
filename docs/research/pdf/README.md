@@ -12,7 +12,7 @@ The `{vN}` placeholders the engine puts into the strings it sends need no protec
 
 On an internal network the engine contacts nothing outside and its output is identical to the run on an open network. The engine exits with code 0 on every failure we tried, so success must be decided by the presence of an output file.
 
-A PDF is one unit of recovery: a run killed in the middle leaves no output file, and the engine's own cache is not a reliable way to resume. Page ranges translate and merge into the same text as the whole file, but they are not faster and they give no recovery that a whole-file retry does not.
+A PDF is one unit of recovery: a run killed in the middle leaves no output file, and the engine's own cache is not a reliable way to resume. Page ranges translate and merge into a file with the right page count (identical text on the small fixture, mostly different text on a longer real paper), but they are not faster and they give no recovery that a whole-file retry does not.
 
 ## Placeholders, numbers and the answer that is no translation
 
@@ -40,7 +40,7 @@ The capture sees only the engine container's namespace, only during these two ru
 
 Script: `ranges.sh`. Output: `output/ranges.txt`.
 
-Translated whole, the nine pages took 150 s. Translated as three ranges of three pages, they took 65, 53 and 50 s, 168 s in total. The merged ranges have 9 pages and the text of all 9 pages is identical to the whole run. Ranges are therefore possible, and not faster.
+Translated whole, the nine pages took 150 s. Translated as three ranges of three pages, they took 65, 53 and 50 s, 168 s in total. The merged ranges have 9 pages and the text of all 9 pages is identical to the whole run. Ranges are therefore possible, and not faster. On the fixture the equality is a property of this small file: on a longer real paper the merged ranges had the same page count as the whole run but the text of most pages differed (we did not establish why). A merged range output is a different translation, not the same one.
 
 Without `--only-include-translated-page` a range run returns all 9 pages of the input and translates only the 3 of the range; the other 6 stay in the source language.
 
