@@ -1,0 +1,82 @@
+# How AI was used to build this
+
+This file is a log, kept from the first day of the project. It records what I delegated to AI, what I decided myself, and where one of us overruled the other. It is updated as the work goes on, so later entries may reverse earlier ones.
+
+## Setup
+
+I work with Claude Code as a conductor in the terminal. The conductor reads, plans and briefs; it does not get the last word on product decisions. Bulk work goes to subagents with a written brief and a narrow scope. Anything a subagent reports is treated as a claim until it has been attacked. The research reports were fact-checked by a model from a different family and each finding was ruled on separately. The later probe reports (HTTP adapters, PDF, data access) have not had that second model; their numbers were traced to the raw outputs by a separate hostile review of this repository's documents, which is how several statements here came to be corrected.
+
+Models and what each does:
+
+| Role | Model | Why this one |
+| --- | --- | --- |
+| Conductor: briefs, rulings on review findings, final wording | Claude Fable 5.2 | Holds the whole project in context |
+| Research authors and executors | Claude Sonnet 5.5 | Collects sources and runs probes; cheap enough to run six in parallel |
+| Independent fact-check and hostile review | GPT-6.1 (a different model family) | A reviewer from the author's own family tends to agree with it |
+| Judge for the golden dataset | Claude Opus | Different family from the OpenAI model whose output it scores |
+| Final compliance audit | Claude Opus, fresh context | Has seen none of the build sessions |
+
+## What I delegated
+
+- Reading the brief and my own earlier projects for parts worth reusing, then mapping them.
+- Six research packages run in parallel, each with a brief written before any search: translation engine, PDF translation project, YouTube transcript source, untrusted uploads with attack and load testing, technology choices, Stark branding. Search engines with model answers were used for leads only. A claim counts as verified only if the author opened the primary source or ran the thing; anything else stays in the report marked as unverified.
+- Drafting the backlog tickets and the ADRs.
+
+## What I decided myself
+
+- Who the product is for: people who run the same YouTube channel in several languages.
+- The translation itself is done by a deterministic machine translation engine. The LLM improves that draft and answers in chat, which are the places a deterministic tool cannot cover.
+- No paragraph store for past translations. Requests to the engine are memoized instead.
+- PDF handling comes from an existing open source project attached as a git submodule. I do not write a PDF layout engine.
+- Submodules stay. The README gives the clone command.
+- Accounts and authorization are in the first version, for the web app and for the MCP server.
+- The second input format is Markdown.
+
+## What I wrote myself
+
+TODO(placeholder): written at submission, from the record of the build: which text and code came from my own hands, and which corrections to AI output I made in review.
+
+## Where I overruled the AI
+
+1. Translation by LLM. The AI read the brief literally ("Translates the content using an LLM") and proposed sending every chunk to a chat model through a free OpenAI-compatible provider. I rejected it. Machine translation was a solved, cheap, repeatable problem before LLMs, and a model that rewrites a 200-page document is slow, expensive and different on every run. The LLM is kept for the part where it adds something: fixing terminology, context and tone in the draft.
+2. Translation memory. The AI proposed storing translated paragraphs so the same paragraph never costs twice. I rejected the store: maintaining it would cost more than sending the text again. A memoize table keyed by the request does the useful part of that job.
+3. Submodules. The AI wanted them limited to documentation tooling, because a reviewer may clone without `--recurse-submodules`. I kept one for the PDF engine as well. In the end the stack runs the engines from images pinned by digest and does not read a submodule at build or run time, so a clone without it works too; the submodule pins the source of the PDF engine. Reusing a maintained project beats rewriting it, and the clone command is one line in the README.
+4. PDF experiments. The AI planned to compare three ways of rewriting a PDF by its own experiments. I replaced that with a search for an existing project that already does it.
+5. Scope. The AI proposed cutting chat, object storage and several other items before any research was done. I postponed the cut until the research packages show what each item costs.
+6. Accounts. The AI suggested skipping sign-in because the brief does not ask for it. I kept it: blocking a sender of a malicious file needs an identity.
+
+7. Stack choices from the research package. The research author recommended a Vite single-page app, plain pnpm workspaces and a hand-written queue table. I chose Next.js for its larger support base, Nx because my starter already uses it and that gets the skeleton up faster, and the pg-boss library for the queue: it uses the same locking idea and leaves less code of ours to maintain.
+8. New official NestJS packages. The AI advised against the official MCP, storage and idempotency packages because they were six days old. I took them: they come from the framework's own maintainers, and a first-party package is a better bet than our own glue for the same job.
+
+9. Replacing parts of my starter. After three narrow probes the AI recommended swapping the starter's HTTP adapter, ORM and test runner for alternatives. The probes had asked a handful of questions each (upload limits and hostile filenames; sharing a transaction with the queue; three tests) and found small differences. I asked why we were leaving parts that already work and are already wired, and there was no answer that survived the question. The starter's Fastify adapter, Prisma and Jest stay; the queue library is this project's own addition.
+10. "The options are almost the same." When I pushed back on point 9 the AI swung the other way and wrote that the alternatives had almost no advantages. That was the same mistake in reverse: a conclusion wider than what was measured. These technologies differ a great deal; the probes had only shown that they did not differ on the few questions asked. Each ADR now states three things separately: what was asked and what came out, what was not measured and where the options are known to differ, and the decision. Deeper probes were started on the questions where the options really differ.
+11. Dependencies left below the latest version. The agent that upgraded the starter moved the framework and its direct peers and left the ORM, the package manager, the CSS framework and others where they were, with the note that nothing forced the upgrade. The AI accepted that report. I did not: the instruction was the latest version of everything, and the only acceptable reason to stay behind is a peer range that makes the install or the build fail, shown with the failing output. TypeScript is the one such case so far.
+12. Glossaries by topic, and "None". The prototype offered a list of topical glossaries and an option to translate with none. I removed both. Topical glossaries multiply without end, and a translation should always run with somebody's glossary: the system one by default or the account's own.
+13. Limits printed on the upload form. The prototype showed the size, page and concurrency limits next to the upload button. They are not something to put in front of a user. They belong to the account's plan and are visible in settings; a user meets a limit in the specific error when they hit it.
+14. An administrator view with no roles and no service of its own. The AI drew an administrator page as a tab of the user application, with a heading that promised service health and a screen that showed none. The administrator application is a separate service with its own sign-in by role, and its one screen in this version shows service health.
+15. Small things on the screens that I had to point out: a history list without pagination, and the language fields in the wrong order (the target language, the one that matters, belongs on the right).
+16. A prototype with no route into Storybook. The AI built a complete static prototype of the screens, and no ticket put those screens and states into Storybook, which lived inside the web application with three stories. Interface elements now live in one package that owns Storybook, Storybook runs as its own service, and the web and administrator applications take every element from that package. The prototype stays outside the application as a reference.
+17. The improvement stage could not be seen. The result screen showed a count of blocks the model had improved and nothing else. The stage the brief cares most about was invisible. The result now lists each improved block with the engine's translation, the improved one and the reason the block was flagged, and the job screen shows the stage with its own progress.
+18. Research kept outside the repository. After a full day the research reports, the probes and the review rounds were still in a working folder, to be moved "by tickets later". They are the main evidence for how this was built and they go into the repository first.
+
+## Where the AI overruled itself or was corrected by evidence
+
+1. Reusing my earlier LLM layer. One of my projects already has a provider layer with budgets and retries. The AI recommended against lifting it, because it drives a command line client as a subprocess, and this brief asks for the OpenAI Agents SDK. That was right and I agreed.
+2. Copying my earlier ADRs. My starter repository has ADRs for the stack. The AI checked them and found that the ones for the backend framework, the ORM, the database and the frontend describe the chosen option without arguing against the alternatives. They are being rewritten here from fresh research.
+3. Chunk overlap. Chunking advice for retrieval says to overlap chunks. The AI dropped it for translation after working through what it would do: overlapping text would be translated twice and appear twice in the output. A neighbouring chunk is passed as read-only context.
+
+4. The backlog did not survive its first hostile review. A reviewer from a fresh context, briefed to break the plan, returned 34 findings on the first version of the tickets, five of them blockers, among them: a unit killed in the middle of an engine call could never finish; the ledger's call id was derived from content, so a retry or a repeated paragraph was refused; the guard against a worker that wakes up after its job was taken was missing from the acceptance criteria; and the Agents SDK requirement was in no acceptance line at all. The second round found 20, about a third of them defects that the fixes had moved rather than removed (the guard covered only the last write of a handler, not the ones in between). The third found 14, one blocker: the default timeouts could not pass their own start-up check. The question that worked in the later rounds was "what did this fix move?", not "is it fixed?".
+5. The MCP endpoint had been probed on the wrong adapter. The first probe ran on the framework's plain Node adapter. When the adapter decision came back to Fastify, the hard requirement of the brief was unverified on the adapter the product uses. The same server and client were then run on all three adapters and the client output is byte-identical.
+6. TypeScript 7. The research and the tickets named the newest TypeScript. The upgrade of the starter showed by experiment that version 7 ships no programmatic compiler API and that the linter and the workspace tooling refuse it by their peer ranges. The project is on TypeScript 6.
+
+7. The documents themselves. The README, this file and DECISIONS.md were written ahead of the code and then given to a hostile reviewer with the raw probe outputs. It found 23 problems. The ones worth remembering: "18 of 18 interleavings" was 18 assertions over two interleavings; the YouTube refusals were reported without the retry that succeeded; the first acceptance criterion promised that every name and date is checked when the planned check covers numbers, units, links and identifiers; and the README's status note said only untrue sections carried a marker while whole sections of design were written in the present tense with none.
+8. "The options are about the same." After I refused to replace the adapter, the data layer and the test runner on thin evidence, the AI swung the other way and reported that the alternatives barely differ. I did not believe that either and asked for deeper probes. They found real differences the narrow ones had missed: a server with open progress streams hangs on shutdown on both HTTP adapters until the streams are completed first; Prisma's default transaction timeouts fail 15 to 20 of 50 concurrent transactions on a pool of 5, and its rename flow drops the column; the slow part of the test suite was the type-checking transformer, not the runner (74.6 s against 18.4 s for 650 tests). An earlier figure for image sizes did not match the built images. The choices stayed, each with a mitigation that is now an acceptance line with a test.
+
+## Failures worth recording
+
+- The first version of the backlog carried a file that belonged to private tooling and had no business in a public repository. It was removed and the commit rewritten while the repository was still private.
+- The research subagents were briefed to write their own report files. The tool refused them that one file, so the conductor writes each report from the text the subagent returns. The reports say so.
+- An API key was put into `.env` at a moment when the repository had no `.gitignore`. The file had not been committed and is in no branch's history; the ignore file was added and pushed before anything else. A repository gets its ignore rules in the first commit, not when the first secret arrives.
+- A translation engine that answers with nonsense. On 8 of 572 lines in the PDF probe the machine translation engine returned a list of language names instead of a translation, on short lines made of a name or an affiliation and an e-mail address. Nothing in the pipeline would have noticed. Every engine answer is now checked by code, and a failed check keeps the source text and flags the block.
+- A usage limit stopped every agent for three and a half hours in the middle of the first day. The working journal is now updated before each agent starts and after each report, so that a stopped session can be picked up by another.
+- The first branding pass proposed the company's own typefaces. They are served from the company site with no open licence, so they cannot be committed to a public repository.
