@@ -1,0 +1,17 @@
+# Placeholder: the migration step takes this file over and replaces the image and the command.
+# The API and the worker wait for this service to complete successfully.
+services:
+  migrate:
+    image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
+    command: ['true']
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      health.probe: one-shot
+    healthcheck:
+      test: ['CMD', 'true']
+      interval: 5s
+      timeout: 3s
+      retries: 3

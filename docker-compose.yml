@@ -1,0 +1,17 @@
+# The root file only includes the fragments under compose/. A service lives in its own fragment together
+# with the volumes it declares, so filling a fragment changes no other compose file. Paths inside a
+# fragment are relative to the compose/ directory.
+include:
+  - compose/postgres.yml
+  - compose/migrate.yml
+  - compose/api.yml
+  - compose/web.yml
+  - compose/storybook.yml
+  - compose/volumes.yml
+  - compose/translate-engine.yml
+  - compose/pdf-engine.yml
+  - compose/parser-sandbox.yml
+  - compose/quarantine.yml
+  - compose/scanner.yml
+  - compose/speech.yml
+  - compose/transcript-fetch.yml

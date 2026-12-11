@@ -1,0 +1,28 @@
+services:
+  web:
+    image: document-translator-web
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: '3000'
+      # Server-side calls to the API use the compose network; the browser calls the published API port.
+      API_URL: 'http://api:4000'
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    labels:
+      health.probe: 'http://web:3000/health'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
