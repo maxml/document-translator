@@ -5,7 +5,7 @@ module.exports = {
   coverageProvider: 'istanbul',
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
-  testMatch: ['**/?(*.)+spec.ts'],
+  testMatch: ['**/*.spec.ts'],
   testPathIgnorePatterns: ['/node_modules/', '\\.int\\.spec\\.ts$'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
