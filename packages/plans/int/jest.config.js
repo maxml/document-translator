@@ -1,4 +1,4 @@
-/** Database-backed tests of the plans package (testbay accepts only a file named jest.config.*). @type {import('jest').Config} */
+/** Database-backed tests of the plans package (the test runner accepts only a file named jest.config.*). @type {import('jest').Config} */
 module.exports = {
   rootDir: '..',
   transform: { '^.+\\.(t|j)sx?$': ['@swc/jest', require('../../testing/swc-options.cjs')] },

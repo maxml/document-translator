@@ -108,9 +108,13 @@ describe("each of the four refusals built for an account on a second plan carrie
       expect(Object.keys(catalogue).sort()).toEqual(
         ['pdf_pages_limit', 'pdf_size_limit', 'text_size_limit', 'translations_at_once_limit'],
       );
-      for (const value of Object.values(catalogue)) {
-        expect(typeof value).toBe('string');
-        expect((value as string).length).toBeGreaterThan(0);
+      for (const entry of Object.values(catalogue) as Array<{ message: unknown; next_step: unknown }>) {
+        expect(Object.keys(entry).sort()).toEqual(['message', 'next_step']);
+        expect(typeof entry.message).toBe('string');
+        expect((entry.message as string).trim().length).toBeGreaterThan(0);
+        expect(typeof entry.next_step).toBe('string');
+        expect((entry.next_step as string).trim().length).toBeGreaterThan(0);
+        expect(entry.next_step).not.toBe(entry.message);
       }
       const limits = await f.plans.limitsFor(accountS);
       for (const [limit, code] of cases) {
