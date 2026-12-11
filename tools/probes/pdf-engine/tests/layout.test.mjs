@@ -63,6 +63,15 @@ test('committed output files are ASCII, and text in another language is only und
   }
 });
 
+test('no pipeline ends in a command that quits early, because pipefail turns the writer SIGPIPE into exit 141', () => {
+  const early = /\|\s*(head\b|grep\b[^|\n]*\s-[A-Za-z]*m\s*\d|sed\b[^|\n]*\bq\b\s*[};']|sed\b[^|\n]*;q\b)/;
+  for (const f of shell) {
+    text(f).split('\n').forEach((line, i) => {
+      assert.ok(!early.test(line), `${path.basename(f)}:${i + 1} ends a pipeline in an early-exit command: ${line.trim()}`);
+    });
+  }
+});
+
 test('the fixtures the scripts name are committed', () => {
   for (const n of ['paper.pdf', 'short.pdf', 'tiny.pdf']) assert.ok(existsSync(path.join(root, 'fixtures', n)), n);
 });
