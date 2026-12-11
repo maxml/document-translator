@@ -16,19 +16,25 @@ TOTAL=1024
 KILL_AT=134217728
 TOTAL_BYTES=$((CHUNK * TOTAL))
 ID=""
+LAST_EXIT_CODE=""
 
 PROBE_STATE=$(mktemp -d "${TMPDIR:-/tmp}/probe.XXXXXX") || exit 1
 
 cleanup() {
   local status=$?
-  local rec_id="" current="" vol=""
-  if [ -s "$PROBE_STATE/container-id" ] && [ -s "$PROBE_STATE/container-started" ]; then
+  local rec_id="" vol="" cleanup_failed=0
+  if [ -s "$PROBE_STATE/container-id" ]; then
     rec_id=$(cat "$PROBE_STATE/container-id")
-    current=$(docker inspect -f '{{.Id}}' "$rec_id" 2>/dev/null)
-  fi
-  if [ -n "$rec_id" ] && [ "$current" = "$rec_id" ]; then
-    docker rm -f "$rec_id" >/dev/null 2>&1
-    echo "container: removed by recorded id"
+    if docker inspect -f '{{.Id}}' "$rec_id" >/dev/null 2>&1; then
+      if docker rm -f "$rec_id" >/dev/null 2>&1; then
+        echo "container: removed by recorded id"
+      else
+        echo "container: removal by recorded id FAILED"
+        cleanup_failed=1
+      fi
+    else
+      echo "container: already gone"
+    fi
   else
     echo "container: no matching record, nothing removed"
   fi
@@ -37,12 +43,16 @@ cleanup() {
     if docker volume rm "$vol" >/dev/null 2>&1; then
       echo "volume: removed by recorded name"
     else
-      echo "volume: removal by recorded name failed"
+      echo "volume: removal by recorded name FAILED"
+      cleanup_failed=1
     fi
   fi
   case "$(basename "$PROBE_STATE")" in
     probe.*) rm -rf "$PROBE_STATE" ;;
   esac
+  if [ "$status" -eq 0 ] && [ "$cleanup_failed" -eq 1 ]; then
+    status=1
+  fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -62,15 +72,11 @@ load_above_20() {
 }
 
 load_gate() {
-  local label=$1 round=0 load
-  while [ "$round" -lt 60 ]; do
-    read -r load _ < /proc/loadavg
-    load_above_20 "$load" || return 0
-    echo "load above 20, waiting 10s before: $label"
-    sleep 10
-    round=$((round + 1))
-  done
-  echo "WARNING: load still above 20 after 60 rounds, going on: $label"
+  local label=$1 load
+  read -r load _ < /proc/loadavg
+  if load_above_20 "$load"; then
+    fail "load above 20 ($load), not starting: $label"
+  fi
 }
 
 in_container() {
@@ -94,6 +100,8 @@ wait_state() {
 kill_container() {
   docker kill "$ID" >/dev/null || fail "docker kill failed"
   wait_state exited
+  LAST_EXIT_CODE=$(docker inspect -f '{{.State.ExitCode}}' "$ID") || fail "docker inspect of the exit code failed"
+  [ "$LAST_EXIT_CODE" = 137 ] || fail "container exit code is $LAST_EXIT_CODE, expected 137"
 }
 
 start_container() {
@@ -187,6 +195,7 @@ control_run() {
   in_container rm -f /data/control.bin /data/control.bin.tmp
 }
 
+load_gate "start the probe"
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   docker pull "$IMAGE" >/dev/null || fail "image is not available"
 fi
@@ -201,20 +210,20 @@ printf '%s\n' "$VOLUME" > "$PROBE_STATE/volume"
 docker volume create "$VOLUME" >/dev/null || fail "volume create failed"
 echo "volume created: named volume, empty"
 
-docker run --rm --user 10001:10001 -v "$VOLUME:/data" "$IMAGE" sh -c 'touch /data/probe-fresh 2>/dev/null'
+fresh_out=$(docker run --rm --user 10001:10001 -v "$VOLUME:/data" "$IMAGE" sh -c 'touch /data/probe-fresh 2>&1' 2>&1)
 code=$?
-if [ "$code" -ne 0 ]; then
+if [ "$code" -eq 1 ] && [[ "$fresh_out" == *"Permission denied"* ]]; then
   echo "fresh volume, write as user 10001: refused (exit $code)"
-else
+elif [ "$code" -eq 0 ]; then
   fail "a fresh volume accepted a write from user 10001"
+else
+  fail "unexpected result of the write on a fresh volume: exit $code: $fresh_out"
 fi
 docker run --rm --user 0:0 -v "$VOLUME:/data" "$IMAGE" chown 10001:10001 /data || fail "chown of the volume failed"
 echo "volume prepared: /data owned by 10001:10001"
 
-load_gate "start the probe container"
 ID=$(docker run -d --user 10001:10001 -v "$VOLUME:/data" "$IMAGE" sleep infinity) || fail "container start failed"
 printf '%s\n' "$ID" > "$PROBE_STATE/container-id"
-docker inspect -f '{{.State.StartedAt}}' "$ID" > "$PROBE_STATE/container-started"
 echo "container: started, id recorded"
 uid=$(in_container id -u)
 echo "user in container: uid $uid"
@@ -227,7 +236,7 @@ in_container sh -c 'sync /data/a.bin.tmp && mv /data/a.bin.tmp /data/a.bin' || f
 SIZE=$(in_container stat -c %s /data/a.bin)
 echo "written: $SIZE bytes, sha-256 $WRITTEN_SHA"
 kill_container
-echo "container killed with SIGKILL, state: $(state_of)"
+echo "container killed with SIGKILL, state: $(state_of), exit code $LAST_EXIT_CODE"
 start_container
 echo "container started again, state: $(state_of)"
 READ_SHA=$(sha_of /data/a.bin)

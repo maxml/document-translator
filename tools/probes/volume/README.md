@@ -2,7 +2,7 @@
 
 Measures a named Docker volume as the home of uploaded and produced files. Feeds record 0010.
 
-Rerun: `tools/probes/volume/run.sh` (needs Docker and a Debian based Node image already on the machine). The committed output of the last run is `output/run-output.txt`. The script creates its own named volume and its own container, records the container id and the volume name when it creates them, and removes them by those records.
+Rerun: `tools/probes/volume/run.sh` (needs Docker; the script pulls its Debian based Node image when the image is not on the machine, and refuses to start when the load average is above 20). The committed output of the last run is `output/run-output.txt`. The script creates its own named volume and its own container, records the container id and the volume name when it creates them, and removes them by those records.
 
 ## What the run asks
 

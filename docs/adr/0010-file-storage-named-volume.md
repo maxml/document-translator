@@ -46,14 +46,14 @@ Chosen option: A named Docker volume behind a storage interface, because a kille
 
 ### Measured rows for the choice
 
-- Q1 A named Docker volume behind a storage interface: `written: 33554432 bytes, sha-256 2a83c72987305c8e5943a55195869ef96cdc4271abe11058c5481e94fe59ec7b`; `container killed with SIGKILL, state: exited`; `container started again, state: running`; `read back after restart: sha-256 2a83c72987305c8e5943a55195869ef96cdc4271abe11058c5481e94fe59ec7b`; `sha-256 read back equals the one written: yes`
-- Q3 A named Docker volume behind a storage interface: `write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 138412032 bytes`
+- Q1 A named Docker volume behind a storage interface: `written: 33554432 bytes, sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `container killed with SIGKILL, state: exited, exit code 137`; `container started again, state: running`; `read back after restart: sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `sha-256 read back equals the one written: yes`
+- Q3 A named Docker volume behind a storage interface: `write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 145752064 bytes`
 - Q5 A named Docker volume behind a storage interface: `write through a temporary name, not killed: final name exists: yes, sha-256 equals the expected one: yes`
 
 ### Measured rows against the choice
 
 - Q2 A named Docker volume behind a storage interface: `fresh volume, write as user 10001: refused (exit 1)`; `volume prepared: /data owned by 10001:10001`; `user in container: uid 10001`. A fresh named volume refuses a non-root writer until the mount directory is prepared, which DT-017 does in the image.
-- Q4 A named Docker volume behind a storage interface: `write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 139460608 bytes of 1073741824, complete: no`. The volume alone does not protect a reader, because a writer that writes straight to the final name leaves a partial file there. The guard is the write rule of ticket DT-017: a temporary name, a sync and a rename.
+- Q4 A named Docker volume behind a storage interface: `write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 138412032 bytes of 1073741824, complete: no`. The volume alone does not protect a reader, because a writer that writes straight to the final name leaves a partial file there. The guard is the write rule of ticket DT-017: a temporary name, a sync and a rename.
 
 ### Exposure to differences not measured
 
@@ -129,10 +129,10 @@ This check is implemented and measured in ticket DT-017 and was not run in this 
 
 | Question | Option | Result |
 | --- | --- | --- |
-| Q1 File survives a killed container (probe volume, section A) | A named Docker volume behind a storage interface | `written: 33554432 bytes, sha-256 2a83c72987305c8e5943a55195869ef96cdc4271abe11058c5481e94fe59ec7b`; `container killed with SIGKILL, state: exited`; `container started again, state: running`; `read back after restart: sha-256 2a83c72987305c8e5943a55195869ef96cdc4271abe11058c5481e94fe59ec7b`; `sha-256 read back equals the one written: yes` |
+| Q1 File survives a killed container (probe volume, section A) | A named Docker volume behind a storage interface | `written: 33554432 bytes, sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `container killed with SIGKILL, state: exited, exit code 137`; `container started again, state: running`; `read back after restart: sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `sha-256 read back equals the one written: yes` |
 | Q2 Non-root user on a fresh volume | A named Docker volume behind a storage interface | `fresh volume, write as user 10001: refused (exit 1)`; `volume prepared: /data owned by 10001:10001`; `user in container: uid 10001` |
-| Q3 Writer killed in the middle of a write through a temporary name | A named Docker volume behind a storage interface | `write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 138412032 bytes` |
-| Q4 Writer killed in the middle of a write straight to the final name (the mutant) | A named Docker volume behind a storage interface | `write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 139460608 bytes of 1073741824, complete: no` |
+| Q3 Writer killed in the middle of a write through a temporary name | A named Docker volume behind a storage interface | `write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 145752064 bytes` |
+| Q4 Writer killed in the middle of a write straight to the final name (the mutant) | A named Docker volume behind a storage interface | `write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 138412032 bytes of 1073741824, complete: no` |
 | Q5 Write through a temporary name that is not killed | A named Docker volume behind a storage interface | `write through a temporary name, not killed: final name exists: yes, sha-256 equals the expected one: yes` |
 | Q6 Mutation verdict | A named Docker volume behind a storage interface | `mutant: the write straight to the final name left a partial file at the final name`; `guard: the write through a temporary name left nothing at the final name` |
 
@@ -163,7 +163,7 @@ The probe lives in one directory, tools/probes/volume, and it is run with the co
 
 The committed output is in its output/ folder.
 
-The run needs Docker and a Debian based Node image already on the machine.
+The run needs Docker and pulls its Debian based Node image when the image is not on the machine.
 
 ## Links
 
