@@ -30,7 +30,8 @@ net=$(new_network ranges internal)
 start_translator "$net" >/dev/null
 eng=$(start_engine "$net")
 wait_load
-load_from=$(wc -l < "$WORK_DIR/loads" 2>/dev/null || echo 0); gate_failed=0
+load_from=$(wc -l < "$WORK_DIR/loads")
+gate_failed=0
 engine_run "$eng" whole /fixtures/paper.pdf
 claim_runs "$eng"
 whole_rc=$(result_field whole rc); whole_seconds=$(result_field whole seconds); whole_pdfs=("$RUNS_DIR"/whole/*.mono.pdf); whole_pdf=${whole_pdfs[0]}

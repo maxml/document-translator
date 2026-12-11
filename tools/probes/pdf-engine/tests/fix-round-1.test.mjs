@@ -59,7 +59,7 @@ test('translated page rule is shared with egress', () => {
 
 test('identity rows gate timeout and attempt records', () => {
   const source = readFileSync(join(ROOT, 'identity.sh'), 'utf8');
-  const rows = source.match(/rows=\(([\s\S]*?)\n\s*\)/);
+  const rows = source.match(/rows=\(([\s\S]*?)\)\nfor re/);
   assert.ok(rows, 'identity.sh must define rows');
   for (const text of ['attempts_per_string=3', 'engine_exit_code=0', 'output_text_after_timeout=source text kept', 'output_pdf_after_timeout=present']) {
     assert.match(rows[1], new RegExp(`["'][^"'\\n]*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^"'\\n]*["']`));

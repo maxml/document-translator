@@ -27,6 +27,7 @@ IDS_FILE="$WORK_DIR/ids.txt"
 mkdir -p -- "$RUNS_DIR"
 chmod 777 "$RUNS_DIR"  # the engine runs as root inside the container
 : > "$IDS_FILE"
+: > "$WORK_DIR/loads"
 
 # Script run inside the engine container: $1=label, $2=time limit, rest=command.
 read -r -d '' _ENGINE_SH <<'EOS' || true
@@ -71,7 +72,7 @@ trap cleanup EXIT INT TERM
 
 wait_load() {
   local load
-  [[ "${PROBE_SKIP_LOAD_WAIT:-0}" == 1 ]] && return 0
+  if [[ "${PROBE_SKIP_LOAD_WAIT:-0}" == 1 ]]; then read -r load _ < /proc/loadavg; printf '%s\n' "$load" >> "$WORK_DIR/loads"; return 0; fi
   while read -r load _ < /proc/loadavg && awk -v l="$load" -v m="$LOAD_LIMIT" 'BEGIN { exit !(l + 0 >= m + 0) }'; do
     log "load average $load is not below $LOAD_LIMIT, waiting"; sleep 20
   done
