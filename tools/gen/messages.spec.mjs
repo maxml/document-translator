@@ -159,7 +159,11 @@ test.each([
 ])(
   'a catalogue with %s fails generation and names the file and the code',
   (_name, source, word) => {
-    run({ [`${ERRORS}/bad.ts`]: source }, (dir) => {
+    // A message for the code keeps a missing message from being the reason for the failure.
+    const fragment = source.includes('good_code')
+      ? { [`${ERRORS}/bad.messages.json`]: json({ good_code: entry('Good.') }) }
+      : {};
+    run({ [`${ERRORS}/bad.ts`]: source, ...fragment }, (dir) => {
       const res = gen('messages.mjs', dir);
       expect(res.status).not.toBe(0);
       expect(res.err).toContain(`${ERRORS}/bad.ts`);
