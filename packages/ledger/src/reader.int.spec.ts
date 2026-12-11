@@ -22,7 +22,7 @@ async function step(
   settle?: Record<string, unknown>,
   turnIndex = 0,
 ): Promise<void> {
-  await reserveCall(env, { jobId, subjectId, stage, turnIndex, estimatedCostMicros: estimate });
+  await reserveCall(env, { jobId, subjectId, stage, turnIndex, estimatedCostMicros: estimate, capMicros: 100000000 });
   if (settle) {
     await settleCall(env, { jobId, subjectId, stage, turnIndex, attempt, ...settle });
   }
