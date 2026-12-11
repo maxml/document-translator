@@ -52,7 +52,7 @@ export function createQueue(options: QueueOptions): Queue {
         handlers: options.handlers,
         completeTerminal: (held) =>
           fencedWrite({ db: options.db, deadlines }, held, (f) => completeItem(deps, f, held), { rows: 1 }),
-        heartbeatIntervalMs: base.QUEUE_HEARTBEAT_INTERVAL_S * 1000,
+        heartbeatIntervalMs: boss.touchIntervalMs,
         pollIntervalMs: 250,
         graceMs: base.STOP_GRACE_PERIOD_S * 1000,
       });
