@@ -13,7 +13,7 @@
     "typecheck": "pnpm nx run-many -t typecheck",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs,json,md,yml,yaml,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,cjs,mjs,json,md,yml,yaml,css}\"",
-    "check:product": "node tools/workspace/product-check.mjs"
+    "check:product": "node tools/workspace/product.mjs && node tools/submodules/compose-check.mjs && node tools/workspace/check.mjs --documents && node tools/workspace/check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

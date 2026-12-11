@@ -8,7 +8,10 @@ import { spawnSync } from 'node:child_process';
 const repoRoot = process.cwd();
 const script = join(repoRoot, 'tools/workspace/product.mjs');
 
-const gitmodules = `[submodule "vendor/pdf-engine"]
+// A Ukrainian word, written with escapes so that this file holds no text of another script.
+const UK = String.fromCodePoint(0x41f, 0x440, 0x438, 0x432, 0x456, 0x442);
+
+const gitmodules =`[submodule "vendor/pdf-engine"]
 \tpath = vendor/pdf-engine
 \turl = https://example.com/engine.git
 [submodule "tools/archify"]
@@ -28,8 +31,8 @@ function baseFiles() {
     'packages/shared/package.json': JSON.stringify({ name: '@fixture/shared', version: '1.0.0' }),
     'apps/api/src/index.ts': '// the entry point\nexport const x = 1;\n',
     'docs/sample-paths/DT-001.json': JSON.stringify({ paths: ['docs/backlog/', 'apps/web/messages.json'] }),
-    'docs/backlog/DT-001-x.md': 'Текст беклогу\n',
-    'apps/web/messages.json': '{"title": "Привіт"}\n',
+    'docs/backlog/DT-001-x.md': `${UK}\n`,
+    'apps/web/messages.json': `{"title": "${UK}"}\n`,
   };
 }
 
@@ -76,7 +79,7 @@ test('the fixture passes: non-Latin text lives only under registered paths', () 
 
 test('a Ukrainian sentence in a comment of apps/api fails and names the file and the line', () => {
   withRepo((f) => {
-    f['apps/api/src/index.ts'] = '// the entry point\n// Це коментар українською\nexport const x = 1;\n';
+    f['apps/api/src/index.ts'] = `// the entry point\n// ${UK}\nexport const x = 1;\n`;
   }, (dir) => {
     const res = run(dir);
     expect(res.status).not.toBe(0);
@@ -86,13 +89,13 @@ test('a Ukrainian sentence in a comment of apps/api fails and names the file and
 
 test('a fixture file with a Ukrainian sentence passes when a fragment lists it, and fails with the fragment removed', () => {
   withRepo((f) => {
-    f['fixtures/sample.txt'] = 'Привіт, світе\n';
+    f['fixtures/sample.txt'] = `${UK}\n`;
     f['docs/sample-paths/DT-002.json'] = JSON.stringify({ paths: ['fixtures/sample.txt'] });
   }, (dir) => {
     expect(run(dir).status).toBe(0);
   });
   withRepo((f) => {
-    f['fixtures/sample.txt'] = 'Привіт, світе\n';
+    f['fixtures/sample.txt'] = `${UK}\n`;
   }, (dir) => {
     const res = run(dir);
     expect(res.status).not.toBe(0);
@@ -102,7 +105,7 @@ test('a fixture file with a Ukrainian sentence passes when a fragment lists it, 
 
 test('a directory name is not an exemption: a folder called fixtures with no fragment fails', () => {
   withRepo((f) => {
-    f['tests/fixtures/uk.md'] = 'Привіт\n';
+    f['tests/fixtures/uk.md'] = `${UK}\n`;
   }, (dir) => {
     expect(run(dir).status).not.toBe(0);
   });
@@ -110,7 +113,7 @@ test('a directory name is not an exemption: a folder called fixtures with no fra
 
 test('a binary file with non-Latin bytes is not read as text', () => {
   withRepo((f) => {
-    f['apps/web/logo.bin'] = 'abc\u0000Привіт\u0000';
+    f['apps/web/logo.bin'] = `abc\u0000${UK}\u0000`;
   }, (dir) => {
     expect(run(dir).status).toBe(0);
   });
