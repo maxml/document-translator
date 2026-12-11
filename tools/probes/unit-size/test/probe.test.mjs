@@ -105,7 +105,8 @@ test("a request the engine refuses is recorded as an error row and the run goes 
   assert.match(by[1000].error, /400/);
   assert.equal(by[1000].pass, false);
   assert.equal(by[1000].ratio, null);
-  assert.deepEqual(r.largestPass, { "en-en": 300 });
+  assert.equal(by[500].error, null);
+  assert.deepEqual(r.largestPass, { "en-en": 500 });
   assert.match(r.report, /400/);
 });
 
