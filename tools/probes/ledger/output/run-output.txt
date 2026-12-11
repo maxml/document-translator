@@ -1,0 +1,64 @@
+### probe: ledger
+date: 2026-12-11T10:30:33Z
+node: v24.14.1
+npm: 11.12.1
+docker: Docker version 29.7.2, build a7dcaa6
+postgres image: postgres:19
+postgres image id: sha256:d4bc84774caeb69f85d1453368c340824392d6ca9bca20ba8594b7f47ffa39e2
+### registry read 2026-12-11
+pg-boss: pinned 12.41.0, registry latest 12.41.0
+pg: pinned 8.23.1, registry latest 8.23.1
+@prisma/client: pinned 7.10.1, registry latest 7.10.1
+prisma: pinned 7.10.1, registry latest 8.0.0-rc.42
+load: 38.39
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+prisma client generated
+load: 17.93
+container: started, id recorded
+load: 16.32
+### A. what the application role may do to the ledger
+app role INSERT: ok
+app role SELECT: 1 row
+refused UPDATE: code P2010:  Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `42501
+refused DELETE: code P2010:  Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `42501
+refused TRUNCATE: code P2010:  Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `42501
+refusals: 3
+row after the refusals: {"event":"reserved","rows":1}
+application role privileges on ledger: {"SELECT":true,"INSERT":true,"UPDATE":false,"DELETE":false,"TRUNCATE":false,"REFERENCES":false,"TRIGGER":false}
+owner UPDATE: succeeded, 1 row
+owner DELETE: succeeded, 1 row
+append-only holds for: the application role only; the migrator role is not constrained by the grants
+same call and event twice: P2002
+same call at the next attempt: inserted
+### B. reserved and never settled, double billing, memo
+C1 crash before anything was recorded, then a retry: {"outcome":"settled","external calls":1,"open reservations":[]}
+C2 crash after the external call, retry calls again: {"outcome":"settled","first attempt":"crashed after the call","external calls":2,"open reservations":[0]}
+C3 crash after the external call, retry flags the call: {"outcome":"outcome unknown, not called again","retry outcome":"outcome unknown, not called again","external calls":1,"open reservations":[0]}
+C4 the same request again after it settled: {"outcome":"memo hit","first outcome":"settled","external calls":1,"open reservations":[]}
+external calls (pair): 1
+open reservations in the view, whole database (includes two rows left by the roles step): 4
+external calls, all cases: 5
+### C. the same questions asked of a JSON lines file
+J1 after the failed unit of work: {"file lines":1,"database rows":0,"diverged":true}
+J2 two writers, 2000 lines each: {"lines":4000,"parse errors":0,"writer 0":2000,"writer 1":2000}
+J3 an old line rewritten by the account that writes the file: {"succeeded":true}
+J3 same attempt on the database ledger: refused for the application role, see the roles probe
+J4 open reservations found by a full scan of the file: 1
+J4 lines scanned: 3
+### result: every step exited 0
+container: stopped by recorded id
