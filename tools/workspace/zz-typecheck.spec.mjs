@@ -9,6 +9,6 @@ test('nx typecheck of the whole workspace exits 0', () => {
   });
   const text = `${res.stdout}\n${res.stderr}`;
   const keep = text.split('\n').filter((l) => /NX|error TS|✖|Successfully|failed|succeeded/.test(l));
-  process.stderr.write(`TYPECHECK status=${res.status}\n${keep.slice(-40).join('\n')}\n`);
+  process.stderr.write(`TYPECHECK status=${res.status} signal=${res.signal} error=${res.error}\n${keep.slice(-40).join('\n')}\nHEAD\n${text.slice(0, 1500)}\n`);
   expect(res.status).toBe(0);
 }, 600000);
