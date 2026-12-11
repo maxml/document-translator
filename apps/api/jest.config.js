@@ -20,6 +20,7 @@ module.exports = {
     '^@document-translator/telemetry/nest$': '<rootDir>/../../packages/telemetry/src/nest',
     '^@document-translator/telemetry/register$': '<rootDir>/../../packages/telemetry/src/register',
     '^@document-translator/telemetry$': '<rootDir>/../../packages/telemetry/src',
+    '^@document-translator/db/errors$': '<rootDir>/../../packages/db/src/errors',
     '^@document-translator/auth/custom$': '<rootDir>/../../packages/auth/src/custom',
     '^@document-translator/auth$': '<rootDir>/../../packages/auth/src',
   },

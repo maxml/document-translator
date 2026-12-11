@@ -7,5 +7,12 @@ export type { JobState } from './transitions';
 export { narrowJobDeadline } from './deadline';
 export { getJobStatus } from './status';
 export type { JobStatus, UnitStatusGroup } from './status';
-export { uniqueViolation, checkViolation, writeConflict, transientDatabaseError } from './errors';
+export {
+  uniqueViolation,
+  checkViolation,
+  writeConflict,
+  transientDatabaseError,
+  UNIQUE_VIOLATION_LIBRARY_CODE,
+  UNIQUE_VIOLATION_SQLSTATE,
+} from './errors';
 export type { Prisma } from '../generated/prisma/client';

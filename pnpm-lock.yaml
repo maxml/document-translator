@@ -352,6 +352,9 @@ importers:
       '@document-translator/auth':
         specifier: workspace:^1.0.0
         version: link:../../packages/auth
+      '@document-translator/db':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/db
       '@document-translator/logger':
         specifier: workspace:^1.0.0
         version: link:../../packages/logger

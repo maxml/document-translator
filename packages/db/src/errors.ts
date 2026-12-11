@@ -3,6 +3,10 @@
 
 // Prisma library codes.
 const PRISMA_UNIQUE = 'P2002';
+// For tests of other packages that must build the error a model call raises (mocks); never to compare a code.
+export const UNIQUE_VIOLATION_LIBRARY_CODE = PRISMA_UNIQUE;
+// SQLSTATE of a unique violation, as the driver adapter reports it in the cause of the error.
+export const UNIQUE_VIOLATION_SQLSTATE = '23505';
 const PRISMA_RAW_QUERY_FAILED = 'P2010';
 const PRISMA_WRITE_CONFLICT = 'P2034';
 const PRISMA_TRANSACTION_API = 'P2028';

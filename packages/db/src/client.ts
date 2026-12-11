@@ -38,13 +38,13 @@ const patchedClients = new WeakSet<pg.PoolClient>();
 // Pool that relabels `void` result columns as `text` (see voidAsText).
 class VoidSafePool extends pg.Pool {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  query(...args: any[]): any {
+  override query(...args: any[]): any {
     const out = (super.query as (...a: unknown[]) => unknown).apply(this, args);
     return isThenable(out) ? out.then(voidAsText) : out;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async connect(...args: any[]): Promise<any> {
+  override async connect(...args: any[]): Promise<any> {
     // Callback form: nothing to wrap, return unchanged.
     if (args.length > 0) {
       return (super.connect as (...a: unknown[]) => unknown).apply(this, args);

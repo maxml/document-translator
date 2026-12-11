@@ -28,8 +28,22 @@ jest.mock('@prisma/client', () => {
     userId: string;
   }> = [];
   let seq = 0;
+  // The error a model call raises on a unique violation, in the shape the database package reads.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { UNIQUE_VIOLATION_LIBRARY_CODE, UNIQUE_VIOLATION_SQLSTATE } = require('@document-translator/db/errors');
   const uniqueViolation = () =>
-    Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+    Object.assign(new Error('Unique constraint failed'), {
+      code: UNIQUE_VIOLATION_LIBRARY_CODE,
+      meta: {
+        driverAdapterError: {
+          cause: {
+            originalCode: UNIQUE_VIOLATION_SQLSTATE,
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'users_email_key' },
+          },
+        },
+      },
+    });
 
   return {
     PrismaClient: jest.fn().mockImplementation(() => ({
