@@ -1,180 +1,183 @@
-# Shared helpers for the Docker-based pdf2zh-next probes.
-# The sourcing script owns shell options.
-# Images are pinned by digest and are never removed.
+# lib.sh - shared functions for the pdf-engine probes (sourced, never executed).
+#
+# The probes run pdf2zh-next in Docker with LibreTranslate as the translation
+# engine and record what they observe. The sourcing script enables
+# "set -euo pipefail"; this file does not, but it works under it.
+# Every container, network and volume created here is recorded by id in
+# $IDS_FILE at creation time and removed by that id only. Functions called
+# inside $(...) answer on stdout, log on stderr and check their own failures
+# (errexit is not inherited there). Images are never removed.
+
 readonly ENGINE_IMAGE='awwaawwa/pdfmathtranslate-next@sha256:d7ff3755f8ae93a7d42a655ce228722990dbdddd5eaff7ea86ee8a3fb80bf453'
 readonly TRANSLATOR_IMAGE='libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2'
-_probe_source="${BASH_SOURCE[0]}"
-[[ "$_probe_source" == */* ]] || _probe_source="./$_probe_source"
-PROBE_DIR="$(cd -- "${_probe_source%/*}" && pwd)"
-unset _probe_source
+
+_lib_src="${BASH_SOURCE[0]}"; [[ "$_lib_src" == */* ]] || _lib_src="./$_lib_src"
+PROBE_DIR="$(cd -- "${_lib_src%/*}/" && pwd)"
 FIXTURES="${PROBE_FIXTURES:-$PROBE_DIR/fixtures}"
 HELPERS="$PROBE_DIR/helpers"
 OUT_DIR="${PROBE_OUT:-$PROBE_DIR/output}"
 SAMPLES_DIR="${PROBE_SAMPLES:-$PROBE_DIR/samples}"
-WORK_DIR="$(mktemp -d "${PROBE_WORK:-${TMPDIR:-/tmp}}/pdf-engine-probe.XXXXXX")"
-RUNS_DIR="$WORK_DIR/runs"
-IDS_FILE="$WORK_DIR/ids.txt"
 LOAD_LIMIT="${LOAD_LIMIT:-20}"
 ENGINE_TIMEOUT_S="${ENGINE_TIMEOUT_S:-1500}"
 UID_GID="$(id -u):$(id -g)"
-mkdir -p "$OUT_DIR" "$SAMPLES_DIR" "$RUNS_DIR"
-chmod 777 "$RUNS_DIR"; printf '0\n' > "$WORK_DIR/counter"; : > "$IDS_FILE"
-PROBE_CLEANUP_DONE=0
-log() { local stamp; stamp="$(date +%H:%M:%S)"; printf '[%s] %s\n' "$stamp" "$*" >&2; }
-record() { local kind="$1" id="$2" name="$3"; printf '%s %s %s\n' "$kind" "$id" "$name" >> "$IDS_FILE"; }
-_next_name() {
-  local role="$1" n=0
-  IFS= read -r n < "$WORK_DIR/counter" || n=0
-  n=$((n + 1))
-  printf '%s\n' "$n" > "$WORK_DIR/counter"
-  printf 'pdfprobe-%s-%s-%s\n' "$$" "$role" "$n"
+mkdir -p -- "$OUT_DIR" "$SAMPLES_DIR" "${PROBE_WORK:-${TMPDIR:-/tmp}}"
+WORK_DIR="$(mktemp -d "${PROBE_WORK:-${TMPDIR:-/tmp}}/pdf-engine-probe.XXXXXX")"
+RUNS_DIR="$WORK_DIR/runs"
+IDS_FILE="$WORK_DIR/ids.txt"
+mkdir -p -- "$RUNS_DIR"
+chmod 777 "$RUNS_DIR"  # the engine runs as root inside the container
+: > "$IDS_FILE"
+
+# Script run inside the engine container: $1=label, $2=time limit, rest=command.
+read -r -d '' _ENGINE_SH <<'EOS' || true
+l=$1; t=$2; shift 2; mkdir -p "/runs/$l"
+s=$(date +%s.%N)
+timeout "$t" "$@" >"/runs/$l/engine.log" 2>&1
+rc=$?; e=$(date +%s.%N)
+python -c 'import sys;a=sys.argv;print("RESULT label=%s rc=%s seconds=%.1f"%(a[1],a[2],float(a[4])-float(a[3])))' "$l" "$rc" "$s" "$e" | tee "/runs/$l/result.txt"
+EOS
+
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
+record() { printf '%s %s %s\n' "$1" "$2" "$3" >> "$IDS_FILE"; }
+mark_removed() { printf '%s\n' "$1" >> "$WORK_DIR/removed.txt"; }
+is_removed() { [[ -f "$WORK_DIR/removed.txt" ]] && grep -qxF -- "$1" "$WORK_DIR/removed.txt"; }
+next_n() {  # the counter lives in a file because callers run in $(...) subshells
+  local n=0 f="$WORK_DIR/counter"
+  if [[ -f "$f" ]]; then read -r n < "$f"; fi
+  printf '%s\n' "$((n + 1))" | tee "$f"
 }
-_unrecord() { local prefix="$1 $2 " line rows=""; while IFS= read -r line || [[ -n "$line" ]]; do [[ "$line" == "$prefix"* ]] || rows+="$line"$'\n'; done < "$IDS_FILE"; printf '%s' "$rows" > "$IDS_FILE"; }
-wait_load() {
-  local load rest
-  if [[ "${PROBE_SKIP_LOAD_WAIT:-0}" == 1 ]]; then return 0; fi
-  while read -r load rest < /proc/loadavg && awk -v n="$load" -v limit="$LOAD_LIMIT" 'BEGIN { exit !(n >= limit) }'; do
-    log "load average $load >= $LOAD_LIMIT; sleeping 20s"
-    sleep 20
-  done
-  log "uptime: $(</proc/uptime)"
-}
-ensure_images() {
-  local image
-  for image in "$ENGINE_IMAGE" "$TRANSLATOR_IMAGE"; do
-    if ! docker image inspect "$image" >/dev/null 2>&1; then
-      log "pulling image: $image"
-      docker pull "$image" >&2 || return 1
-      log "pulled image: $image"
-    fi
-  done
-}
-new_network() {
-  local name="pdfprobe-$$-$1" id actual expected="false"
-  local -a args=(network create)
-  if [[ "${2:-}" == internal ]]; then args+=(--internal); expected="true"; fi
-  if ! id="$(docker "${args[@]}" "$name")"; then log "network creation failed: $name"; return 1; fi
-  record network "$id" "$name"
-  actual="$(docker network inspect --format '{{.Internal}}' "$id")" || actual="unknown"
-  if [[ "$actual" != "$expected" ]]; then log "network $id internal=$actual, expected $expected"; return 1; fi
-  printf '%s\n' "$id"
-}
-network_members() {
-  docker network inspect --format '{{range .Containers}}{{.Name}} {{end}}' "$1" |
-    LC_ALL=C awk '{ for (i=1; i<=NF; i++) for (j=i+1; j<=NF; j++) if ($j < $i) { t=$i; $i=$j; $j=t } for (i=1; i<=NF; i++) printf "%s%s", $i, (i<NF ? OFS : ORS) } END { if (NR == 0) print "" }'
-}
-models_volume() {
-  local volume net tid tname hid hname cache="$WORK_DIR/models-volume"
-  if [[ -n "${PROBE_MODELS_VOLUME:-}" ]]; then printf '%s\n' "$PROBE_MODELS_VOLUME"; return 0; fi
-  if [[ -r "$cache" ]]; then IFS= read -r volume < "$cache"; printf '%s\n' "$volume"; return 0; fi
-  volume="pdfprobe-$$-models"
-  docker volume create "$volume" >/dev/null || return 1
-  record volume "$volume" "$volume"
-  hname="$(_next_name helper)"
-  hid="$(docker create --rm --name "$hname" --user root --entrypoint chown --volume "$volume:/home/libretranslate/.local" "$TRANSLATOR_IMAGE" 1032:65534 /home/libretranslate/.local)" || return 1
-  record container "$hid" "$hname"
-  if ! docker start -a "$hid" >/dev/null 2>&1; then log "could not prepare models volume $volume"; return 1; fi
-  _unrecord container "$hid"
-  net="$(new_network models)" || return 1
-  tname="$(_next_name translator)"
-  tid="$(docker create --name "$tname" --network "$net" --volume "$volume:/home/libretranslate/.local" "$TRANSLATOR_IMAGE" --load-only en,uk --disable-web-ui)" || return 1
-  record container "$tid" "$tname"
-  docker start "$tid" >/dev/null || return 1
-  wait_translator "$tid" || return 1
-  if ! docker rm -f "$tid" >/dev/null 2>&1; then log "warning: could not remove model loader $tid"; return 1; fi
-  _unrecord container "$tid"; log "models_volume: removed container $tid"
-  if ! docker network rm "$net" >/dev/null 2>&1; then log "warning: could not remove model network $net"; return 1; fi
-  _unrecord network "$net"; log "models_volume: removed network $net"
-  printf '%s\n' "$volume" > "$cache"
-  printf '%s\n' "$volume"
-}
-start_translator() {
-  local volume name id
-  volume="$(models_volume)" || return 1
-  name="$(_next_name translator)"
-  id="$(docker create --name "$name" --network "$1" --network-alias lt --volume "$volume:/home/libretranslate/.local" "$TRANSLATOR_IMAGE" --load-only en,uk --disable-web-ui)" || return 1
-  record container "$id" "$name"
-  docker start "$id" >/dev/null || return 1
-  wait_translator "$id" || return 1
-  printf '%s\n' "$id"
-}
-wait_translator() {
-  local id="$1" attempt
-  for ((attempt=1; attempt<=120; attempt++)); do
-    if docker exec "$id" python -c "import urllib.request as u;u.urlopen('http://localhost:5000/languages',timeout=3)" >/dev/null 2>&1; then return 0; fi
-    if ((attempt < 120)); then sleep 3; fi
-  done
-  log "translator $id is not ready; last 30 log lines:"
-  docker logs --tail 30 "$id" >&2 || log "warning: could not read translator logs for $id"
-  return 1
-}
-start_engine() {
-  local name id
-  name="$(_next_name engine)"
-  id="$(docker create --name "$name" --network "$1" --env LT_URL=http://lt:5000 --volume "$FIXTURES:/fixtures:ro" --volume "$HELPERS:/helpers:ro" --volume "$RUNS_DIR:/runs" "$@" --entrypoint sleep "$ENGINE_IMAGE" 7200)" || return 1
-  record container "$id" "$name"
-  docker start "$id" >/dev/null || return 1
-  printf '%s\n' "$id"
-}
-_engine_run() {
-  local id="$1" label="$2" input="$3" limit="$4" mode="$5"
-  shift 5
-  local ignore_cache=0 entry output
-  if [[ "${USE_CACHE:-0}" != 1 ]]; then ignore_cache=1; fi
-  local -a env_args=(-e COLUMNS=300 -e "PROBE_TRANSLATOR_LOG=/runs/$label/requests.jsonl")
-  if declare -p ENGINE_ENV >/dev/null 2>&1; then
-    for entry in "${ENGINE_ENV[@]}"; do
-      env_args+=(-e "$entry")
-    done
-  fi
-  if ! output="$(docker exec "${env_args[@]}" "$id" sh -c '
-    label=$1; input=$2; limit=$3; mode=$4; ignore=$5; shift 5
-    dir="/runs/$label"; mkdir -p "$dir" || exit 125
-    start="$(date +%s.%N)"
-    set -- --output "$dir" "$@" "$input"
-    if [ "$ignore" = 1 ]; then set -- --ignore-cache "$@"; fi
-    if [ "$mode" = default ]; then
-      timeout "$limit" pdf2zh_next --lang-in en --lang-out uk --no-auto-extract-glossary --qps 8 "$@"
-    else
-      timeout "$limit" pdf2zh_next --clitranslator --clitranslator-command "python /helpers/translator.py" --lang-in en --lang-out uk --no-auto-extract-glossary --qps 8 "$@"
-    fi > "$dir/engine.log" 2>&1
-    rc=$?; end="$(date +%s.%N)"
-    seconds="$(awk -v s="$start" -v e="$end" "BEGIN { printf \"%.1f\", e-s }")"
-    result="RESULT label=$label rc=$rc seconds=$seconds"
-    printf "%s\n" "$result" > "$dir/result.txt"; printf "%s\n" "$result"
-  ' sh "$label" "$input" "$limit" "$mode" "$ignore_cache" "$@")"; then
-    log "could not execute engine run $label in $id"
-    return 1
-  fi
-  printf '%s\n' "$output"
-}
-engine_run() { local id="$1" label="$2" input="$3"; shift 3; _engine_run "$id" "$label" "$input" "$ENGINE_TIMEOUT_S" selected "$@"; }
-engine_run_default() { _engine_run "$1" "$2" "$3" 120 default; }
-claim_runs() { docker exec "$1" chown -R "$UID_GID" /runs; }
-ascii_only() { local file rc=0; for file in "$@"; do if LC_ALL=C grep -q -P '[^\x00-\x7F]' "$file"; then log "non-ASCII: $file"; rc=1; fi; done; return "$rc"; }
-require_row() { if ! grep -E -- "$2" "$1" >/dev/null; then log "missing row: $2 in $1"; return 1; fi; }
+
 cleanup() {
-  local rc="$?" wanted kind id name
-  local containers=0 networks=0 volumes=0 failures=0
-  if [[ "$PROBE_CLEANUP_DONE" == 1 ]]; then return 0; fi
-  PROBE_CLEANUP_DONE=1; trap - EXIT INT TERM
-  if [[ -f "$IDS_FILE" ]]; then
-    for wanted in container network volume; do
-      while read -r kind id name; do
-        [[ "$kind" == "$wanted" ]] || continue
-        case "$wanted" in
-          container) containers=$((containers + 1)); if docker rm -f "$id" >/dev/null 2>&1; then log "cleanup: removed container $id ($name)"; else log "warning: failed to remove container $id ($name)"; failures=$((failures + 1)); fi ;;
-          network) networks=$((networks + 1)); if docker network rm "$id" >/dev/null 2>&1; then log "cleanup: removed network $id ($name)"; else log "warning: failed to remove network $id ($name)"; failures=$((failures + 1)); fi ;;
-          volume) volumes=$((volumes + 1)); if docker volume rm "$name" >/dev/null 2>&1; then log "cleanup: removed volume $name"; else log "warning: failed to remove volume $name"; failures=$((failures + 1)); fi ;;
-        esac
-      done < "$IDS_FILE"
-    done
-  fi
-  log "cleanup: containers=$containers networks=$networks volumes=$volumes"
-  if ((failures > 0 && rc == 0)); then rc=1; fi
-  if [[ "${PROBE_KEEP_WORK:-0}" != 1 ]]; then
-    rm -rf -- "$WORK_DIR" || log "warning: could not remove $WORK_DIR"
-  fi
-  exit "$rc"
+  local rc=$? kind k id name failed=0
+  local -a cmd
+  local -A removed=([container]=0 [network]=0 [volume]=0)
+  for kind in container network volume; do
+    [[ -f "$IDS_FILE" ]] || break
+    while read -r k id name; do
+      if [[ "$k" != "$kind" ]] || is_removed "$id"; then continue; fi
+      case "$kind" in container) cmd=(docker rm -f) ;; network) cmd=(docker network rm) ;; *) cmd=(docker volume rm) ;; esac
+      if "${cmd[@]}" "$id" </dev/null >/dev/null 2>&1; then
+        mark_removed "$id"; removed[$kind]=$((removed[$kind] + 1)); log "removed $kind $name ($id)"
+      else
+        failed=$((failed + 1)); log "WARNING: could not remove $kind $name ($id)"
+      fi
+    done < "$IDS_FILE"
+  done
+  log "cleanup: containers=${removed[container]} networks=${removed[network]} volumes=${removed[volume]}"
+  if [[ "${PROBE_KEEP_WORK:-0}" != 1 && -d "${WORK_DIR:-}" ]]; then rm -rf -- "$WORK_DIR" || log "WARNING: could not remove $WORK_DIR"; fi
+  if ((failed > 0 && rc == 0)); then exit 1; fi
 }
 trap cleanup EXIT INT TERM
+
+wait_load() {
+  local load
+  [[ "${PROBE_SKIP_LOAD_WAIT:-0}" == 1 ]] && return 0
+  while read -r load _ < /proc/loadavg && awk -v l="$load" -v m="$LOAD_LIMIT" 'BEGIN { exit !(l + 0 >= m + 0) }'; do
+    log "load average $load is not below $LOAD_LIMIT, waiting"; sleep 20
+  done
+  log "load average $load"
+}
+
+ensure_images() {
+  local img pulled=""
+  for img in "$ENGINE_IMAGE" "$TRANSLATOR_IMAGE"; do
+    docker image inspect "$img" >/dev/null 2>&1 && continue
+    log "pulling $img"; docker pull "$img" >&2 || return 1; pulled="$pulled $img"
+  done
+  log "pulled:${pulled:- none}"
+}
+
+new_network() {
+  local name="pdfprobe-$$-$1" id got want=false
+  local -a flag=()
+  if [[ "${2:-}" == internal ]]; then flag=(--internal); want=true; fi
+  id="$(docker network create ${flag[@]+"${flag[@]}"} "$name")" || return 1
+  record network "$id" "$name"
+  got="$(docker network inspect --format '{{.Internal}}' "$id")" || return 1
+  [[ "$got" == "$want" ]] || { log "network $name: Internal=$got but $want was requested"; return 1; }
+  printf '%s\n' "$id"
+}
+
+network_members() {
+  docker network inspect --format '{{range .Containers}}{{println .Name}}{{end}}' "$1" |
+    sort | awk 'NF { printf "%s%s", (n++ ? " " : ""), $0 } END { print "" }'
+}
+
+create_container() {  # ROLE DOCKER_CREATE_ARGS... ; prints the container id
+  local role="$1" name id; shift
+  name="pdfprobe-$$-$role-$(next_n)"
+  id="$(docker create --name "$name" "$@")" || return 1
+  record container "$id" "$name"
+  printf '%s\n' "$id"
+}
+
+wait_translator() {
+  local id="$1" i
+  for ((i = 0; i < 120; i++)); do
+    docker exec "$id" python -c "import urllib.request as u;u.urlopen('http://localhost:5000/languages',timeout=3)" >/dev/null 2>&1 && return 0
+    sleep 3
+  done
+  log "translator $id did not answer after 120 polls; last log lines:"
+  docker logs --tail 30 "$id" >&2 2>&1
+  return 1
+}
+
+models_volume() {
+  local vol net hid cid cache="$WORK_DIR/models-volume"
+  if [[ -n "${PROBE_MODELS_VOLUME:-}" ]]; then printf '%s\n' "$PROBE_MODELS_VOLUME"; return 0; fi
+  if [[ -s "$cache" ]]; then cat -- "$cache"; return 0; fi
+  log "creating the models volume (the en and uk models are downloaded now)"
+  vol="$(docker volume create "pdfprobe-$$-models")" || return 1
+  record volume "$vol" "$vol"
+  hid="$(create_container helper --rm --user root --entrypoint chown -v "$vol:/m" "$TRANSLATOR_IMAGE" 1032:65534 /m)" || return 1
+  docker start -a "$hid" >&2 || return 1
+  net="$(new_network models)" || return 1
+  cid="$(create_container translator --network "$net" -v "$vol:/home/libretranslate/.local" "$TRANSLATOR_IMAGE" --load-only en,uk --disable-web-ui)" || return 1
+  docker start "$cid" >/dev/null && wait_translator "$cid" || return 1
+  docker rm -f "$cid" >/dev/null && docker network rm "$net" >/dev/null || return 1
+  mark_removed "$hid"; mark_removed "$cid"; mark_removed "$net"
+  printf '%s\n' "$vol" | tee "$cache"
+}
+
+start_translator() {
+  local net="$1" vol id
+  vol="$(models_volume)" || return 1
+  id="$(create_container translator --network "$net" --network-alias lt -v "$vol:/home/libretranslate/.local" "$TRANSLATOR_IMAGE" --load-only en,uk --disable-web-ui)" || return 1
+  docker start "$id" >/dev/null && wait_translator "$id" || return 1
+  printf '%s\n' "$id"
+}
+
+start_engine() {
+  local net="$1"; shift
+  local id
+  id="$(create_container engine --network "$net" --entrypoint sleep -v "$FIXTURES:/fixtures:ro" -v "$HELPERS:/helpers:ro" -v "$RUNS_DIR:/runs" -e LT_URL=http://lt:5000 "$@" "$ENGINE_IMAGE" 7200)" || return 1
+  docker start "$id" >/dev/null || return 1
+  printf '%s\n' "$id"
+}
+
+_engine_go() {  # CID LABEL LIMIT SELECT(1|0) INPUT [ENGINE_ARGS...]
+  local cid="$1" label="$2" limit="$3" select="$4" input="$5" kv
+  shift 5
+  local -a cmd=(pdf2zh_next) envs=(-e COLUMNS=300 -e "PROBE_TRANSLATOR_LOG=/runs/$label/requests.jsonl")
+  if [[ "$select" == 1 ]]; then cmd+=(--clitranslator --clitranslator-command "python /helpers/translator.py"); fi
+  cmd+=(--lang-in en --lang-out uk --no-auto-extract-glossary --qps 8)
+  [[ "${USE_CACHE:-0}" == 1 ]] || cmd+=(--ignore-cache)
+  cmd+=(--output "/runs/$label" "$@" "$input")
+  for kv in ${ENGINE_ENV[@]+"${ENGINE_ENV[@]}"}; do envs+=(-e "$kv"); done
+  docker exec "${envs[@]}" "$cid" sh -c "$_ENGINE_SH" sh "$label" "$limit" "${cmd[@]}" || log "WARNING: docker exec failed for $label"
+}
+engine_run() { local cid="$1" label="$2"; shift 2; _engine_go "$cid" "$label" "$ENGINE_TIMEOUT_S" 1 "$@"; }
+engine_run_default() { _engine_go "$1" "$2" 120 0 "$3"; }
+claim_runs() { docker exec "$1" chown -R "$UID_GID" /runs; }
+
+ascii_only() {
+  local f bad=0
+  for f in "$@"; do
+    if LC_ALL=C grep -q -P '[^\x00-\x7F]' "$f"; then log "non-ASCII byte in $f"; bad=1; fi
+  done
+  return "$bad"
+}
+require_row() {
+  grep -E -q -e "$2" "$1" && return 0
+  log "missing row: $2 in $1"; return 1
+}
