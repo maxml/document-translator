@@ -54,9 +54,10 @@ async function main() {
     const storage = loadStorage();
     const root = args[0];
     const bytes = parseBytes(args[1]);
+    const key = storage.newStorageKey();
     const result = await storage.createFileStore({ root, freeSpaceFloorBytes: 0, freeSpaceFloorPercent: 0 })
-      .then((store) => store.put(storage.newStorageKey(), Readable.from(chunks(bytes)), { declaredSize: bytes }));
-    console.log(`key=${result.key || ''} sha256=${result.sha256}`);
+      .then((store) => store.put(key, Readable.from(chunks(bytes)), { declaredSize: bytes }));
+    console.log(`key=${key.value} sha256=${result.sha256}`);
     return;
   }
   if (command === 'read') {

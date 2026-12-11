@@ -94,7 +94,7 @@ if [[ "$MODE" == normal ]]; then
   if [[ ! "$PUT_HASH" =~ ^[0-9a-f]{64}$ || ! "$READ_HASH" =~ ^[0-9a-f]{64}$ || "$PUT_HASH" != "$READ_HASH" ]]; then fail "read after restart hash differs"; fi
   printf 'read after restart sha256: %s\n' "$READ_HASH"
   stage "test full disk refusal"
-  FULL_OUTPUT=$(dc run --rm --no-deps -T --tmpfs /data/tmpfs:size=8m store-writer node /e2e/harness.cjs tmpfs-full 2>&1)
+  FULL_OUTPUT=$(dc run --rm --no-deps -T tmpfs-writer node /e2e/harness.cjs tmpfs-full 2>&1)
   if [[ "$?" -ne 0 ]]; then fail "tmpfs full-disk test failed"; fi
   if ! grep -Fxq 'refused=storage_full files=0' <<< "$FULL_OUTPUT"; then fail "tmpfs full-disk test did not refuse without files"; fi
   printf '%s\n' 'tmpfs full disk: refused storage_full, files written: 0'

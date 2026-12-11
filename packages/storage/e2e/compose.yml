@@ -13,6 +13,18 @@ services:
       - ./harness.cjs:/e2e/harness.cjs:ro
     labels:
       com.document-translator.e2e: dt017
+  tmpfs-writer:
+    build:
+      context: ../../..
+      dockerfile: packages/storage/Dockerfile
+    command: ['sleep', 'infinity']
+    init: true
+    tmpfs:
+      - /data/tmpfs:size=8m
+    volumes:
+      - ./harness.cjs:/e2e/harness.cjs:ro
+    labels:
+      com.document-translator.e2e: dt017
 volumes:
   uploaded_files:
     labels:
