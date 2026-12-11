@@ -1,0 +1,22 @@
+no kill, honest pdf | exit 0 | before recovery released/ok, quarantine 0 released 1 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+no kill, test string | exit 0 | before recovery rejected/reject_malware, quarantine 0 released 0 | after recovery rejected/reject_malware, quarantine 0 released 0, sender blocked yes | invariants hold
+no kill, broken file | exit 0 | before recovery rejected/reject_format, quarantine 0 released 0 | after recovery rejected/reject_format, quarantine 0 released 0, sender blocked no | invariants hold
+kill after-row-before-bytes | process SIGKILL | before recovery receiving/-, quarantine 0 released 0 | after recovery abandoned/abandoned, quarantine 0 released 0, sender blocked no | invariants hold
+kill mid-bytes | process SIGKILL | before recovery receiving/-, quarantine 1 released 0 | after recovery abandoned/abandoned, quarantine 0 released 0, sender blocked no | invariants hold
+kill after-bytes-before-rename | process SIGKILL | before recovery receiving/-, quarantine 1 released 0 | after recovery abandoned/abandoned, quarantine 0 released 0, sender blocked no | invariants hold
+kill after-rename-before-state | process SIGKILL | before recovery receiving/-, quarantine 1 released 0 | after recovery abandoned/abandoned, quarantine 0 released 0, sender blocked no | invariants hold
+kill after-quarantined | process SIGKILL | before recovery quarantined/-, quarantine 1 released 0 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+kill after-inspecting-state | process SIGKILL | before recovery inspecting/-, quarantine 1 released 0 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+kill after-inspected-before-release | process SIGKILL | before recovery inspected/ok, quarantine 1 released 0 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+kill after-scan-before-verdict | process SIGKILL | before recovery inspecting/-, quarantine 1 released 0 | after recovery rejected/reject_malware, quarantine 0 released 0, sender blocked yes | invariants hold
+kill after-verdict-before-delete | process SIGKILL | before recovery inspected/reject_malware, quarantine 1 released 0 | after recovery rejected/reject_malware, quarantine 0 released 0, sender blocked yes | invariants hold
+kill after-delete-before-state | process SIGKILL | before recovery inspected/reject_malware, quarantine 0 released 0 | after recovery rejected/reject_malware, quarantine 0 released 0, sender blocked yes | invariants hold
+kill mid-release | process SIGKILL | before recovery releasing/ok, quarantine 1 released 1 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+kill after-copy-before-state | process SIGKILL | before recovery releasing/ok, quarantine 1 released 1 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+kill after-released-before-quarantine-delete | process SIGKILL | before recovery released/ok, quarantine 1 released 1 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
+scanner down, then back | exit 0 | before recovery quarantined/-, quarantine 1 released 0 | after recovery quarantined/-, quarantine 1 released 0, sender blocked no | scanner back, recovery again released/ok, quarantine 0 released 1 | invariants hold
+kill after inspection, bytes changed while down | process SIGKILL | before recovery inspected/ok, quarantine 1 released 0 | after recovery rejected/reject_integrity, quarantine 0 released 0, sender blocked no | invariants hold
+kill after inspection, bytes changed, recovery killed after the verdict | process SIGKILL | before recovery rejected/reject_integrity, quarantine 1 released 1 | after recovery rejected/reject_integrity, quarantine 0 released 0, sender blocked no | invariants hold
+one upload recovery cannot advance, another behind it | process SIGKILL | before recovery quarantined/-, quarantine 1 released 0 | after recovery inspecting/-, quarantine 1 released 1, sender blocked no | invariants hold
+blocked sender uploads again | no kill | answer refused_account_blocked, rows 1, quarantine 0 released 0 | invariants hold
+21 scenarios, 14 kill points, failures 0

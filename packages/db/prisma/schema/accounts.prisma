@@ -1,0 +1,26 @@
+// The unique index on lower(email), checks, jobs foreign key, and grants exist only in the migration SQL.
+
+model Account {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String
+  passwordHash String    @map("password_hash")
+  role         String    @default("user")
+  blockedAt    DateTime? @map("blocked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  sessions     Session[]
+
+  @@map("accounts")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash String   @unique(map: "sessions_token_hash_key") @map("token_hash")
+  accountId String   @map("account_id") @db.Uuid
+  audience  String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  account   Account  @relation(fields: [accountId], references: [id], map: "sessions_account_id_fkey")
+
+  @@index([accountId], map: "sessions_account_id_idx")
+  @@map("sessions")
+}

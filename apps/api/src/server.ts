@@ -3,19 +3,22 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { AppLogger } from '@document-translator/logger';
 import { createAppModule } from './app.module';
-import { parseCorsOrigins } from './config/cors';
 import type { AppDatabase } from './db';
 import { ReportingExceptionFilter } from './common/reporting-exception.filter';
 import { createAppMetrics, type AppMetrics } from '@document-translator/telemetry';
 import { MetricsHttpInterceptor } from '@document-translator/telemetry/nest';
 import { SERVICE_NAME } from './service-name';
-import type { AuthService } from './auth';
+import type { Auth } from '@document-translator/auth';
+import { AuthErrorFilter } from './auth/auth-error.filter';
+import { ensureFirstAdminFromEnv } from './auth/first-admin';
 
 export interface BuildServerDeps {
   database: AppDatabase;
-  auth: AuthService;
+  auth: Auth;
+  origins: { user: string; admin: string };
   corsOrigin: string;
   logLevel: string;
+  env?: Record<string, string | undefined>;
   /**
    * Structured (pino) logger used as Fastify's logger instance so request logs
    * are emitted in the telemetry §3.1 shape (see @document-translator/logger).
@@ -54,12 +57,13 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
     createAppModule({
       database: deps.database,
       auth: deps.auth,
+      origins: deps.origins,
     }),
     new FastifyAdapter(fastifyLoggerOption),
     { logger: deps.logLevel === 'silent' ? false : ['error', 'warn', 'log'] },
   );
 
-  app.useGlobalFilters(new ReportingExceptionFilter());
+  app.useGlobalFilters(new ReportingExceptionFilter(), new AuthErrorFilter());
 
   // App metrics (§2, OTLP push). Opt-in: `createAppMetrics()` only wires a
   // real OTLP exporter when `OTEL_EXPORTER_OTLP_ENDPOINT` is set — otherwise it is
@@ -69,11 +73,10 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
   metrics.start();
   appMetrics.set(app, metrics);
 
-  // Shared parsing (see config/cors): a lone `*` reflects any origin (dev only -
-  // the prod config guard rejects any wildcard), otherwise an explicit allow-list.
-  const parsedOrigins = parseCorsOrigins(deps.corsOrigin);
-  const origins = parsedOrigins === '*' ? true : parsedOrigins;
-  app.enableCors({ origin: origins, credentials: true });
+  app.enableCors({
+    origin: deps.origins ? [deps.origins.user, deps.origins.admin] : false,
+    credentials: true,
+  });
 
   const openApiConfig = new DocumentBuilder()
     .setTitle('Document Translator API')
@@ -87,5 +90,12 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
 
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
+  try {
+    await ensureFirstAdminFromEnv(deps.auth, deps.env ?? process.env, deps.logger);
+  } catch (error) {
+    // A start that cannot create its administrator must not leave a half-started server behind.
+    await app.close();
+    throw error;
+  }
   return app;
 }
