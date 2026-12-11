@@ -1,0 +1,4 @@
+Counts read from report.txt, report-seed-1.txt, report-seed-2.txt and report-seed-3.txt (sweep rows, four seeds, four pairs)
+sweep rows of 2000 characters and more: 64
+of them with a ratio below 0.6: 61
+the three that are not: en-de at 2000 characters, ratio 0.621 (seed 1), 0.618 (seed 2), 0.634 (seed 3); seed 20261211 gives 0.568

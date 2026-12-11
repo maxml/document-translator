@@ -1,0 +1,4 @@
+punctuation-rate.mjs on two English caption tracks from earlier research (not committed; counts only, no caption text)
+track words marks sentence-ends marks-per-100-words
+track-a  827  130  90  15.7
+track-b  3337  3  3  0.1
