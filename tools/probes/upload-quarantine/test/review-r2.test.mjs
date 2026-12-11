@@ -54,10 +54,19 @@ test('released bytes that differ: a kill between the verdict and the delete leav
   try {
     const id = await putKilledAt(t, 'after-copy-before-state');
     appendFileSync(path.join(t.root, 'released', id), 'tampered');
-    await assert.rejects(new Machine({ db: t.db, root: t.root, hook: killAt('after-integrity-verdict-before-delete') }).recover(), Killed);
-    const u = t.db.uploads.find((x) => x.id === id);
-    assert.equal(`${u.state}/${u.verdict}`, 'rejected/reject_integrity', 'the verdict is on the row while the bytes still exist');
-    assert.ok(existsSync(path.join(t.root, 'released', id)), 'the bytes were deleted before the kill point, so the kill point tests nothing');
+    // Recovery catches a row's error and goes on to the sweep, so an exception is not a process kill here: the
+    // state is read inside the hook, at the instant a SIGKILL would land.
+    let atKill = null;
+    const hook = async (p) => {
+      if (p !== 'after-integrity-verdict-before-delete') return;
+      const u = t.db.uploads.find((x) => x.id === id);
+      atKill = { row: `${u.state}/${u.verdict}`, bytes: existsSync(path.join(t.root, 'released', id)) };
+      throw new Killed(p);
+    };
+    await assert.rejects(new Machine({ db: t.db, root: t.root, hook }).recover(), Killed);
+    assert.ok(atKill, 'the second integrity path never reached its kill point');
+    assert.equal(atKill.row, 'rejected/reject_integrity', 'the verdict is on the row while the bytes still exist');
+    assert.ok(atKill.bytes, 'the bytes were deleted before the kill point, so the kill point tests nothing');
     await new Machine({ db: t.db, root: t.root }).recover();
     assert.deepEqual([...readdirSync(path.join(t.root, 'quarantine')), ...readdirSync(path.join(t.root, 'released'))], []);
     const snapshot = await new Machine({ db: t.db, root: t.root }).snapshot();
