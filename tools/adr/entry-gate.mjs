@@ -12,13 +12,22 @@ const GENERATED = new Set([
   '.pytest_cache', '.turbo', '.mypy_cache', '.ruff_cache', '.tox', '.nyc_output',
 ]);
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
-const GIT_LOG = [
-  '-c', 'core.quotepath=off', 'log', '--all', '-m', '--no-renames', '--no-color', '--no-ext-diff',
-  '--no-textconv', '--text', '--src-prefix=a/', '--dst-prefix=b/', '-p', '-U0', '--format=%x01%H',
-];
+const MASK = '***';
+function gitLogArgs(refs) {
+  return [
+    '-c', 'core.quotepath=off', 'log', '-m', '--no-renames', '--no-color', '--no-ext-diff',
+    '--no-textconv', '--text', '--src-prefix=a/', '--dst-prefix=b/', '-p', '-U0', '--format=%x01%H',
+    ...refs, '--',
+  ];
+}
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-class GateError extends Error {}
+class GateError extends Error {
+  constructor(message, findings = []) {
+    super(message);
+    this.findings = findings;
+  }
+}
 
 function isGeneratedSegment(name) {
   return GENERATED.has(name);
@@ -93,6 +102,28 @@ function judgeName(name, report) {
   for (const view of viewsOf(Buffer.isBuffer(name) ? name : Buffer.from(name, 'utf8'))) {
     for (const rule of ruleHits(view, terms)) report(null, rule);
   }
+}
+
+function maskPath(name) {
+  const lower = name.toLowerCase();
+  if (lower.length !== name.length) return '(path withheld)';
+  const terms = [...activeTerms()]
+    .map((t) => t.term)
+    .filter((t) => typeof t === 'string' && t.length > 0)
+    .sort((a, b) => b.length - a.length);
+  let out = '';
+  let i = 0;
+  while (i < name.length) {
+    const t = terms.find((x) => lower.startsWith(x, i));
+    if (t === undefined) {
+      out += name[i];
+      i += 1;
+    } else {
+      out += MASK;
+      i += t.length;
+    }
+  }
+  return namesTerm(out) ? '(path withheld)' : out;
 }
 
 function namesTerm(name) {
@@ -213,8 +244,8 @@ function linesOf(buf) {
   return lines;
 }
 
-function judgeCommitObjects(found) {
-  const out = gitOut(['-c', 'core.quotepath=off', 'log', '--all', '--no-color', '-s', '--format=raw'], 'git log failed');
+function judgeCommitObjects(found, refs) {
+  const out = gitOut(['-c', 'core.quotepath=off', 'log', ...refs, '--no-color', '-s', '--format=raw', '--'], 'git log failed');
   const record = /^commit ([0-9a-f]{64}|[0-9a-f]{40})(?![0-9a-f])/;
   const starts = [];
   let offset = 0;
@@ -251,22 +282,34 @@ function judgeTags(found, type, objectname) {
   if (kind !== 'commit') throw new GateError('a ref points to an object that cannot be judged');
 }
 
-function judgeRefs(found) {
-  const out = gitOut(['for-each-ref', '--format=%(refname)%09%(objecttype)%09%(objectname)'], 'git for-each-ref failed');
-  for (const line of linesOf(out)) {
-    const parts = line.toString('latin1').split('\t');
-    if (parts.length !== 3 || !/^[0-9a-f]{40,64}$/.test(parts[2])) throw new GateError('a ref cannot be parsed');
-    const [refname, type, objectname] = parts;
-    const name = Buffer.from(refname, 'latin1');
-    judgeName(name, (_line, rule) => {
-      addFinding(found, { file: name.toString('utf8'), line: null, rule, commit: objectname });
-    });
-    judgeTags(found, type, objectname);
+function checkRefs(refs) {
+  for (const ref of refs) {
+    if (ref === '' || ref.startsWith('-')) throw new GateError('a named ref cannot be judged');
+    const r = spawnSync('git', ['rev-parse', '--verify', '--quiet', ref], { cwd: process.cwd(), encoding: 'buffer' });
+    if (r.error || r.status !== 0) throw new GateError('a named ref does not resolve');
   }
 }
 
-async function judgeHistory() {
+function judgeRefs(found, refs) {
+  for (const ref of refs) {
+    const sha = gitOut(['rev-parse', '--verify', ref], 'git rev-parse failed').toString('latin1').trim();
+    if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new GateError('a ref cannot be parsed');
+    const full = gitOut(['rev-parse', '--symbolic-full-name', ref], 'git rev-parse failed').toString('latin1').trim();
+    const names = [ref];
+    if (full !== '') names.push(Buffer.from(full, 'latin1'));
+    for (const name of names) {
+      judgeName(name, (_line, rule) => {
+        addFinding(found, { file: 'ref-name', line: null, rule, commit: sha });
+      });
+    }
+    const type = gitOut(['cat-file', '-t', sha], 'git cat-file failed').toString('latin1').trim();
+    if (type === 'tag') judgeTags(found, 'tag', sha);
+  }
+}
+
+async function judgeHistory(refs) {
   assertFullClone();
+  checkRefs(refs);
   const found = new Map();
   const order = new Map();
   const state = { commit: '', file: '', header: false, next: 0, bad: false };
@@ -314,7 +357,7 @@ async function judgeHistory() {
       state.next += 1;
     }
   };
-  const child = spawn('git', GIT_LOG, { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawn('git', gitLogArgs(refs), { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'ignore'] });
   const exited = new Promise((resolve) => {
     child.on('error', () => resolve(-1));
     child.on('close', (code) => resolve(code ?? -1));
@@ -338,34 +381,43 @@ async function judgeHistory() {
   if (rest.length > 0) feed(rest);
   if (code !== 0) throw new GateError('git log failed');
   if (state.bad) throw new GateError('the output of git log cannot be parsed');
-  judgeCommitObjects(found);
-  judgeRefs(found);
+  judgeCommitObjects(found, refs);
+  judgeRefs(found, refs);
   return sortFindings(found, order);
 }
 
 async function run(argv) {
   const options = argv.filter((a) => a.startsWith('--'));
   const paths = argv.filter((a) => !a.startsWith('--'));
-  if (options.some((o) => o !== '--json' && o !== '--history')) throw new GateError('unknown option; usage: entry-gate.mjs [--json] [--history] <paths...>');
+  if (options.some((o) => o !== '--json' && o !== '--history' && !o.startsWith('--ref='))) throw new GateError('unknown option; usage: entry-gate.mjs [--json] [--history] [--ref=NAME] <paths...>');
   const history = options.includes('--history');
+  const refOptions = options.filter((o) => o.startsWith('--ref='));
+  if (refOptions.length > 0 && !history) throw new GateError('--ref needs --history');
+  const refs = refOptions.map((o) => o.slice(o.indexOf('=') + 1));
+  if (refs.length === 0) refs.push('HEAD');
   if (history && paths.length > 0) throw new GateError('path arguments are not allowed with --history');
   if (!history && paths.length === 0) throw new GateError('at least one path is required');
   const listPath = process.env.ENTRY_DENY_LIST;
   if (!listPath) throw new GateError('ENTRY_DENY_LIST is not set');
   TERMS = loadTerms(listPath);
-  const findings = history ? await judgeHistory() : judgeTree(paths);
+  const findings = history ? await judgeHistory(refs) : judgeTree(paths);
   if (findings.some((f) => namesTerm(f.file))) {
-    throw new GateError('a finding names a path that holds a deny list term; rename that path');
+    throw new GateError('a finding names a path that holds a deny list term', findings.map((f) => ({ ...f, file: maskPath(f.file) })));
   }
   return findings;
 }
 
-function emit(json, findings, error) {
+function emit(json, findings, error, shown) {
   if (json) {
-    const body = error === null ? { ok: findings.length === 0, findings } : { ok: false, error, findings: [] };
+    const body = error === null ? { ok: findings.length === 0, findings } : { ok: false, error, findings: shown };
     process.stdout.write(`${JSON.stringify(body)}\n`);
   } else if (error !== null) {
     process.stderr.write(`error: ${error}\n`);
+    for (const f of shown) {
+      const where = f.line === null ? f.file : `${f.file}:${f.line}`;
+      const commit = f.commit === undefined ? '' : ` ${f.commit.slice(0, 12)}`;
+      process.stderr.write(`${where} ${f.rule}${commit}\n`);
+    }
   } else if (findings.length === 0) {
     process.stdout.write('entry gate: no findings\n');
   } else {
@@ -382,12 +434,14 @@ async function main() {
   const argv = process.argv.slice(2);
   let findings = [];
   let error = null;
+  let shown = [];
   try {
     findings = await run(argv);
   } catch (e) {
     error = e instanceof GateError ? e.message : 'the gate failed unexpectedly';
+    if (e instanceof GateError) shown = e.findings;
   }
-  emit(argv.includes('--json'), findings, error);
+  emit(argv.includes('--json'), findings, error, shown);
   process.exitCode = error !== null ? 2 : findings.length > 0 ? 1 : 0;
 }
 
