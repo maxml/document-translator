@@ -3,9 +3,6 @@ import * as net from 'node:net';
 const key = Symbol.for('document-translator.network-guard');
 interface Shared { attempts: string[] }
 interface Target { host: string; port: string }
-const globals = globalThis as unknown as Record<symbol, Shared | undefined>;
-const shared: Shared = globals[key] ?? { attempts: [] };
-globals[key] = shared;
 
 function isNumeric(value: string): boolean {
   return value.trim() !== '' && Number.isFinite(Number(value));
@@ -47,23 +44,26 @@ function targetFor(args: readonly unknown[]): Target | undefined {
 export function installNetworkGuard(): void {
   const original = net.Socket.prototype.connect;
   if (key in original) return;
+  const record: Shared = { attempts: [] };
   function guarded(this: net.Socket, ...args: unknown[]): net.Socket {
     const target = targetFor(args);
     if (target === undefined || isAllowedHost(target.host)) {
       return Reflect.apply(original, this, args) as net.Socket;
     }
     const address = `${target.host}:${target.port}`;
-    shared.attempts.push(address);
+    record.attempts.push(address);
     const error = new Error(`network guard: connection to ${address} blocked`);
     process.nextTick(() => this.destroy(error));
     return this;
   }
-  Object.defineProperty(guarded, key, { value: true });
+  Object.defineProperty(guarded, key, { value: record });
   net.Socket.prototype.connect = guarded as net.Socket['connect'];
 }
 
 export function assertNoRemoteConnection(): void {
-  if (shared.attempts.length === 0) return;
-  const attempts = shared.attempts.splice(0);
+  const current = net.Socket.prototype.connect as unknown as Record<symbol, Shared | undefined>;
+  const record = current[key];
+  if (record === undefined || record.attempts.length === 0) return;
+  const attempts = record.attempts.splice(0);
   throw new Error(`network guard: remote connections attempted: ${attempts.join(', ')}`);
 }
