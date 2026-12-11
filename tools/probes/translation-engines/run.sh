@@ -145,7 +145,7 @@ if (( update )); then
   for engine in $ENGINES; do
     cp -- "$OUT/out-$engine.json" samples/
   done
-  "$PYTHON" summarize.py --passages samples/passages.json --samples samples --write output/results.tsv
+  "$PYTHON" summarize.py --passages samples/passages.json --samples samples --write output/results.tsv --summary output/summary.tsv
   printf 'committed outputs and table replaced\n'
   exit 0
 fi

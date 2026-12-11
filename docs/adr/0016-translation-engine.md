@@ -148,14 +148,14 @@ The choice is an engineering argument and makes no claim about translation quali
 | Q2 same output in a second run | LibreTranslate (second run in a fresh container) | 8 of 8 |
 | Q2 same output in a second run | Bergamot (second run, no container) | 8 of 8 |
 | Q2 same output in a second run | OPUS-MT (second run, no container) | 6 of 6 |
-| Q3 time per passage, first call | LibreTranslate | 0.7 to 6.9 s |
-| Q3 time per passage, first call | Bergamot | 0.12 to 2.8 s |
-| Q3 time per passage, first call | OPUS-MT | 2.1 to 17.5 s |
-| Q3b time per passage, second call | LibreTranslate | 0.002 to 1.8 s, partly cache hits |
-| Q3b time per passage, second call | Bergamot | 0.22 to 1.4 s |
-| Q3b time per passage, second call | OPUS-MT | 2.0 to 19.6 s |
-| Q3c model load, once per target language | Bergamot | 0.5 and 3.5 s |
-| Q3c model load, once per target language | OPUS-MT | 94 and 101 s |
+| Q3 time per passage, first call | LibreTranslate | 0.734 to 6.949 s |
+| Q3 time per passage, first call | Bergamot | 0.116 to 2.832 s |
+| Q3 time per passage, first call | OPUS-MT | 2.058 to 17.522 s |
+| Q3b time per passage, second call | LibreTranslate | 0.002 to 1.847 s, partly cache hits |
+| Q3b time per passage, second call | Bergamot | 0.218 to 1.446 s |
+| Q3b time per passage, second call | OPUS-MT | 2.02 to 19.601 s |
+| Q3c model load, once per target language | Bergamot | 0.495 and 3.549 s |
+| Q3c model load, once per target language | OPUS-MT | 94.377 and 100.832 s |
 | Q4 numbers not verbatim | LibreTranslate | 2 of 8 |
 | Q4 numbers not verbatim | Bergamot | 2 of 8 |
 | Q4 numbers not verbatim | OPUS-MT | 4 of 6 |

@@ -46,6 +46,72 @@ def format_table(rows):
     return "\n".join([HEADER] + ["\t".join(row) for row in rows]) + "\n"
 
 
+def summary_text(passages_path, samples_dir):
+    rows = build_rows(passages_path, samples_dir)
+    header = "\t".join([
+        "engine",
+        "results",
+        "identical_on_both_calls",
+        "numbers_changed",
+        "names_changed",
+        "first_call_min_s",
+        "first_call_max_s",
+        "first_call_median_s",
+        "second_call_min_s",
+        "second_call_max_s",
+        "load_s",
+    ])
+    lines = [header]
+    for path in sorted(Path(samples_dir).glob("out-*.json"), key=lambda p: p.name):
+        data = load_json(path)
+        engine = data["engine"]
+        results = data.get("results", [])
+        group = [row for row in rows if row[0] == engine]
+        identical = sum(row[4] == "yes" for row in group)
+        numbers = sum(row[5] not in ("-", "error") for row in group)
+        names = sum(row[6] not in ("-", "error") for row in group)
+        first = []
+        second = []
+        for entry in results:
+            latency = entry.get("latency_s")
+            if not latency:
+                continue
+            if len(latency) > 0 and latency[0] is not None:
+                first.append(latency[0])
+            if len(latency) > 1 and latency[1] is not None:
+                second.append(latency[1])
+        first = sorted(first)
+        second = sorted(second)
+        first_stats = []
+        if first:
+            count = len(first)
+            if count % 2:
+                median = first[count // 2]
+            else:
+                median = (first[count // 2 - 1] + first[count // 2]) / 2
+            first_stats = [first[0], first[-1], median]
+        second_stats = []
+        if second:
+            second_stats = [second[0], second[-1]]
+        first_text = [format(round(v, 3), ".3f").rstrip("0").rstrip(".") for v in first_stats] or ["-", "-", "-"]
+        second_text = [format(round(v, 3), ".3f").rstrip("0").rstrip(".") for v in second_stats] or ["-", "-"]
+        load = data.get("load_s")
+        if load:
+            load_text = " ".join(
+                target + ":" + format(round(seconds, 3), ".3f").rstrip("0").rstrip(".")
+                for target, seconds in load.items()
+            )
+        else:
+            load_text = "-"
+        lines.append("\t".join(
+            [engine, str(len(results)), str(identical), str(numbers), str(names)]
+            + first_text
+            + second_text
+            + [load_text]
+        ))
+    return "\n".join(lines) + "\n"
+
+
 def compare(committed_text, rows):
     lines = committed_text.splitlines()
     committed = lines[1:] if lines else []
@@ -70,6 +136,7 @@ def main(argv=None):
     parser.add_argument("--samples", required=True)
     parser.add_argument("--write")
     parser.add_argument("--check")
+    parser.add_argument("--summary")
     args = parser.parse_args(argv)
     rows = build_rows(args.passages, args.samples)
     table = format_table(rows)
@@ -79,11 +146,17 @@ def main(argv=None):
             print("\n".join(differences))
             print(table, end="")
             return 1
+        if args.summary:
+            with open(args.summary, "w", encoding="utf-8", newline="\n") as target:
+                target.write(summary_text(args.passages, args.samples))
         if args.write:
             with open(args.write, "w", encoding="utf-8", newline="\n") as target:
                 target.write(table)
         print("no difference in the non-timing columns")
         return 0
+    if args.summary:
+        with open(args.summary, "w", encoding="utf-8", newline="\n") as target:
+            target.write(summary_text(args.passages, args.samples))
     if args.write:
         with open(args.write, "w", encoding="utf-8", newline="\n") as target:
             target.write(table)

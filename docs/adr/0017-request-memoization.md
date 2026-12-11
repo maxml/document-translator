@@ -59,7 +59,6 @@ Chosen option: exact-match memo of engine requests, because a hit is provably th
 
 ### Measured rows against the choice
 
-- Q3 exact-match memo: on the 101 files of `docs/backlog` the probe reports 549 duplicate blocks out of 4,665 blocks, but 541 of the 549 are in index tables and they make up 0.3 percent of the characters, so inside one document of that kind the memo answers little.
 - Q1 exact-match memo: the sample documents were written with ordinary repetition in them, so the 7 of 74 describes the samples and not documents in general.
 
 ### Exposure to differences not measured
@@ -100,8 +99,7 @@ Chosen option: exact-match memo of engine requests, because a hit is provably th
 | Question | Option | Result |
 | --- | --- | --- |
 | Q1 duplicate-block count on the samples | Exact-match memo | 7 duplicate blocks of 74 (runbook 4 of 54, transcript 3 of 20), 67 distinct |
-| Q2 duplicate-block count on the sample documents' long blocks | Exact-match memo | 4 of the 7 duplicate blocks are 25 characters or longer |
-| Q3 duplicate-block count on docs/backlog | Exact-match memo | 549 of 4,665 blocks, 541 of them in index tables, 0.3 percent of the characters |
+| Q2 duplicate-block count on the sample documents' long blocks | Exact-match memo | 4 of the 7 duplicate blocks are long blocks (column duplicate_blocks_min25 of the output) |
 
 ## Not tested
 
