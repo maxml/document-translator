@@ -140,6 +140,42 @@ test('a fragment without a catalogue file, an empty message and a code declared 
   );
 });
 
+test.each([
+  ['a code with a dash', "export const e = { 'bad-code': { status: 400 } };\n", 'bad-code'],
+  ['a code in capitals', 'export const e = { BAD_CODE: { status: 400 } };\n', 'BAD_CODE'],
+  [
+    'a code that starts with a digit',
+    "export const e = { '4xx_code': { status: 400 } };\n",
+    '4xx_code',
+  ],
+  [
+    'an array element whose code has the wrong shape',
+    "export const e = [{ code: 'Bad Code' }];\n",
+    'Bad Code',
+  ],
+  ['an array element with no code', 'export const e = [{ status: 400 }];\n', 'export "e"'],
+  ['a code whose value is text', "export const e = { good_code: 'text' };\n", 'good_code'],
+  ['a code whose value is a number', 'export const e = { good_code: 400 };\n', 'good_code'],
+])(
+  'a catalogue with %s fails generation and names the file and the code',
+  (_name, source, word) => {
+    run({ [`${ERRORS}/bad.ts`]: source }, (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain(`${ERRORS}/bad.ts`);
+      expect(res.err).toContain(word);
+    });
+  },
+);
+
+test('exports that are not code tables are no error', () => {
+  const source =
+    "export const LIMIT = 5;\nexport const name = 'x';\nexport function f() {}\nexport const none = {};\n";
+  run({ [`${ERRORS}/plain.ts`]: source }, (dir) => {
+    expect(gen('messages.mjs', dir).status).toBe(0);
+  });
+});
+
 test('with no catalogue file and no draft the table is empty and the check passes after generation', () => {
   run({}, (dir) => {
     expect(gen('messages.mjs', dir).status).toBe(0);

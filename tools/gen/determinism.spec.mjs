@@ -29,7 +29,7 @@ function fixtureFiles() {
   }
   files['docs/decisions/DT-201.md'] = 'section: Numbers\n\n### Two hundred one\n\nText.\n';
   files['docs/decisions/DT-200.md'] = 'section: Numbers\n\n### Two hundred\n\nText.\n';
-  files['docs/prompts/DT-200.md'] = 'section: What I delegated\n\nDelegated.\n';
+  files['docs/prompts/DT-200.md'] = 'section: What I delegated\n\n### A delegation\n\nDelegated.\n';
   files['packages/shared-types/src/errors/zz-alpha.ts'] =
     'export const alphaErrors = { alpha_one: { status: 400 }, alpha_two: { status: 404 } };\n';
   files['packages/shared-types/src/errors/zz-alpha.messages.json'] = JSON.stringify({

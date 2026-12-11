@@ -78,12 +78,118 @@ test('a fragment lands in its declared section, in file name order within the se
 
 test('a fragment of the last section is appended at the end of the file', () => {
   withProject(
-    { 'docs/decisions/DT-010.md': 'section: With three more weeks\n\nOne more thing.\n' },
+    {
+      'docs/decisions/DT-010.md':
+        'section: With three more weeks\n\n### One thing\n\nOne more thing.\n',
+    },
     (dir) => {
       expect(gen('docs.mjs', dir).status).toBe(0);
-      expect(read(dir, 'DECISIONS.md')).toBe(`${BASE}\nOne more thing.\n`);
+      expect(read(dir, 'DECISIONS.md')).toBe(`${BASE}\n### One thing\n\nOne more thing.\n`);
     },
   );
+});
+
+test('an appended fragment with no heading of its own fails with its path and writes nothing', () => {
+  for (const section of ['Trade-offs taken knowingly', 'With three more weeks']) {
+    withProject({ 'docs/decisions/DT-011.md': `section: ${section}\n\nA paragraph.\n` }, (dir) => {
+      const res = gen('docs.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('docs/decisions/DT-011.md');
+      expect(res.err).toContain('heading');
+      expect(read(dir, 'DECISIONS.md')).toBe(BASE);
+    });
+  }
+});
+
+test('one replacing fragment takes the place of every marked paragraph under its heading', () => {
+  const base = [
+    '# Title',
+    '',
+    `Intro. ${MARKER}: title paragraph.`,
+    '',
+    '## Numbers',
+    '',
+    `First. ${MARKER}: one.`,
+    '',
+    'An unmarked paragraph stays.',
+    '',
+    `Second. ${MARKER}: two.`,
+    '',
+    '### Other',
+    '',
+    `Other. ${MARKER}: other.`,
+    '',
+  ].join('\n');
+  const files = {
+    'DECISIONS.md': base,
+    'docs/decisions/000-initial.md': base,
+    'docs/decisions/DT-010.md': 'section: Numbers\nreplaces: Numbers\n\nNumbers are in.\n',
+    'docs/decisions/DT-011.md': 'section: Title\nreplaces: Title\n\nThe title paragraph.\n',
+  };
+  withProject(files, (dir) => {
+    const res = gen('docs.mjs', dir);
+    expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+    expect(read(dir, 'DECISIONS.md')).toBe(
+      [
+        '# Title',
+        '',
+        'The title paragraph.',
+        '',
+        '## Numbers',
+        '',
+        'Numbers are in.',
+        '',
+        'An unmarked paragraph stays.',
+        '',
+        '### Other',
+        '',
+        `Other. ${MARKER}: other.`,
+        '',
+      ].join('\n'),
+    );
+  });
+});
+
+test('a hand edit of a root document is refused after a generation, and a fragment edit is not', () => {
+  const fragment = 'docs/decisions/DT-010.md';
+  withProject(
+    { [fragment]: 'section: Numbers\nreplaces: Cost per document\n\nFirst.\n' },
+    (dir) => {
+      expect(gen('docs.mjs', dir).status).toBe(0);
+      // Editing a fragment and generating again is the normal flow.
+      write(dir, fragment, 'section: Numbers\nreplaces: Cost per document\n\nSecond.\n');
+      expect(gen('docs.mjs', dir).status).toBe(0);
+      expect(read(dir, 'DECISIONS.md')).toContain('Second.');
+      // A hand edit is not overwritten.
+      const edited = read(dir, 'DECISIONS.md').replace('Stopped here.', 'Stopped by hand.');
+      write(dir, 'DECISIONS.md', edited);
+      write(dir, fragment, 'section: Numbers\nreplaces: Cost per document\n\nThird.\n');
+      const res = gen('docs.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('DECISIONS.md');
+      expect(res.err).toContain('fragment');
+      expect(read(dir, 'DECISIONS.md')).toBe(edited);
+      // The check names the file as before, and --force overwrites on purpose.
+      expect(gen('docs.mjs', dir, '--check').err).toContain('DECISIONS.md');
+      expect(gen('docs.mjs', dir, '--force').status).toBe(0);
+      expect(read(dir, 'DECISIONS.md')).toContain('Third.');
+      expect(read(dir, 'DECISIONS.md')).not.toContain('Stopped by hand.');
+    },
+  );
+});
+
+test('a refused hand edit stops the whole run: no other file is written', () => {
+  const kinds = {
+    'PROMPTS.md': '# Prompts\n\n## Setup\n\nSetup text.\n',
+    'docs/prompts/000-initial.md': '# Prompts\n\n## Setup\n\nSetup text.\n',
+    'docs/prompts/DT-010.md': 'section: Setup\n\n### More\n\nMore setup.\n',
+  };
+  withProject(kinds, (dir) => {
+    write(dir, 'DECISIONS.md', `${BASE}hand\n`);
+    const res = gen('docs.mjs', dir);
+    expect(res.status).not.toBe(0);
+    expect(read(dir, 'PROMPTS.md')).toBe('# Prompts\n\n## Setup\n\nSetup text.\n');
+  });
 });
 
 test('a replacing fragment removes the marker and keeps every other byte of the section', () => {

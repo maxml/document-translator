@@ -129,6 +129,40 @@ test.each([
   }
 });
 
+test.each([
+  [
+    'a module file two folders below the source folder',
+    'apps/api/src/billing/invoices/invoices.module.ts',
+  ],
+  ['a worker handler one folder too deep', 'apps/worker/src/pdf/sub/handler.ts'],
+  ['a start-up hook one folder too deep', 'apps/worker/src/pdf/sub/startup.ts'],
+  ['a navigation entry one folder too deep', 'apps/web/src/home/sub/nav.ts'],
+  ['an inspector one folder too deep', 'packages/scanner/src/sub/inspector.ts'],
+  ['a tool file in a sub folder', 'apps/api/src/mcp/tools/sub/search.tool.ts'],
+])('%s fails generation and is named', (_name, path) => {
+  const dir = tmpRepo({ [path]: 'export const order = 1;\n' });
+  try {
+    const res = gen('barrels.mjs', dir);
+    expect(res.status).not.toBe(0);
+    expect(res.err).toContain(path);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('an index file deeper than its convention is an ordinary file, not an error', () => {
+  const dir = tmpRepo({
+    'packages/formats/src/adapters/markdown/index.ts': 'export {};\n',
+    'packages/formats/src/adapters/markdown/transcript-profile/index.ts': 'export {};\n',
+  });
+  try {
+    const res = gen('barrels.mjs', dir);
+    expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('a file under a generated folder, an index and a spec file are not registered and not an error', () => {
   const dir = tmpRepo({
     'apps/api/src/generated/generated.module.ts': 'export {};\n',

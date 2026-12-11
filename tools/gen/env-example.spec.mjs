@@ -120,6 +120,41 @@ test('a variable declared in two slices fails and names both files', () => {
   }
 });
 
+test.each([
+  ['a line comment', ['// Line one.', '// Line two.'], ['# Line one.', '# Line two.']],
+  ['a one line block comment', ['/* Block one. */'], ['# Block one.']],
+  [
+    'a documentation comment',
+    ['/**', ' * Doc one.', ' *', ' * Doc two.', ' */'],
+    ['# Doc one.', '#', '# Doc two.'],
+  ],
+  [
+    'a block comment without stars',
+    ['/*', 'Plain one.', '  Plain two.', '*/'],
+    ['# Plain one.', '# Plain two.'],
+  ],
+  [
+    'a line comment followed by a block comment',
+    ['// Head.', '/* Tail. */'],
+    ['# Head.', '# Tail.'],
+  ],
+])('the comment at the top of a slice file reaches the output: %s', (_name, source, expected) => {
+  const dir = copyOfRepo();
+  try {
+    const slice = [
+      ...source,
+      "export const topSlice = { TOP_VAR: { comment: 'Top.', parse: (raw: string) => raw, local: '1' } };",
+      '',
+    ];
+    write(dir, 'packages/config/src/slices/zz-top.ts', slice.join('\n'));
+    const res = gen('env-example.mjs', dir);
+    expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
+    expect(read(dir, '.env.example')).toContain(`${expected.join('\n')}\n# Top.\nTOP_VAR=1\n`);
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('a hand edit of the file is found by the check', () => {
   const dir = generatedCopy();
   try {
