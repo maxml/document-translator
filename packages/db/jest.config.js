@@ -6,7 +6,7 @@ module.exports = {
   roots: ['<rootDir>/src', '<rootDir>/test'],
   testMatch: ['**/*.int.spec.ts', '**/*.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
-  globalSetup: require('node:path').join(__dirname, 'test/global-setup.js'),
+  globalSetup: require('node:path').join(__dirname, 'bin/jest-global-setup.js'),
   globalTeardown: require('node:path').join(__dirname, 'test/global-teardown.js'),
   testTimeout: 120000,
   clearMocks: true,
