@@ -49,6 +49,11 @@ test('extraInputs lists argument vectors and environment names beyond the baseli
   assert.deepEqual(e.stdinOnlyText, true);
 });
 
+test('extraInputs does not count the names the probe itself sets', () => {
+  const m = mergeRecords([start('a', 0, 's', { env_names: ['PATH', 'PROBE_TRANSLATOR_LOG', 'PROBE_SLEEP_SECONDS', 'ODD_VAR'] })]);
+  assert.deepEqual(extraInputs(m, ['PATH']).extraEnv, ['ODD_VAR']);
+});
+
 test('timeoutObservation reads the timeout from the last tick of each attempt', () => {
   const m = mergeRecords([
     start('a', 0, 's'), tick('a', 30), tick('a', 60),
