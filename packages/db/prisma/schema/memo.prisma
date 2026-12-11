@@ -1,0 +1,22 @@
+// Shared translation memo entries and active claims, with no account or job ownership.
+// Check constraints and grants exist only in the migration SQL.
+
+model TranslationMemo {
+  key       String   @id
+  text      String
+  hitCount  Int      @default(0) @map("hit_count")
+  lastHitAt DateTime @default(now()) @map("last_hit_at") @db.Timestamptz(6)
+  @@index([lastHitAt], map: "translation_memo_last_hit_at_idx")
+  @@map("translation_memo")
+}
+
+model TranslationMemoClaim {
+  key            String   @id
+  claimId        String   @map("claim_id")
+  itemId         String   @map("item_id")
+  retryCount     Int      @map("retry_count")
+  leaseExpiresAt DateTime @map("lease_expires_at") @db.Timestamptz(6)
+  leadWs         String   @default("") @map("lead_ws")
+  trailWs        String   @default("") @map("trail_ws")
+  @@map("translation_memo_claim")
+}
