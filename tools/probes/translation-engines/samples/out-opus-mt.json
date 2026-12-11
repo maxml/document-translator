@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "engine": "opus-mt",
+  "engine_info": {
+    "num_beams": 4,
+    "python": "3.10.12",
+    "torch": "2.14.1+cpu",
+    "transformers": "5.20.2"
+  },
+  "load_s": {
+    "uk": 94.377,
+    "de": 100.832
+  },
+  "results": [
+    {
+      "passage": "P1_prose",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        2.229,
+        2.02
+      ],
+      "output": "Під час вивантаження відеозапису служба розділює його на короткі розділи і перекладає їх один за одним. Якщо спроба надсилання запиту зазнає невдачі, програма просто повторить спробу, отже нічого не буде втрачено. Більшість авторів працюють на одному каналі декількома мовами, вони бажають, щоб переклад тексту був природним.",
+      "output_second_call": "Під час вивантаження відеозапису служба розділює його на короткі розділи і перекладає їх один за одним. Якщо спроба надсилання запиту зазнає невдачі, програма просто повторить спробу, отже нічого не буде втрачено. Більшість авторів працюють на одному каналі декількома мовами, вони бажають, щоб переклад тексту був природним.",
+      "error": null
+    },
+    {
+      "passage": "P1_prose",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        2.058,
+        2.063
+      ],
+      "output": "Wenn Sie ein Video-Transkript hochladen, teilt der Dienst es in kurze Abschnitte auf und übersetzt sie nacheinander. Wenn eine Anfrage fehlschlägt, wird es einfach später versucht, so dass nichts verloren geht. Die meisten Schöpfer laufen den gleichen Kanal in mehreren Sprachen, und sie wollen, dass der übersetzte Text natürlich klingt.",
+      "output_second_call": "Wenn Sie ein Video-Transkript hochladen, teilt der Dienst es in kurze Abschnitte auf und übersetzt sie nacheinander. Wenn eine Anfrage fehlschlägt, wird es einfach später versucht, so dass nichts verloren geht. Die meisten Schöpfer laufen den gleichen Kanal in mehreren Sprachen, und sie wollen, dass der übersetzte Text natürlich klingt.",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        17.522,
+        19.601
+      ],
+      "output": "## Ging start Open the [ponts page] hess:// example.com/pends? lang=en) and  бісаnpm install -- save translation-cli's before.'}' *--'----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------",
+      "output_second_call": "## Ging start Open the [ponts page] hess:// example.com/pends? lang=en) and  бісаnpm install -- save translation-cli's before.'}' *--'----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        15.756,
+        15.62
+      ],
+      "output": "## Erste Schritte Öffnen Sie die [Settings-Seite](https://example.com/settings?lang=en) und starten Sie `npm install --save translator-cli`, bevor Sie fortfahren.",
+      "output_second_call": "## Erste Schritte Öffnen Sie die [Settings-Seite](https://example.com/settings?lang=en) und starten Sie `npm install --save translator-cli`, bevor Sie fortfahren.",
+      "error": null
+    },
+    {
+      "passage": "P3_numbers",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        3.513,
+        4.1
+      ],
+      "output": "Raspberry Pi 5 судів з 8 ГБ оперативної пам' яті і процесором 2. 4 ГГц і вартістю 80 доларів у США. Наш тест 12 березня 2026 оброблено 250 запитів за 3,5 секунди, за допомогою 512 МБ пам' яті. Встановіть його за допомогою команди Docker Compose або Visual Studio Code, а потім відкрийте Графану на порту 3000 секунд.",
+      "output_second_call": "Raspberry Pi 5 судів з 8 ГБ оперативної пам' яті і процесором 2. 4 ГГц і вартістю 80 доларів у США. Наш тест 12 березня 2026 оброблено 250 запитів за 3,5 секунди, за допомогою 512 МБ пам' яті. Встановіть його за допомогою команди Docker Compose або Visual Studio Code, а потім відкрийте Графану на порту 3000 секунд.",
+      "error": null
+    },
+    {
+      "passage": "P3_numbers",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        2.936,
+        3.479
+      ],
+      "output": "Der Raspberry Pi 5 wird mit 8 GB RAM und einer 2,4 GHz CPU ausgeliefert und kostet $80 in den USA. Unser Test am 12. März 2026 verarbeitete 1.250 Anfragen in 3,5 Sekunden mit 512 MB Arbeitsspeicher. Installieren Sie ihn mit Docker Compose oder Visual Studio Code und öffnen Sie Grafana auf Port 3000.",
+      "output_second_call": "Der Raspberry Pi 5 wird mit 8 GB RAM und einer 2,4 GHz CPU ausgeliefert und kostet $80 in den USA. Unser Test am 12. März 2026 verarbeitete 1.250 Anfragen in 3,5 Sekunden mit 512 MB Arbeitsspeicher. Installieren Sie ihn mit Docker Compose oder Visual Studio Code und öffnen Sie Grafana auf Port 3000.",
+      "error": null
+    }
+  ]
+}

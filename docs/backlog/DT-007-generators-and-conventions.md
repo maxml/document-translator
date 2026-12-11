@@ -7,7 +7,7 @@ size: M
 risk: low
 epic: EP-00
 depends_on: [DT-001]
-owns: [tools/gen/**, docs/design/messages.json, PROMPTS.md, DECISIONS.md, docs/decisions/000-initial.md, docs/prompts/000-initial.md, .env.example, docs/decisions/DT-007.md, docs/prompts/DT-007.md]
+owns: [tools/gen/**, docs/design/messages.json, PROMPTS.md, DECISIONS.md, docs/decisions/000-initial.md, docs/prompts/000-initial.md, .env.example, docs/decisions/DT-007.md, docs/prompts/DT-007.md, docs/decisions/.root-sha256, docs/prompts/.root-sha256]
 must_not_touch: [apps/**, packages/**]
 ---
 ## Goal

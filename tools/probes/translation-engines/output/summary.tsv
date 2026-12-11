@@ -1,0 +1,4 @@
+engine	results	identical_on_both_calls	numbers_changed	names_changed	first_call_min_s	first_call_max_s	first_call_median_s	second_call_min_s	second_call_max_s	load_s
+bergamot	8	8	2	2	0.116	2.832	0.929	0.218	1.446	uk:3.549 de:0.495
+libretranslate	8	8	2	3	0.734	6.949	1.437	0.002	1.847	uk:0 de:0
+opus-mt	6	6	4	3	2.058	17.522	3.224	2.02	19.601	uk:94.377 de:100.832

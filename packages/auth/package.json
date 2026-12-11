@@ -34,11 +34,13 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
   },
   "dependencies": {
-    "@document-translator/shared-types": "workspace:^1.0.0"
+    "@document-translator/shared-types": "workspace:^1.0.0",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"

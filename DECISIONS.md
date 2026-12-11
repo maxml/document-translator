@@ -88,6 +88,172 @@ Uploaded and produced files live on a named volume behind a storage interface. M
 
 Translation quality is scored on a golden dataset by an LLM judge from a different model family than the model it scores. The judge is not calibrated against human labels, so its score is a diagnostic for comparing two versions of the pipeline on the same data. It is not an absolute quality grade.
 
+### The job queue and the ledger
+
+Record 0004 chooses pg-boss on the application's PostgreSQL as the job queue, and record 0011 chooses an append-only ledger and a memo table in the same database. Each record compares its choice with the alternatives named in its Context, says which of them were run and which were not, and lists the differences nobody measured with the ticket that would show a problem. Only the chosen queue and the chosen ledger, and for the ledger a JSON lines file, were run. The hand-written table, Graphile Worker, BullMQ on Redis, a message broker, a workflow engine and an event store were compared by reasoning only, and the records say so.
+
+What the runs show, from the committed output of `tools/probes/queue-transaction`, `tools/probes/stale-worker`, `tools/probes/queue-heartbeat` and `tools/probes/ledger`:
+
+- A job and its ledger row commit or roll back together through Prisma, and a duplicate ledger key rolls back the job sent in the same transaction.
+- A worker that never completes an item loses it: the item was delivered a second time after 5.3 seconds with a 5 second expiry, and a killed worker's item came back after 9.5 seconds with the heartbeat on and 10.5 seconds with it off. The queue delivers at least once.
+- A live handler that runs three times longer than the expiry window was delivered once with the heartbeat on and three times with it off.
+- A worker paused past its expiry and resumed does not write or complete with the fence on (14 assertions passed, none red), and with the fence off 9 assertions were red. Removing the check and the affected-row count together, removing the lock and the count together, removing the check alone and removing the lock alone each went red; removing the count alone stayed green, because under the lock the check and the count test the same row version. The record states that and does not claim the count is pinned by one mutation.
+- The application role refused UPDATE, DELETE and TRUNCATE on the ledger (three refusals) and the owner role was not refused.
+
+What this costs: the library reports a stale attempt as zero affected rows and raises nothing, so the fence is code this project owns. The application role needs insert, update and delete on the queue's tables. The default Prisma transaction timeout of 5 seconds fails a 7 second transaction and has to be raised. A call that was reserved and never settled has an unknown outcome, and the ledger cannot tell whether the provider charged for it; which stages resend and which stop is a rule of the stage, not of the ledger. One limit of the runs: starting the library as the application role with its own migration switched on said ok only because the schema was already current, so migrations run under a separate role.
+
+Entry gate, run with the deny list supplied on the records, the review rounds, the fragments and the four probe directories (`node tools/adr/entry-gate.mjs docs/adr docs/review docs/research docs/decisions docs/prompts tools/probes`), exit code 0:
+
+```
+entry gate: no findings
+```
+
+### PDF engine choice and the page-range decision
+
+Record 0023 holds the choice of pdf2zh-next in its own container, driven through its command translator, the runs behind it and what was not measured. The engine is AGPL-3.0, accepted only for a component that runs unmodified in its own container. A PDF is one unit of recovery and page ranges are not used: in three repeats of the committed run the summed time of the three ranges was 1.24 to 1.34 times the whole-file time under a load average of 13.24 to 17.19, so that run showed no speed gain; the run is one fixture on one loaded machine, and the merged text matched the whole-file text on that fixture only. The other candidates were not run on the same files, so no candidate is ranked on measurements.
+
+Entry gate, run with the deny list supplied, on the record, the research report, the probes and the fragments of this ticket (`node tools/adr/entry-gate.mjs docs/adr/0023-pdf-engine.md docs/decisions/DT-014.md docs/prompts/DT-014.md docs/sample-paths/DT-014.json docs/research/pdf tools/probes/pdf-engine`), exit code 0:
+
+~~~
+entry gate: no findings
+~~~
+
+### Translation engine and request memoization
+
+Records 0016 (engine) and 0017 (memo) hold the decision, the runs behind it and what was not measured. The engine is LibreTranslate in a separate container; the memo is exact-match and the benefit is measured in the kill-and-restart run (DT-047).
+
+Entry gate, run with the deny list supplied, on the two records, the research report, the probes and the fragments of this ticket (`node tools/adr/entry-gate.mjs docs/adr/0016-translation-engine.md docs/adr/0017-request-memoization.md docs/prompts/DT-015.md docs/sample-paths/DT-015.json docs/research/translation-engines tools/probes/translation-engines tools/probes/memo-duplicates`), exit code 0:
+
+```
+entry gate: no findings
+```
+
+### Files on a named volume
+
+Record 0010 chooses a named Docker volume behind a storage interface for uploaded and produced files in the first version, against object storage from the first version and against file bytes in the database. Only the volume was run. The other two options were compared by reasoning, and the record lists them under Not tested.
+
+What the run shows, from the committed output of `tools/probes/volume`:
+
+- A 32 MiB file written by a non-root user was read back with the same sha-256 after the container was killed with SIGKILL and started again.
+- A writer killed in the middle of a write made straight to the final name left a partial file at that name (138412032 bytes of 1073741824). A writer killed in the middle of a write made to a temporary name left nothing at the final name and a temporary file of 145752064 bytes. That is the evidence for the write rule of the storage package ticket: a temporary name, a sync and a rename.
+- A fresh named volume refused a write by user 10001 until the mount directory was prepared.
+
+What this costs: one host and no replication, so losing the host loses the files; the run kills the container and not the machine, so it does not show that the sync before the rename survives a power cut; the free-space check before an upload is accepted is the project's own code and was not run here.
+
+Entry gate, run on the probe directory before it was committed (`node tools/adr/entry-gate.mjs tools/probes/volume`, with the deny list supplied), exit code 0:
+
+```
+entry gate: no findings
+```
+
+### Ledger and budget cap
+
+The ledger is the table `ledger_events` in `packages/db` (migration folder `20261211090200_ledger`, Prisma model `LedgerEvent`) and the package `packages/ledger`. A logical call is job, subject, turn index (0 when the stage has no turns) and stage. A call id adds the attempt number. Each attempt has one `reserved` row, written before the call, and at most one `settled` row, written after it. The unique key is the call id plus the event, so a second row of either kind is a unique violation, whether it arrives from a model call (`P2002`) or from a raw statement (`P2010`).
+
+The application role holds INSERT and SELECT on the table and nothing else: no UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER, no column grants and nothing for PUBLIC. A correction is a new row. The migrator role and the table owner are not constrained by grants, as record 0011 states. The table has CHECK constraints for the event, the attempt, the amounts and the shape of each event (a reserved row has no status and no cost; a settled row has a status), each naming the NULL case.
+
+`reserve` takes a lock on the job row (`FOR NO KEY UPDATE`) before it reads anything. Under that lock it sums the committed cost of the job, refuses with `budget_exceeded` when committed plus the estimate is above the cap (equal is allowed), allocates the attempt as the number of reserved rows of the logical call plus one, and writes the row. Nothing is written when the reservation is refused, so a refusal uses no attempt number. The committed cost of an attempt is its settled cost when that cost is known, otherwise its estimate: an abandoned attempt and an attempt settled with an unknown price keep holding their estimate. The cap is passed to every `reserve` call; where the cap of a job is stored is not decided here.
+
+`settle` computes the cost from a price table passed by the caller, as the ceiling of tokens in times the input price plus tokens out times the output price, per million, in integer micro-dollars (the ceiling so that the cap is never undercounted). A model that is not in the table gives an unknown cost, stored as NULL and counted separately in every total; it is never stored as zero. An error settlement with no model and no tokens costs zero. Settling an attempt that has no reserved row is refused. The text of a call is accepted by both functions and neither stored nor used in any key.
+
+`reserve` and `settle` accept only a `FencedTx`. The type carries a brand that a plain transaction and a copy of one lack, so passing either is a compile error (TS2345); at run time the function also checks that the object was registered by the fence and refuses it otherwise. The only constructor in this package is `makeFencedTx` in `src/testing.ts`, which `src/index.ts` does not export; the queue package takes its place when it exists. The index exports six functions: `defineStage`, `reserve`, `settle`, `findSettledSuccess`, `readJobLedger` and `listOutcomeUnknown`.
+
+A stage must be declared with `defineStage` and a policy (`resend` or `outcome-unknown`); there is no default, and a reservation for an undeclared stage is refused with `unknown_stage` before any query. `findSettledSuccess` answers only from a settled row with the status success. `readJobLedger` returns per stage and in total the logical calls, attempts, tokens, known cost, attempts with an unknown cost and the attempts that are possibly paid (reserved, never settled) with their estimates. `listOutcomeUnknown` lists reserved attempts with no settled row that are older than the window.
+
+The cap bounds estimates, not spend. A settlement above its estimate is stored in full and the job then stands past its cap; every later reservation is refused, including one with an estimate of zero. The gateway (DT-022) must therefore pass an upper-bound estimate for each call, the maximum tokens times the price. A success settled without usage, or with a model that has no price, keeps its estimate in the cap and is counted as unknown cost in every total, never as zero; only an error with no model and no usage costs zero.
+
+A cost is known only when it can be computed from reported inputs. A token count that was not reported for a price component that is nonzero makes the cost unknown; a missing count for a component priced at zero counts as zero.
+
+`reserve` refuses to run unless the transaction is READ COMMITTED (code `isolation_not_supported`). The cap is read after the job row lock is granted, and only that isolation level gives the read a fresh snapshot after the wait; under REPEATABLE READ or SERIALIZABLE the snapshot could predate a reservation committed by the lock's previous holder and let a second reservation pass the cap. The property is enforced in the function, not left to the caller.
+
+Known gap: the type check of the sources passes with no errors, and a second configuration (`tsconfig.test.json`, script `typecheck:tests`) covers the specs and helpers. It reports eight errors, in two specs of this package, in its helper (the `pg` type declarations are not installed for it) and in the helpers of the database package. They are in test files written before this change and are left as they are; the sources are not affected.
+
+Open: the length of the listing window and whether engine calls count against the cap (the ticket's defaults stand; neither is pinned by a test).
+
+### Core data model
+
+The core tables are `jobs`, `documents`, `blocks`, `units` and `job_events`, in the package `packages/db`. The schema is one file per domain under `packages/db/prisma/schema/` (`base.prisma` holds the generator and the connection, `core.prisma` the core models) and the migrations are folders under `packages/db/prisma/migrations/` whose names end with the domain. The generated client is written to `packages/db/generated/prisma`, which is not committed; `postinstall` and the test global setup generate it, and the image build runs the generation step.
+
+Rules live in the database. A job state outside the seven states, both source kinds or neither, a failed job without an error code, a source language without its origin and a missing deadline are refused by CHECK constraints. A CHECK passes on NULL, so the two constraints that tie a value to a list (`youtube_caption_kind`, `source_language_origin`) name the NOT NULL case explicitly; the first version let a NULL origin through and the impossible-row test caught it.
+
+State changes go through one function, `transition_job(job, to, error_code)`, `SECURITY DEFINER` with `search_path = pg_catalog, public, pg_temp` and every reference schema-qualified, so a temporary table of the caller named `jobs` cannot take the place of the real one. It locks the job row, checks the pair against a table written once inside the function, refuses everything else (terminal states have no way out), changes the state and appends the event in the caller's transaction. `app` holds no UPDATE on `jobs.state` and none on `jobs.event_seq`, no INSERT on `event_seq` and no INSERT on `job_events`. `append_job_event(job, kind, payload)` increments `event_seq` in one UPDATE, whose row lock makes concurrent appenders take turns and a rolled-back transaction give its number back, so numbers are gapless. The package holds the same table as `JOB_TRANSITIONS`; a test compares it with the database for all 49 pairs.
+
+The Prisma client inserts static defaults itself, which needs the INSERT privilege on that column, so `event_seq` has a database-side default (`dbgenerated`). Prisma Migrate cannot express any of the SQL above, so it is written by hand in the migration folders.
+
+The client facts measured on 7.10.1 with the PostgreSQL adapter:
+
+- A `SELECT pg_sleep(...)` through `$queryRaw` fails with an unsupported-data-type error, because the adapter cannot read the type `void`. The pool of this package relabels a `void` column as `text`, so the call returns an empty string.
+- A serialization conflict lost at commit arrives as a bare driver error with the code 40001 in its cause, not as `P2034`. The client maps it to `P2034`; `writeConflict` recognises both forms.
+- A unique violation is `P2002` from a model call and `P2010` from a raw statement, with the index name at `meta.driverAdapterError.cause.constraint.index`. A check violation is `P2039` from a model call and `P2010` from a raw statement, with the name in the message text. A transaction past its timeout and a wait for a connection past its limit are both `P2028`; the message tells them apart (`expired transaction` against `Unable to start a transaction in the given time`).
+- The adapter does not close a pool it is handed, so `$disconnect` of this client ends it; without that the connections of a finished client stayed open for the idle time and the pool-size test counted 13 connections against a size of 10.
+- Every connection is opened with the startup option `-c TimeZone=UTC`.
+
+Two workarounds in `packages/db/src/client.ts` stand in for behaviour of the library that the tests assume and the pinned version does not have: the pool relabels `void` columns as `text` (the first bullet), and `$transaction` of the returned client rethrows the commit-time conflict as `P2034` (the second). Both are small, isolated in that file, and can be dropped when the library does it itself.
+
+The Jest configuration `packages/db/jest.config.js` has one changed line: its global setup is `bin/jest-global-setup.js`, which generates the client and then runs the setup that starts the throwaway database. A test run starts from a copy of the repository that does not hold the generated client.
+
+The package builds to `dist` like the other packages and exposes `@document-translator/db/errors` (the error functions with no import of the generated client) next to the main entry, so the API reads error codes only through this package; the product check refuses a library error code written as a literal anywhere else. The package exports the library code and the database code of a unique violation as constants for tests that build the error a model call raises.
+
+The pool is 10 connections per process. Fifty concurrent transactions that each hold 300 ms commit with a transaction timeout of 10 seconds and a connection wait of 4 seconds.
+
+The migration step is `packages/db/bin/migrate.mjs`. It refuses to start unless it runs as `migrator`, refuses a folder whose domain has no schema file, an unapplied folder that sorts before an applied one, and a `DROP COLUMN` that no earlier statement of the file copies into another column or table; then it runs `prisma migrate deploy` and the seed loaders, each in its own transaction, naming the loader that failed.
+
+The compose database and its `public` schema are owned by `migrator` and the membership that lets `migrator` end sessions of the application role is granted at role creation, both by `compose/postgres/init-roles.sh`.
+
+Round 1 of the review changed how the job rules are enforced. The rule is one property: the application role changes a job's state, deadline and error code only through database functions that write the event in the same transaction, and the functions refuse any transition the state machine does not allow (no event after a terminal state, no forged `state_changed` event, an error code set exactly when the state is `failed` and never empty). Three things hold it. The functions `transition_job`, `append_job_event` and `narrow_job_deadline` are owned by the migrator, `SECURITY DEFINER` with a fixed search path. The application role has no UPDATE on `jobs.state` and `jobs.event_seq`, no INSERT on `event_seq` and no write on `job_events`. A trigger on `jobs` refuses, for any role other than the table owner, a change of `state`, `event_seq` or `error_code` and keeps the stored `deadline_at`, so the rule also holds where a column grant cannot express it.
+
+The application role keeps INSERT on `state` and `error_code` and UPDATE on `error_code` and `deadline_at`, although the first version of the rule asked for none. The tests written before the review insert jobs with an explicit `state` and `error_code` as the application role, expect a check violation (not a privilege error) for an update that blanks `error_code`, and expect a plain update of `deadline_at` to succeed. A column grant cannot give those answers, so the trigger and the table checks do the refusing. The mechanism, a trigger plus CHECK constraints in place of column grants, was accepted because those tests write the columns as the application role; the property it must keep is unchanged: every change of a job's state, deadline or error writes its event in the same transaction or is refused, illegal transitions are refused, the deadline only moves earlier, the error code is set exactly when the state is `failed` and is never empty, and state, `event_seq` and `job_events` are not granted. One part of the property is not met: an insert by the application role should start only in the initial state, but two of those tests insert a job already `failed` with an error code as the application role (the baseline row of the impossible-job cases and of the update case), so such an insert is stored and gets its `state_changed` event from an insert trigger instead of being refused. Refusing it needs those two tests to insert their baseline as the migrator. A plain update of `deadline_at` succeeds and leaves the stored moment; the deadline moves only through `narrow_job_deadline`, which stores the earlier moment of the two. The checks `jobs_error_code_state_check` (error code set exactly when failed, never empty) and `job_events_state_kind_check` (a `state_changed` event carries a state and no other kind does) hold the same rules for any writer.
+
+`getJobStatus` returns the stored `state` and `errorCode` of the job next to the counts, so a client that asks after any restart gets the state without reading the last event.
+
+The grants go to the role named by `APP_DB_USER` (`app` when it is not set), never to a literal. The step stores the name in the function `public.dt_app_role()` before it applies the folders, and a migration reads it by calling that function (a role-level custom setting would be the natural place, but PostgreSQL 16 lets only a superuser set one and the migrator is not a superuser). After the folders are applied the step checks that this role holds no CREATE on the schema or the database, no UPDATE on `jobs.state` or `jobs.event_seq`, no INSERT on `jobs.event_seq`, no DELETE on `jobs`, no write on `job_events` and no superuser, role-creating or database-creating attribute; a held privilege fails the step before the seed loaders run. The step also refuses to start as the role named by `APP_DB_USER`, whatever `MIGRATOR_DB_USER` says, because compose builds the connection from the migrator variable alone.
+
+The dropped-data check of the step reads every statement of an unapplied folder (comments, quoted text and dollar-quoted bodies handled) and refuses a column drop with or without the word `COLUMN`, several drops in one `ALTER TABLE`, and a drop that no earlier statement copies into another column or table; `UPDATE ... SET column = NULL` is not a copy. It also refuses `DROP TABLE`, `DROP SCHEMA`, `TRUNCATE` and `DELETE FROM`, and a statement it cannot classify (a `DO` block or an `EXECUTE` that mentions a drop, an unknown `DROP` form). Function and trigger bodies are not read, because they do not run at migration time.
+
+Two decisions about the spec text. A6 says the application role is refused every DDL statement, and that means every change of shared schema: the role keeps the TEMP privilege, because a temporary table is private to its session and changes nothing shared, and the tests of the transition function create one on purpose. The application role can also set its own session defaults with `ALTER ROLE ... SET`; the application's connection therefore sets every setting it relies on (`TimeZone` and `search_path`) as a startup parameter, which wins over a role-level or database-level setting, and the database functions carry a fixed search path. A test sets a hostile search path and time zone on the role and checks both the client and the functions.
+
+Open: none for the database layer.
+
+### Accounts, sessions and the administrator role
+
+Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.
+
+One function decides who is calling: `Auth.resolvePrincipal(token, audience)`. It hashes the token, finds the session, refuses an expired session or one of the other audience, and checks the block state of the account. `blockCheckIntervalMs` (default 0) bounds how long a negative answer may be cached; a block is never cached, so a lifted block is seen at once and a block is seen on the next check. A database error is never read as permission: the guard turns anything that is not an `AuthError` into 401.
+
+The API applies it through one global guard (`APP_GUARD`) that is default-deny. A route is public only if `METHOD pattern` is in `PUBLIC_ROUTES` (health, registration and the two sign-in routes), matched on the route pattern, not on the raw URL. A new controller route therefore needs a session without its author doing anything, and a test walks the route table to prove it. The guard also holds the origin rule: a request that carries a session cookie from an origin other than the configured one of that audience is refused with 403 `origin_not_allowed` before the session is looked at, and the CORS response headers are stripped from that answer.
+
+The role is read from the database on every administrator check. `bindPrincipal` records the role reader of a principal in a `WeakMap` outside the object, and `requireAdministrator` reads the role through it each time, so a demoted administrator loses access on the next call although the session is still valid, and a hand-built object with `role: 'admin'` is refused because it has no reader. Administrator sign-in checks the password first and the role second, so the answer does not tell a stranger which emails are administrators.
+
+Owned queries (`getJob`, `listJobs`, `listDocuments`, `listJobEvents`) take the account id as a required first argument and put it in the WHERE clause; a job id alone cannot read a row. Another account's job is "not found", never "forbidden".
+
+Sign-in is rate limited per account and per address in a sliding window with an injected clock, and the check runs before the password is hashed or compared, so a locked account costs no password work. Passwords are hashed with scrypt; an unknown email is checked against a dummy hash so the two failures take the same time and give the same error.
+
+The first administrator is created by `create_first_admin(email, password_hash)`, a `SECURITY DEFINER` function that takes an advisory lock, returns nothing if any administrator exists and inserts otherwise. `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` are read once at start; both absent logs one line and creates nothing. The repository ships no default password: `.env.example` has the two names empty and `compose/api.yml` does not repeat them (they arrive through `env_file`).
+
+The application role has column-level grants only: it reads `accounts`, inserts `id, email, password_hash, created_at` and cannot write `role` or `blocked_at`; it reads, inserts and deletes `sessions` and cannot update one, so an audience cannot be changed after the fact. Promotion, demotion and blocking are done by the migrator or by an operator, not by the API. The grants name the role through `public.dt_app_role()` like the core migrations.
+
+The old `/api/auth/*` routes and the legacy session guard of the placeholder module are removed; the routes are `/auth/register`, `/auth/session` and `/admin/session` with the cookies `dt_user_session` and `dt_admin_session`. The legacy `custom.ts` of the auth package stays, because its own unit tests still cover it. Two legacy API tests that used the old routes (`server.test.ts`, `accounts-require-session.test.ts`) were rewritten to use a fake `Auth` and the new cookie, and `registration-claim.test.ts` was removed with the code it tested.
+
+The mutation of removing the advisory lock from `create_first_admin` survived the concurrency test of the ticket, because four starts hash their passwords for different times and rarely meet inside the function. `first-admin-lock.int.spec.ts` holds the lock from another connection and shows the function waits; with the lock removed that test fails.
+
+### Branding and the interface
+
+Branding without the company's files. The interface looks like it belongs to Stark through one tokens file, `packages/ui/src/tokens/tokens.ts`, and ships nothing the company has not licensed to us. The company's terms reserve its name, marks, logo and "look and feel" and the site publishes no brand guide, so the tokens are our own choice informed by what its public pages showed on 2026-12-10 (a dark default, a neutral palette, pill buttons, 16px cards). There is no logo file: the name is text, and the footer says "Not affiliated with Stark Future". The report with its sources is `docs/research/branding/branding-research.md`, the observations and our choices are separated in `docs/design/brand.md`.
+
+Typeface. The company's own typefaces are served from its site with no open licence, so Montserrat (SIL Open Font License 1.1) is used, with the Latin and Cyrillic subsets of the weights 400, 500 and 600 served from the package and its licence file next to them. The Ukrainian sample was rendered in six candidates under open licences (Montserrat, Manrope, Onest, Inter, Geologica, Golos Text); all six covered it. Figtree, which the research suggested, has no Cyrillic subset and was dropped. The choice among the six is a visual judgement: Montserrat is the most geometric, which is closest to the wide, tracked capitals of the company's labels. Glyph coverage is not a judgement: a test reads each font file with a font parser and checks the 33 Ukrainian letters in both cases and the apostrophe for every weight the tokens use.
+
+One stylesheet. The package stylesheet `packages/ui/src/styles.css` is generated from the tokens and is also the configuration of the utility framework (Tailwind 4 is CSS first, so its theme is the stylesheet). It resets the framework's default colour, font, size and radius namespaces, so a utility such as a palette colour does not exist, and a test fails when the stylesheet declares anything that is not a token or when it is stale against the tokens.
+
+Dark only. The first version has the dark theme only; a light theme is an open question of the ticket and is not built.
+
+Contrast. The observed red `#ff1717` has a ratio of 3.98 to 1 on `#242424` and fails for small text, so small error text uses `#ff6b6b` (5.59 to 1). `pnpm nx run ui:check-contrast` printed 39 pairs for the ten components, the lowest being 3.34 to 1 for a failed progress bar fill (a non-text part, needs 3) and 4.94 to 1 for warning text on a surface (needs 4.5).
+
+Test runner. The package tests with Jest and the swc transform like the other packages: the project's test configuration is Jest, and a package that tests with Vitest is refused by the test runner of this repository. The font parser is an ES module, so the specs call it through a small script, `packages/ui/scripts/font-coverage.mjs`, instead of importing it.
+
+The entry gate of DT-002 does not exist yet. Until it does, the files of this ticket (62 text files of `packages/ui`, `docs/design`, `docs/research` and the sample-paths fragment) were searched for every term of the deny list with a literal, case-insensitive substring search, and for machine paths: 0 matches. The font files are binary and were not searched; their names and the package they came from are recorded in `packages/ui/fonts/LICENSE` and here (`@fontsource/montserrat` 5.3.1).
+
+The lockfile gained the `packages/ui` importer, which the new workspace package needs. It is outside the paths this ticket owns and is its own commit.
+
 ## What was cut or left outside
 
 - Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes what they need (structured logs with a trace id, health endpoints, metrics), and connecting them at production time is configuration.
@@ -138,6 +304,18 @@ These come from probes run before the build and are the reasons for several deci
 ### Answers the brief asks for with numbers
 
 TODO(placeholder), each from a recorded run: how much faster a repeated or restarted job is than a first run; what dominates the cost of a document; what happens at the seams between blocks when a document is larger than a model's context window; how long adding a new input format takes and which files it touches.
+
+### Deadlines, leases and ceilings
+
+Deadlines, leases and ceilings: every duration of the service is a typed base value in `packages/config/src/slices/deadlines.ts` (46 values, each with a shipped default and an environment variable that refuses a negative number, a zero where a duration or a count is needed, and text that is not a plain decimal number). The derived values (the fenced transaction timeout, the engine and model call, the bridge deadline and improvement budget, the handler deadlines of `unit`, `prepare` and `pdf-run`, the job deadlines) are computed from the base values in `packages/config/src/deadlines/derive.ts`, have no environment variable and no setter, and are never typed a second time.
+
+The fenced transaction timeout is derived from the work inside the transaction: 6 seconds plus 200 rows at 0.02 seconds is 10 seconds. A batch size of 400 gives 14 seconds, and with the 4 second connection wait that is no longer shorter than the 15 second heartbeat, so `assertDeadlines` refuses it; at the shipped allowances the batch sizes that pass every relation are 71 to 249 rows (below 71 a text file of the ceiling needs so many batches that its job passes the maximum deadline; above 249 the timeout plus the wait reaches the heartbeat). The reason for deriving it: a fixed default timeout of 5 seconds with a 2 second connection wait failed 15 to 20 of 50 transactions at a pool size of 5 in a stack probe.
+
+`assertDeadlines` checks fourteen relations and the list of registered item kinds. Each relation was run violated alone, with one base value changed, and each is refused with the names and the values of both sides in the message. Relations that hold for any positive base values (a job deadline is a sum that contains the handler deadlines it needs) are not checked.
+
+Measured on the shipped values: fenced transaction timeout 10, engine call 65, model call 125, bridge deadline 280, improvement budget 140, `unit` handler deadline 3200, `prepare` 130 for 20,000 bytes and 210 for 170,000 bytes, text job deadline 4030 and 7110 for the same files, PDF run deadline 405, 3360 and 6360 for 3, 200 and 400 pages, `pdf-run` handler 465, 3420 and 6420, PDF job 1230, 7140 and 13140. The largest text file whose job deadline fits under 7200 seconds is 174,500 bytes (one byte more gives 7202). The unit handler deadline adds a fixed 60 seconds to its parts; that 60 is a named constant of the rule, not a base value.
+
+The base values are assumptions until a run measures them. The per-page allowance of 15 seconds has the probe's ten seconds a page behind it; the per-row allowance, the bytes per unit and the 2 seconds per unit have no measurement yet, and the 2 seconds per unit can be wrong in either direction.
 
 ## Risks that remain
 

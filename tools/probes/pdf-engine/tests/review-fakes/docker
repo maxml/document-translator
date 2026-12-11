@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Stand-in for docker in the review test of ranges.sh. State lives in $FAKE_STATE.
+# A stand-in PDF is a text file with one line per page.
+S="$FAKE_STATE"
+runs() { cat "$S/runs"; }
+sub="$1"; shift
+case "$sub" in
+  network)
+    op="$1"; shift
+    case "$op" in
+      create)
+        internal=0
+        for a in "$@"; do [[ "$a" == --internal ]] && internal=1; done
+        name="${*: -1}"
+        [[ $internal == 1 ]] && touch "$S/net-$name.internal"
+        echo "$name" ;;
+      inspect)
+        id="${*: -1}"
+        if [[ -f "$S/net-$id.internal" ]]; then echo true; else echo false; fi ;;
+      *) exit 0 ;;
+    esac ;;
+  create)
+    prev=""; name=x
+    for a in "$@"; do
+      if [[ "$prev" == -v && "$a" == *:/runs ]]; then printf '%s\n' "${a%:/runs}" > "$S/runs"; fi
+      if [[ "$prev" == --name ]]; then name="$a"; fi
+      prev="$a"
+    done
+    echo "cid-$name" ;;
+  exec)
+    while [[ "$1" == -e ]]; do shift 2; done
+    shift
+    if [[ "$1" == sh && "$2" == -c ]]; then
+      label="$5"; shift 6
+      dir="$(runs)/$label"; mkdir -p "$dir"
+      a=1; b=9; flag=0; prev=""
+      for x in "$@"; do
+        if [[ "$prev" == --pages ]]; then a="${x%-*}"; b="${x#*-}"; fi
+        [[ "$x" == --only-include-translated-page ]] && flag=1
+        prev="$x"
+      done
+      for i in $(seq 1 12); do echo "{\"event\": \"start\", \"src\": \"s$i\"}" >> "$dir/requests.jsonl"; done
+      page() {
+        if [[ "$FAKE_TRANSLATE" == 1 && $1 -ge $a && $1 -le $b ]]; then echo "$FAKE_WORD $1"; else echo "Page $1 source"; fi
+      }
+      if [[ "$label" == killed ]]; then
+        [[ "$FAKE_KILLED_PDF" == 1 ]] && page "$a" > "$dir/partial.mono.pdf"
+        sleep 3
+        exit 137
+      fi
+      : > "$dir/out.mono.pdf"
+      if [[ $flag == 1 ]]; then
+        for p in $(seq "$a" "$b"); do page "$p" >> "$dir/out.mono.pdf"; done
+      else
+        for p in $(seq 1 9); do page "$p" >> "$dir/out.mono.pdf"; done
+      fi
+      echo "RESULT label=$label rc=0 seconds=1.0" | tee "$dir/result.txt"
+    elif [[ "$*" == *merge_pdfs.py* ]]; then
+      shift 2
+      out="$1"; shift
+      r="$(runs)"
+      : > "$r/${out#/runs/}"
+      n=0
+      for f in "$@"; do cat "$r/${f#/runs/}" >> "$r/${out#/runs/}"; n=$((n + 1)); done
+      echo "merged $n files -> $out"
+    fi ;;
+  inspect) echo "exited exit=137" ;;
+  *) exit 0 ;;
+esac

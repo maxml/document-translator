@@ -1,0 +1,26 @@
+### probe: volume
+date: 2026-12-11T15:17:43Z
+docker: Docker version 29.7.2, build a7dcaa6
+image: node:24.14.1-slim
+image id: sha256:506a373d9c3389fe9a5d8696acee10b3a3ed74de394af1184b280a1678ca47d5
+volume created: named volume, empty
+fresh volume, write as user 10001: refused (exit 1)
+volume prepared: /data owned by 10001:10001
+container: started, id recorded
+user in container: uid 10001
+### A. a file written, the container killed, the container started again
+written: 33554432 bytes, sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e
+container killed with SIGKILL, state: exited, exit code 137
+container started again, state: running
+read back after restart: sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e
+sha-256 read back equals the one written: yes
+### B. a writer killed in the middle of a write
+write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 138412032 bytes of 1073741824, complete: no
+write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 145752064 bytes
+write through a temporary name, not killed: final name exists: yes, sha-256 equals the expected one: yes
+### C. mutation
+mutant: the write straight to the final name left a partial file at the final name
+guard: the write through a temporary name left nothing at the final name
+### result: every check passed
+container: removed by recorded id
+volume: removed by recorded name

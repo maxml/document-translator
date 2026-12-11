@@ -64,7 +64,8 @@ describe('check.mjs --compare-output compares the quoted numbers with the commit
   });
   const record = (result) => validRecord({
     probe: 'queue-heartbeat',
-    sections: { 'Questions asked and results': TABLE([`| Q1 does a killed worker come back | alpha | ${result} |`]) },
+    sections: { 'Questions asked and results': ['| Question | Option | Result | Output |', '| --- | --- | --- | --- |',
+      `| Q1 does a killed worker come back | alpha | ${result} | run-output.txt:deliveries; run-output.txt:seconds until delivered again |`].join('\n') },
   });
   const compare = (result, extra = probeFiles(), args = ['--compare-output', '0001']) =>
     runTool('check.mjs', ['--json', ...args], { cwd: adrRepo({ records: { [FILE]: record(result) }, probes: [], extra }) });
