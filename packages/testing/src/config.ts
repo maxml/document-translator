@@ -17,6 +17,3 @@ export const RUN_ID_ENV = 'TESTKIT_RUN_ID';
 // (run-watchdog.js) can remove a killed run's containers by label. Ryuk alone cannot be
 // relied on: it is shared machine-wide and prunes only when all its connections are gone.
 export const RUN_LABEL = 'testkit.run-id';
-
-// Bounded wait for the one-off HTTP calls to the RabbitMQ management API.
-export const MANAGEMENT_TIMEOUT_MS = 15_000;

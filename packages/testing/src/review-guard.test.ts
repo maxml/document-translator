@@ -91,7 +91,7 @@ describe('RV8: an internal module loaded by relative path (skipping "exports") i
   it('precondition: the factory and issuer modules exist', () => {
     const names = modules.map((m) => relative(join(packageDir, 'src'), m));
     expect(names).toEqual(
-      expect.arrayContaining(['jwks.ts', 'postgres.ts', 'rabbit.ts']),
+      expect.arrayContaining(['jwks.ts', 'postgres.ts']),
     );
   });
 

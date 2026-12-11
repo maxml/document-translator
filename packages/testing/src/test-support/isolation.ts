@@ -1,7 +1,5 @@
 import { Client } from 'pg';
-import { connect } from 'amqplib';
 import { createIsolatedPostgres } from '../postgres';
-import { createIsolatedRabbit } from '../rabbit';
 import { Barrier } from './barrier';
 
 // Isolation scenarios (criterion 9). Both clients, a and b, run inside ONE test of ONE file,
@@ -51,47 +49,4 @@ export function postgresIsolationScenario(): void {
     expect(own.a).toEqual(['marker-a']);
     expect(own.b).toEqual(['marker-b']);
   });
-}
-
-export function rabbitIsolationScenario(): void {
-  it('two concurrent clients, one vhost each: a message published by the other is not consumable here', async () => {
-    const barrier = new Barrier(2);
-    const got: Record<Side, { first: string | null; left: number }> = {
-      a: { first: 'unset', left: -1 },
-      b: { first: 'unset', left: -1 },
-    };
-    await concurrently(barrier, async (me) => {
-      const handle = await createIsolatedRabbit();
-      const conn = await connect(handle.url);
-      try {
-        const ch = await conn.createChannel();
-        await ch.assertQueue('q', { durable: false });
-        ch.sendToQueue('q', Buffer.from(`msg-${me}`));
-        await barrier.arrive();
-        const first = await waitForMessage(ch, 'q');
-        // Exactly one message in this vhost's queue: the other side's message is not here.
-        const queue = await ch.checkQueue('q');
-        got[me] = { first, left: queue.messageCount };
-      } finally {
-        await conn.close();
-        await handle.close();
-      }
-    });
-    expect(got.a).toEqual({ first: 'msg-a', left: 0 });
-    expect(got.b).toEqual({ first: 'msg-b', left: 0 });
-  });
-}
-
-async function waitForMessage(
-  ch: Awaited<ReturnType<Awaited<ReturnType<typeof connect>>['createChannel']>>,
-  queue: string,
-  timeoutMs = 10_000,
-): Promise<string | null> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const msg = await ch.get(queue, { noAck: true });
-    if (msg) return msg.content.toString();
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return null;
 }

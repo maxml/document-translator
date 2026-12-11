@@ -102,6 +102,16 @@ test('the fixture workspace passes', () => {
   });
 });
 
+test('a lock file with a leading environment document is read from its last document', () => {
+  withWorkspace((f) => {
+    f['pnpm-lock.yaml'] = `lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      '@pnpm/exe':\n        specifier: 12.29.0\n        version: 12.29.0\n\n---\n${f['pnpm-lock.yaml']}`;
+  }, (dir) => {
+    const res = run(dir);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toMatch(/prisma\s+7\.10\.1/);
+  });
+});
+
 test('Prisma 6 fails and the message names prisma and its version', () => {
   withWorkspace((f) => {
     f['pnpm-lock.yaml'] = f['pnpm-lock.yaml'].replace('7.10.1(typescript@6.0.3)', '6.19.0(typescript@6.0.3)');

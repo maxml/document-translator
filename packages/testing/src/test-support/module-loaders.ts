@@ -19,7 +19,6 @@ const LOADERS: Readonly<Record<string, () => Record<string, unknown>>> = {
   'src/jwks.ts': () => require('../jwks') as Record<string, unknown>,
   'src/normalise-image.ts': () => require('../normalise-image') as Record<string, unknown>,
   'src/postgres.ts': () => require('../postgres') as Record<string, unknown>,
-  'src/rabbit.ts': () => require('../rabbit') as Record<string, unknown>,
   'src/run-containers.ts': () => require('../run-containers') as Record<string, unknown>,
   'src/state.ts': () => require('../state') as Record<string, unknown>,
 };

@@ -2,7 +2,7 @@
 // Workspace policy checker: versions, jest projects, queue libraries, compose files.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parse } from 'yaml';
+import { parse, parseAllDocuments } from 'yaml';
 
 const DEP_SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const MANIFEST_SECTIONS = [...DEP_SECTIONS, 'peerDependencies'];
@@ -45,7 +45,10 @@ function readYaml(file, label) {
     return null;
   }
   try {
-    return parse(text) ?? {};
+    // A lock file may open with a document of its own (the package manager itself); the project's
+    // document is the last one.
+    const docs = parseAllDocuments(text).map((d) => d.toJS() ?? {});
+    return docs[docs.length - 1] ?? {};
   } catch (err) {
     bad(label, `invalid YAML (${err.message.split('\n')[0]})`);
     return null;

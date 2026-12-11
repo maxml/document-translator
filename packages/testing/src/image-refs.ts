@@ -24,6 +24,3 @@ function pinnedImage(key: string): string {
 }
 
 export const POSTGRES_IMAGE = pinnedImage('postgres');
-// A fixed full version (not `latest`, not a floating major). The management plugin is part
-// of the image: the per-call vhost is created through its HTTP API.
-export const RABBITMQ_IMAGE = pinnedImage('rabbitmq');

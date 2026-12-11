@@ -2,19 +2,18 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
-import { RabbitMQContainer } from '@testcontainers/rabbitmq';
 import type { StartedTestContainer } from 'testcontainers';
 import { RUN_ID_ENV, RUN_LABEL, STARTUP_TIMEOUT_MS, STATE_FILE_ENV } from './config';
 import { assertTestRuntime } from './guard';
-import { POSTGRES_IMAGE, RABBITMQ_IMAGE } from './image-refs';
+import { POSTGRES_IMAGE } from './image-refs';
 import { createRunState, removeRunState, type Endpoints } from './state';
 
 assertTestRuntime();
 
-// The once-per-run part of the isolation design (spec 4.B): one Postgres container and (when
-// asked) one RabbitMQ container per jest run, started by globalSetup in the jest parent, and
-// their endpoints published to the workers through the run-state file. The per-file isolation
-// (one database / one vhost per call) happens in the workers, see postgres.ts and rabbit.ts.
+// The once-per-run part of the isolation design (spec 4.B): one Postgres container per
+// jest run, started by globalSetup in the jest parent, and its endpoint published to the workers
+// through the run-state file. The per-file isolation (one database per call) happens in the
+// workers, see postgres.ts.
 // Redis is not here: it is one container per call.
 //
 // Ryuk stays on (assertTestRuntime refuses TESTCONTAINERS_RYUK_DISABLED), so a SIGKILLed
@@ -22,7 +21,6 @@ assertTestRuntime();
 
 export interface RunServices {
   postgres?: boolean;
-  rabbit?: boolean;
 }
 
 interface RunHandle {
@@ -94,16 +92,6 @@ export async function startRun(services: RunServices): Promise<void> {
         .start();
       containers.push(postgres);
       endpoints.postgresAdmin = postgres.getConnectionUri();
-    }
-    if (services.rabbit) {
-      const rabbit = await new RabbitMQContainer(RABBITMQ_IMAGE)
-        .withLabels({ [RUN_LABEL]: runId })
-        .withStartupTimeout(STARTUP_TIMEOUT_MS)
-        .start();
-      containers.push(rabbit);
-      const host = rabbit.getHost();
-      endpoints.rabbitAmqp = `amqp://guest:guest@${host}:${rabbit.getMappedPort(5672)}`;
-      endpoints.rabbitManagement = `http://guest:guest@${host}:${rabbit.getMappedPort(15672)}`;
     }
     const state = createRunState(endpoints, runId);
     holder[HANDLE_KEY] = { containers, stateDir: state.dir };

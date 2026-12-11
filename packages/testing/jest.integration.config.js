@@ -4,7 +4,7 @@ const { join } = require('node:path');
  * Integration config: only *.integration.(test|spec).ts, against real containers.
  * The package target runs with `--maxWorkers=2` to bound the load. The isolation tests do not
  * depend on it: both clients of each pair run concurrently inside one test file.
- * globalSetup starts Postgres and RabbitMQ once per run and publishes their endpoints to
+ * globalSetup starts Postgres once per run and publishes its endpoint to
  * the workers; globalTeardown stops them and removes the run-state directory. Absolute
  * paths (not <rootDir>) so the hooks resolve whatever --rootDir a caller passes.
  * @type {import('jest').Config}
