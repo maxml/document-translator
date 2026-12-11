@@ -7,6 +7,7 @@ const db = path.resolve(__dirname, '../db');
 module.exports = {
   transform: { '^.+\\.(t|j)sx?$': ['@swc/jest', require('../testing/swc-options.cjs')] },
   testEnvironment: 'node',
+  coverageProvider: 'istanbul',
   roots: ['<rootDir>/src', '<rootDir>/test'],
   testMatch: ['**/*.int.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
