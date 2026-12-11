@@ -1,0 +1,80 @@
+### probe: queue-transaction
+date: 2026-12-11T10:34:24Z
+node: v24.14.1
+npm: 11.12.1
+docker: Docker version 29.7.2, build a7dcaa6
+postgres image: postgres:19
+postgres image id: sha256:d4bc84774caeb69f85d1453368c340824392d6ca9bca20ba8594b7f47ffa39e2
+### registry read 2026-12-11
+pg-boss: pinned 12.41.0, registry latest 12.41.0
+pg: pinned 8.23.1, registry latest 8.23.1
+@prisma/client: pinned 7.10.1, registry latest 7.10.1
+prisma: pinned 7.10.1, registry latest 8.0.0-rc.42
+load: 16.17
+prisma client generated (prisma 7.10.1)
+load: 15.83
+container: started, id recorded
+queue prepared: qt-tx
+queue prepared: qt-ladder
+queue prepared: qt-delivery
+### A. privileges the application role needs on the queue schema (migration switched off)
+rung 0 (no grants on schema pgboss): start=denied(permission denied for schema pgboss) send=denied(permission denied for schema pgboss) fetch=denied(permission denied for schema pgboss) touch=skipped complete=skipped fail=denied(permission denied for schema pgboss)
+rung 1 (usage on schema): start=denied(permission denied for table version) send=denied(permission denied for table queue) fetch=denied(permission denied for table queue) touch=skipped complete=skipped fail=denied(permission denied for table queue)
+boss error: permission denied for table instance
+rung 2 (plus select on tables): start=ok send=denied(permission denied for table job_common) fetch=denied(permission denied for table job_common) touch=skipped complete=skipped fail=denied(permission denied for table job_common)
+boss error: permission denied for table instance
+rung 3 (plus insert and update on tables): start=ok send=ok fetch=ok touch=ok complete=ok fail=denied(permission denied for table job_common)
+rung 4 (plus delete on tables): start=ok send=ok fetch=ok touch=ok complete=ok fail=ok
+first rung where every operation is ok: 4 (plus delete on tables)
+application role CREATE on schema pgboss: false
+application role EXECUTE on pgboss.job_now(): true
+start as application role with migration on: ok
+pgboss-grants.sql applied as the migrator
+### B. job and ledger row in one transaction
+T1 send and reserve, then roll back: {"jobs":{},"ledger":[]}
+T2 same, commit: {"jobs":{"created":1},"ledger":["reserved@0"]}
+T3 complete response inside the transaction: {"jobs":["d7b59a7b-43f0-48d0-98e2-79bbbddaae3f"],"requested":1,"affected":1,"settled":["d7b59a7b-43f0-48d0-98e2-79bbbddaae3f"]}
+T3 settle and complete, then roll back: {"jobs":{"active":1},"ledger":["reserved@0"]}
+T4 same, commit: {"jobs":{"completed":1},"ledger":["reserved@0","settled@0"]}
+T5 default options, 7 s transaction: failed P2028
+T5 timeout 15000 ms, 7 s transaction: committed
+T5 ledger rows unit-2: 0
+T5 ledger rows unit-3: 1
+T6 error code: P2002
+T6 jobs before and after: {"before":1,"after":1}
+### C. delivery after a worker never completes
+delivery 1: {"worker":"w1","attempt":0}
+delivery 2: {"worker":"w2","attempt":1,"same item":true}
+seconds until delivered again: 5.3
+complete affected: 1
+final state: {"state":"completed","retry_count":1}
+deliveries: 2
+completions: 1
+### D. where the library writes the completion predicates
+library: pg-boss 12.41.0
+read on: 2026-12-11
+source file: node_modules/pg-boss/dist/plans.js
+function completeJobsUpdate: lines 2711 to 2724
+  2711: function completeJobsUpdate(schema, table, includeQueued, fenced) {
+  2712:     return `UPDATE ${schema}.${table}
+  2713:       SET completed_on = ${schema}.job_now(),
+  2714:         state = '${JOB_STATES.completed}',
+  2715:         output = $3::jsonb,
+  2716:         blocked = ${includeQueued ? 'false' : 'blocked'},
+  2717:         pending_dependencies = ${includeQueued ? '0' : 'pending_dependencies'}
+  2718:       WHERE name = $1
+  2719:         AND id = ANY($2::uuid[])
+  2720:         AND ${includeQueued
+  2721:         ? `state < '${JOB_STATES.completed}'`
+  2722:         : `state = '${JOB_STATES.active}'`}
+  2723:         ${fenced ? attemptFence(4) : ''}`;
+  2724: }
+function attemptFence: lines 2680 to 2683
+  2680: function attemptFence(param) {
+  2681:     return `AND state = '${JOB_STATES.active}'
+  2682:         AND (id::text || ':' || retry_count::text) = ANY($${param}::text[])`;
+  2683: }
+attempt form adds a retry_count filter: yes
+bare id form filters on the active state only: yes
+### result: every step exited 0
+container: stopped by recorded id

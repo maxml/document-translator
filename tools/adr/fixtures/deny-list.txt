@@ -1,0 +1,6 @@
+# Fixture deny list: made-up terms, not the real list.
+# commentedterm-zq
+
+/srv/zzfixture-author/work
+zzfixture-codename
+zz.fix+term(1)
