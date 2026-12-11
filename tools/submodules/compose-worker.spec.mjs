@@ -34,7 +34,7 @@ function label(service) {
 
 test('the compose check passes on the compose directory', () => {
   const res = runCheck(join(repo, 'compose'));
-  expect(res.status, res.stdout + res.stderr).toBe(0);
+  expect({ status: res.status, out: res.stdout + res.stderr }).toMatchObject({ status: 0 });
 });
 
 test('the worker declares the named readiness probe and its own container healthcheck', () => {
