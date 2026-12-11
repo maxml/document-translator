@@ -68,9 +68,28 @@ export function copyOfRepo() {
     'pnpm-workspace.yaml',
     'pnpm-lock.yaml',
   );
+  // A sample path registry names paths outside the folders above, and generation checks that they exist.
+  const named = [];
+  for (const path of list.split('\0').filter(Boolean)) {
+    if (!/^docs\/sample-paths\/[^/]+\.json$/.test(path)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(join(repoRoot, path), 'utf8'));
+      for (const entry of Array.isArray(parsed.paths) ? parsed.paths : []) {
+        if (typeof entry === 'string' && entry !== '' && !entry.startsWith('/') && !entry.includes('..')) {
+          named.push(entry);
+        }
+      }
+    } catch {
+      // A registry that cannot be read names nothing; generation reports it.
+    }
+  }
+  const extra = named.length
+    ? git(repoRoot, 'ls-files', '-z', '-co', '--exclude-standard', '--', ...named)
+    : '';
   // Module files and the committed barrels are other tickets' state; the specs add their own.
   const own = (path) => !path.endsWith('.module.ts') && !path.includes('/generated/');
-  for (const path of list.split('\0').filter(Boolean).filter(own)) {
+  const all = [...new Set([...list.split('\0'), ...extra.split('\0')])];
+  for (const path of all.filter(Boolean).filter(own)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     try {
       copyFileSync(join(repoRoot, path), join(dir, path));
