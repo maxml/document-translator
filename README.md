@@ -23,7 +23,11 @@ A clone without `--recurse-submodules` starts the same way: no build reads a sub
 
 Once the stack is healthy, the web application answers on http://localhost:3000, the API on http://localhost:4000 (liveness at `/healthz/live`, readiness at `/healthz/ready`) and the administrator application on http://localhost:3100. Each port is a variable in `.env.example`; change one line when a port is busy. Several copies of the stack can run side by side: give each its own project name with `docker compose -p <name> up --build` and its own ports.
 
-TODO(placeholder): the first-start time and the disk and memory the stack needs, and how to create the first account.
+Footprint: peak memory 285 MB, disk 1659 MB, first build 547 s, measured on 12 cores, 31 GB, Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz.
+
+The three numbers come from `tools/footprint/measure.sh`, which removes this project's containers, volumes and images, builds without the cache, starts the stack and records the result under `docs/evidence/footprint/`. `tools/footprint/measure.sh --check-readme` compares this line with the latest record.
+
+TODO(placeholder): how to create the first account.
 
 ## What it does
 
