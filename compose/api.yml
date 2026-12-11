@@ -1,6 +1,5 @@
 services:
   api:
-    image: document-translator-api
     build:
       context: ..
       dockerfile: apps/api/Dockerfile

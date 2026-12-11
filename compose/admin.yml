@@ -1,6 +1,5 @@
 services:
   admin:
-    image: document-translator-admin
     build:
       context: ..
       dockerfile: apps/admin/Dockerfile
