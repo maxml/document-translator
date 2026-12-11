@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, Inject, Post, UseGuards } from '@nestjs/common';
 import { ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CreateUserInput } from '@document-translator/shared-types';
 import type { CreateUserInput as CreateUserInputDto, User } from '@document-translator/shared-types';
@@ -11,8 +11,10 @@ import {
   validationErrorOpenApiSchema,
 } from '../common/openapi';
 import { parseBody } from '../common/parse-body';
+import { SessionGuard } from '../auth/session.guard';
 
 @ApiTags('users')
+@UseGuards(SessionGuard)
 @Controller('/api/users')
 export class UsersController {
   constructor(@Inject(DATABASE) private readonly database: AppDatabase) {}
@@ -26,6 +28,7 @@ export class UsersController {
       properties: { users: { type: 'array', items: userOpenApiSchema } },
     },
   })
+  @ApiResponse({ status: 401, schema: messageOpenApiSchema })
   async listUsers(): Promise<{ users: User[] }> {
     return { users: await this.database.listUsers() };
   }
@@ -34,6 +37,7 @@ export class UsersController {
   @HttpCode(201)
   @ApiBody({ schema: createUserInputOpenApiSchema })
   @ApiResponse({ status: 201, schema: userOpenApiSchema })
+  @ApiResponse({ status: 401, schema: messageOpenApiSchema })
   @ApiResponse({ status: 400, schema: validationErrorOpenApiSchema })
   @ApiResponse({ status: 409, schema: messageOpenApiSchema })
   async createUser(@Body() body: unknown): Promise<User> {

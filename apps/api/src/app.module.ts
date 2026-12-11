@@ -4,7 +4,7 @@ import { AuthHttpModule } from './auth/auth.module';
 import type { AuthService } from './auth';
 import type { AppDatabase } from './db';
 import { HealthModule } from './health/health.module';
-import { UsersModule } from './accounts/users.module';
+import { UsersModule } from './users/users.module';
 
 export interface AppModuleDeps {
   database: AppDatabase;
