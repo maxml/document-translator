@@ -1,6 +1,6 @@
-{"kind": "dns", "first_t": 1796991498.92, "count": 19, "qname": "lt", "qtype": 1, "server": "127.0.0.11"}
-{"kind": "dns", "first_t": 1796991498.92, "count": 19, "qname": "lt", "qtype": 28, "server": "127.0.0.11"}
-{"kind": "loopback-udp", "first_t": 1796991498.92, "count": 62, "dst": "127.0.0.1"}
-{"kind": "tcp", "first_t": 1796991498.921, "count": 19, "dst": "192.168.112.2", "port": 5000}
-{"kind": "dns", "first_t": 1796991508.887, "count": 12, "qname": "mobile.events.data.microsoft.com", "qtype": 1, "server": "127.0.0.11"}
-{"kind": "dns", "first_t": 1796991508.888, "count": 12, "qname": "mobile.events.data.microsoft.com", "qtype": 28, "server": "127.0.0.11"}
+{"kind": "dns", "first_t": 1796997573.036, "count": 19, "qname": "lt", "qtype": 1, "server": "127.0.0.11"}
+{"kind": "dns", "first_t": 1796997573.036, "count": 19, "qname": "lt", "qtype": 28, "server": "127.0.0.11"}
+{"kind": "loopback-udp", "first_t": 1796997573.036, "count": 62, "dst": "127.0.0.1"}
+{"kind": "tcp", "first_t": 1796997573.036, "count": 19, "dst": "192.168.112.2", "port": 5000}
+{"kind": "dns", "first_t": 1796997584.156, "count": 12, "qname": "mobile.events.data.microsoft.com", "qtype": 28, "server": "127.0.0.11"}
+{"kind": "dns", "first_t": 1796997584.156, "count": 12, "qname": "mobile.events.data.microsoft.com", "qtype": 1, "server": "127.0.0.11"}

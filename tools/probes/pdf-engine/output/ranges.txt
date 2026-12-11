@@ -1,23 +1,15 @@
 ranges: input_pages=9 ranges=1-3,4-6,7-9
-ce90f4ddbaf005ccfe04a18230fa7d28d0439501bf9bdaa0d7ad883462714ec1
-[14:21:22] load average 15.03
-RESULT label=whole rc=0 seconds=150.1
-whole: rc=0 pages=9 seconds=150.1
-[14:23:52] load average 25.43 is not below 20, waiting
-[14:24:12] load average 22.06 is not below 20, waiting
-[14:24:32] load average 18.37
-RESULT label=range-1-3 rc=0 seconds=65.5
-[14:25:38] load average 20.07 is not below 20, waiting
-[14:25:58] load average 16.96
-RESULT label=range-4-6 rc=0 seconds=52.5
-[14:26:51] load average 17.73
-RESULT label=range-7-9 rc=0 seconds=50.2
-range 1-3: rc=0 pages=3 seconds=65.5
-range 4-6: rc=0 pages=3 seconds=52.5
-range 7-9: rc=0 pages=3 seconds=50.2
+RESULT label=whole rc=0 seconds=203.1
+whole: rc=0 pages=9 seconds=203.1
+RESULT label=range-1-3 rc=0 seconds=91.6
+RESULT label=range-4-6 rc=0 seconds=56.5
+RESULT label=range-7-9 rc=0 seconds=58.8
+range 1-3: rc=0 pages=3 seconds=91.6
+range 4-6: rc=0 pages=3 seconds=56.5
+range 7-9: rc=0 pages=3 seconds=58.8
 merged 3 files -> /runs/merged.mono.pdf pages=9
 merged ranges: pages=9
-sum of range seconds=168.2 whole seconds=150.1
+sum of range seconds=206.9 whole seconds=203.1
 pages: whole=9 merged=9 match=yes
 page 1: identical
 page 2: identical
@@ -29,33 +21,17 @@ page 7: identical
 page 8: identical
 page 9: identical
 identical_pages=9 differing_pages=0
-[14:27:43] load average 18.05
-RESULT label=range-noflag rc=0 seconds=55.9
+text_differing_pages=0
+RESULT label=range-noflag rc=0 seconds=73.9
 without_only_include_translated_page: pages=9 translated_pages=3
 untranslated_pages_in_output=6
-[14:28:48] load average 17.98
-[14:29:19] WARNING: docker exec failed for killed
-0433fbe921e54c745cab05dcc375efc72f5f4a6f460fa42e447e30a681233aec
 killed: container_state=exited exit=137
-killed: strings_sent_before_kill=11
+killed: strings_sent_before_kill=10
 killed: output_pdfs=0
 killed: result_file=absent
 killed: files_left=engine.log,requests.jsonl
-[14:29:29] load average 16.28
-RESULT label=cache-1 rc=0 seconds=53.9
-[14:30:23] load average 18.40
-RESULT label=cache-2 rc=0 seconds=32.3
-[14:30:55] load average 17.54
-RESULT label=cache-off rc=0 seconds=63.0
-[14:32:08] load average 23.08 is not below 20, waiting
-[14:32:28] load average 17.91
-RESULT label=cache-fresh-container rc=0 seconds=58.0
-engine_cache: strings_sent first_run=66 second_run_same_container=1 ignore_cache_run=69 first_run_new_container=66
-[14:33:26] ranges probe passed
-[14:33:36] removed container pdfprobe-433861-translator-1 (ce90f4ddbaf005ccfe04a18230fa7d28d0439501bf9bdaa0d7ad883462714ec1)
-[14:33:37] removed container pdfprobe-433861-engine-2 (a75df32ba71e2f5d4c04988fd0a5521bee78f541d698371f1ac871258f1c8d05)
-[14:33:37] removed container pdfprobe-433861-engine-3 (0433fbe921e54c745cab05dcc375efc72f5f4a6f460fa42e447e30a681233aec)
-[14:33:38] removed container pdfprobe-433861-engine-4 (68bd7e0029975cb7a24197e1ea0561399cfbbac0d86494a0b916672dc2c18fa2)
-[14:33:39] removed container pdfprobe-433861-engine-5 (c93301cb3209820b85b1b70d79a61ff555bb1047df608492f7d9155fe84463ff)
-[14:33:39] removed network pdfprobe-433861-ranges (a8df21d2501847d67786dffe6d361edcf06db5875fd023113dbe53e563c24ae4)
-[14:33:39] cleanup: containers=5 networks=1 volumes=0
+RESULT label=cache-1 rc=0 seconds=43.5
+RESULT label=cache-2 rc=0 seconds=35.3
+RESULT label=cache-off rc=0 seconds=42.7
+RESULT label=cache-fresh-container rc=0 seconds=44.8
+engine_cache: strings_sent first_run=66 second_run_same_container=3 ignore_cache_run=69 first_run_new_container=66

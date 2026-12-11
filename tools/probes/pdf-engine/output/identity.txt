@@ -25,7 +25,8 @@ distinct_strings_second=16
 only_in_first=0
 only_in_second=0
 [translator-timeout]
-default_timeout_seconds=59
+default_timeout_seconds=60
+observed_last_tick_seconds=60
 attempts_per_string=3
 engine_exit_code=0
 output_pdf_after_timeout=present
