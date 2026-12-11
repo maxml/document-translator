@@ -2,11 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
 import { findRawColors, scanPackage } from './raw-colors.ts';
 
-const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const packageRoot = join(__dirname, '..');
 const script = join(packageRoot, 'scripts', 'check-no-raw-colors.mjs');
 
 function fixture(files: Record<string, string>): string {

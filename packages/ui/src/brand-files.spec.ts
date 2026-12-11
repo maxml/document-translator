@@ -1,9 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 
-const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const packageRoot = join(__dirname, '..');
 
 // The command of acceptance A5, run on the files git tracks plus the ones about to be added.
 describe('company assets', () => {

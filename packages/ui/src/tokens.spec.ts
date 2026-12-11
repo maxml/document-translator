@@ -1,11 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import { renderStylesheet } from './tokens/stylesheet.ts';
 import { tokens, tokenVariables } from './tokens/tokens.ts';
 
-const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const packageRoot = join(__dirname, '..');
 const stylesheetPath = join(packageRoot, 'src', 'styles.css');
 
 // The custom properties a stylesheet declares, comments removed. A declaration is

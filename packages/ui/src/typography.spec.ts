@@ -1,12 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import * as fontkit from 'fontkit';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import * as typographyStories from './stories/Typography.stories.tsx';
 import { fontFaces, tokens } from './tokens/tokens.ts';
 
-const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const packageRoot = join(__dirname, '..');
+const script = join(packageRoot, 'scripts', 'font-coverage.mjs');
 
 // The 33 letters of the Ukrainian alphabet, lower and upper case, and the apostrophe in both
 // of its common forms.
@@ -15,10 +14,18 @@ const codePoints = [...alphabet, ...alphabet.toUpperCase(), "'", 'ʼ'].map((lett
 
 const weights = [...new Set(Object.values(tokens.fontWeight))];
 
-function openFont(file: string): fontkit.Font {
-  const font = fontkit.openSync(join(packageRoot, file));
-  if ('fonts' in font) throw new Error(`${file} is a collection`);
-  return font;
+interface Coverage {
+  family: string;
+  weight: number;
+  numGlyphs: number;
+  missing: number[];
+}
+
+// The font is read by the parser in scripts/font-coverage.mjs; nothing is rendered.
+function coverage(file: string): Coverage {
+  const result = spawnSync(process.execPath, [script, join(packageRoot, file), codePoints.join(',')], { encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+  return JSON.parse(result.stdout) as Coverage;
 }
 
 describe('typeface', () => {
@@ -32,11 +39,12 @@ describe('typeface', () => {
     for (const weight of weights) {
       const files = fontFaces.filter((face) => face.weight === weight);
       expect(files.length, `no font file for weight ${weight}`).toBeGreaterThan(0);
-      const fonts = files.map((face) => {
+      const results = files.map((face) => {
         expect(existsSync(join(packageRoot, face.file)), `${face.file} is missing`).toBe(true);
-        return openFont(face.file);
+        return coverage(face.file);
       });
-      const missing = codePoints.filter((cp) => !fonts.some((font) => font.hasGlyphForCodePoint(cp)));
+      // a code point is covered when at least one file of that weight has its glyph
+      const missing = codePoints.filter((cp) => results.every((result) => result.missing.includes(cp)));
       expect(
         missing.map((cp) => String.fromCodePoint(cp)),
         `weight ${weight} lacks glyphs`,
@@ -50,11 +58,12 @@ describe('typeface', () => {
     expect(absent).toEqual([]);
   });
 
-  it('the font files are the ones the font faces name: the file is a font of that family and weight', () => {
+  it('the font files are the ones the font faces name: a font of that family and weight', () => {
     for (const face of fontFaces) {
-      const font = openFont(face.file);
-      expect(font.familyName).toBe(face.family);
-      expect(font.numGlyphs).toBeGreaterThan(50);
+      const result = coverage(face.file);
+      expect(result.family).toBe(face.family);
+      expect(result.weight).toBe(face.weight);
+      expect(result.numGlyphs).toBeGreaterThan(50);
     }
   });
 

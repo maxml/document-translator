@@ -1,5 +1,4 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
 import { Alert, BrandName, Button, Dialog, FileDropArea, Footer, Input, ProgressBar, Select, Table, affiliationNotice, brandName } from './index.ts';
 
 const html = (element: React.ReactElement) => renderToStaticMarkup(element);

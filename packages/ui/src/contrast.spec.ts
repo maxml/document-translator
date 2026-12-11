@@ -1,14 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import { checkPairs, contrastRatio } from './contrast.ts';
 import { componentMetas } from './components/registry.ts';
 import { tokens } from './tokens/tokens.ts';
 
-const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const packageRoot = join(__dirname, '..');
 const script = join(packageRoot, 'scripts', 'check-contrast.mjs');
 
 function runCheck(args: string[] = []) {

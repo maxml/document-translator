@@ -1,11 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { componentMetas } from './components/registry.ts';
 import * as ui from './index.ts';
 
 type StoryModule = { default: { title: string; component: unknown } } & Record<string, unknown>;
 
 // Every story file of the package, keyed by the path under src/components.
-const storyModules = import.meta.glob<StoryModule>('./components/*/*.stories.tsx', { eager: true });
+const componentsDir = join(__dirname, 'components');
+const storyModules: Record<string, StoryModule> = {};
+for (const entry of readdirSync(componentsDir, { withFileTypes: true })) {
+  const file = join(componentsDir, entry.name, `${entry.name}.stories.tsx`);
+  if (entry.isDirectory() && existsSync(file)) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    storyModules[`./components/${entry.name}/${entry.name}.stories.tsx`] = require(file) as StoryModule;
+  }
+}
 
 const baseComponents = ['Button', 'Input', 'Select', 'FileDropArea', 'ProgressBar', 'Alert', 'Table', 'Dialog'];
 

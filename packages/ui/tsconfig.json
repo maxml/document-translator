@@ -3,12 +3,12 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"],
+    "types": ["node", "jest"],
     "noEmit": true,
     "declaration": false,
     "sourceMap": false,
     "allowImportingTsExtensions": true,
     "rootDir": "."
   },
-  "include": ["src", "vitest.config.ts"]
+  "include": ["src"]
 }
