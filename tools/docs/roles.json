@@ -1,0 +1,17 @@
+{
+  "memoryFiles": ["memory/projectBrief.md", "memory/systemPatterns.md", "memory/techStack.md", "memory/architecture/README.md"],
+  "architectureFile": "memory/architecture/README.md",
+  "architectureHeadings": ["What this system is", "Components and boundaries", "Seams and modules", "Life of a job", "Invariants", "Where to go for detail"],
+  "statusWords": ["in progress", "done this week", "blocked by", "work in progress", "wip", "todo", "to do", "next up", "this sprint", "in review"],
+  "index": {
+    "file": "docs/README.md",
+    "maxParagraphLines": 3,
+    "sourceTableHeading": "Which source answers which question",
+    "requiredLinks": ["README.md", "memory/architecture/README.md", "docs/backlog/INDEX.md", "CONTRACTS.md", "docs/adr/README.md"],
+    "pending": [{ "prefix": "docs/runbook", "ticket": "DT-063" }, { "prefix": "docs/architecture", "ticket": "DT-003" }]
+  },
+  "rulesFiles": ["AGENTS.md"],
+  "routing": { "heading": "Where to look", "indexLink": "docs/README.md", "copiedRowLimit": 2 },
+  "readme": { "file": "README.md", "ticket": "DT-070", "maxSectionLines": 25, "sections": [{ "heading": "architecture", "requiredLink": "memory/architecture/README.md" }, { "heading": "decisions", "requiredLink": "docs/adr/README.md" }] },
+  "ignore": { "git": ".gitignore", "ai": ".aiignore", "secretHeading": "secret", "buildHeading": "build output" }
+}
