@@ -1,0 +1,20 @@
+[00:00:01] Hello everyone and welcome back to the channel.
+[00:00:04] Today we are going to look at how a small team keeps its release process simple.
+[00:00:09] Before we start, please subscribe and press the bell so that you do not miss the next video.
+[00:00:15] So let us begin.
+[00:00:18] The first thing we did was to write down every step of a release.
+[00:00:23] It sounds boring, but it showed us three steps nobody had owned before.
+[00:00:29] So let us move on.
+[00:00:31] The second thing was to automate the checks that people kept forgetting.
+[00:00:37] Tests, linting and a build of the documentation now run on every change.
+[00:00:44] So let us move on.
+[00:00:46] The third thing was a short release note written by the person who made the change.
+[00:00:52] This takes two minutes and saves an hour of questions later.
+[00:00:58] Thank you.
+[00:01:00] Now a question from the comments about hotfixes.
+[00:01:05] A hotfix follows the same steps, only faster, and never skips the checks.
+[00:01:12] Thank you.
+[00:01:14] That is all for today.
+[00:01:16] Please subscribe and press the bell so that you do not miss the next video.
+[00:01:20] Thank you.
+[00:01:22] See you next time.
