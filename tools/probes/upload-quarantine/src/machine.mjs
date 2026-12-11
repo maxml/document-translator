@@ -160,6 +160,7 @@ export class Machine {
 
   async recover() {
     const out = [];
+    const errors = [];
     const { rows } = await this.db.query("SELECT id, state FROM uploads WHERE state NOT IN ('released','rejected','abandoned') ORDER BY created_at");
     for (const { id, state } of rows) {
       try {
@@ -171,7 +172,7 @@ export class Machine {
           out.push(await this.drive(id));
         }
       } catch (e) {
-        out.push(`failed ${id}: ${e.message}`); // one stuck row is reported and never stops the rows after it
+        errors.push(e); // one stuck row never stops the rows after it; the first error is raised once every row was tried
       }
     }
     // files that are not the bytes of a live upload: the row decides, never the file name alone
@@ -188,6 +189,7 @@ export class Machine {
         }
       }
     }
+    if (errors.length) throw errors[0];
     return out;
   }
 

@@ -22,10 +22,7 @@ if (cmd === 'init') {
   await db.query(SCHEMA);
   out = { ok: true };
 } else if (cmd === 'put') out = await m.put(args[0], args[1]);
-else if (cmd === 'recover') {
-  out = { recovered: await m.recover() };
-  if (out.recovered.some((x) => x.startsWith('failed '))) process.exitCode = 1; // a stuck row is loud, the other rows were still recovered
-}
+else if (cmd === 'recover') out = { recovered: await m.recover() };
 else if (cmd === 'snapshot') out = await m.snapshot();
 else throw new Error(`unknown command ${cmd}`);
 console.log(JSON.stringify(out));
