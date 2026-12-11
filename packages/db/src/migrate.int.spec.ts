@@ -127,7 +127,16 @@ describe('migration step', () => {
     withDb(async (db) => {
       const extra = `await client.query("INSERT INTO seed_proof (name, jobs_seen, who) VALUES ('one-extra', 0, current_user)"); throw new Error('boom');`;
       const root = makeSeedRoot({ one: loader('one', extra) });
-      expectFailed(await step(db, root));
+      const res = await step(db, root);
+      expectFailed(res);
+      // The failure must come from the loader, after the migrations: the schema is there and the loader is named.
+      expect(res.stderr).toContain('one');
+      const client = await connect(db.migratorUrl);
+      try {
+        expect(await tableNames(client)).toContain('jobs');
+      } finally {
+        await client.end();
+      }
       const names = await proofNames(db.migratorUrl);
       expect(names).not.toContain('one');
       expect(names).not.toContain('one-extra');
