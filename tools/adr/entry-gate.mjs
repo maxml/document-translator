@@ -78,12 +78,19 @@ function evenPart(buf) {
 }
 
 // Every text reading of the bytes that could hide a listed term.
+// Proof: a UTF-16 reading encodes any char below U+0100 with a 0x00 byte, so without a NUL only terms with a wider char can match;
+// the NUL-stripped latin1 reading differs from the latin1 reading only when a NUL byte exists.
 function viewsOf(buf) {
+  const hasNul = buf.includes(0);
+  const wide = hasNul || activeTerms().some(({ term }) => /[^\u0000-ÿ]/u.test(term));
   const latin1 = buf.toString('latin1');
-  const views = [buf.toString('utf8'), latin1, latin1.replaceAll('\0', '')];
-  for (const offset of [0, 1]) {
-    const part = evenPart(buf.subarray(offset));
-    views.push(part.toString('utf16le'), Buffer.from(part).swap16().toString('utf16le'));
+  const views = [buf.toString('utf8'), latin1];
+  if (hasNul) views.push(latin1.replaceAll('\0', ''));
+  if (wide) {
+    for (const offset of [0, 1]) {
+      const part = evenPart(buf.subarray(offset));
+      views.push(part.toString('utf16le'), Buffer.from(part).swap16().toString('utf16le'));
+    }
   }
   return [...new Set(views)];
 }
