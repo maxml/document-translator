@@ -7,7 +7,7 @@ declare const fencedBrand: unique symbol;
 
 export type FencedTx = TxLike & { readonly [fencedBrand]: true };
 
-export type LedgerErrorCode = 'unknown_stage' | 'budget_exceeded' | 'not_reserved' | 'job_not_found' | 'invalid_input' | 'not_fenced';
+export type LedgerErrorCode = 'unknown_stage' | 'budget_exceeded' | 'not_reserved' | 'job_not_found' | 'invalid_input' | 'not_fenced' | 'isolation_not_supported';
 
 export class LedgerError extends Error {
   readonly code: LedgerErrorCode;
