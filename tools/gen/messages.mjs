@@ -72,18 +72,9 @@ export async function generate(root) {
     const catalogue = { domain, path, codes: new Set() };
     try {
       const namespace = await jiti.import(join(root, path));
-      for (const name of Object.keys(namespace).sort()) {
-        const value = namespace[name];
-        if (isPlainObject(value) && Object.values(value).every(isPlainObject)) {
-          for (const code of Object.keys(value)) {
-            if (validCode(code)) catalogue.codes.add(code);
-          }
-        } else if (Array.isArray(value)) {
-          for (const item of value) {
-            if (isPlainObject(item) && validCode(item.code)) catalogue.codes.add(item.code);
-          }
-        }
-      }
+      const read = readCodes(namespace, path);
+      for (const code of read.codes) catalogue.codes.add(code);
+      errors.push(...read.errors);
     } catch (error) {
       errors.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -173,3 +164,37 @@ export async function generate(root) {
 }
 
 if (isMain(import.meta.url)) process.exitCode = await runCli('messages', generate);
+
+function readCodes(namespace, path) {
+  const codes = [];
+  const errors = [];
+  const badFormat = 'must be lower case letters, digits and underscores, starting with a letter';
+  for (const name of Object.keys(namespace).sort()) {
+    const value = namespace[name];
+    const where = `${path}: export "${name}"`;
+    if (isPlainObject(value)) {
+      for (const key of Object.keys(value)) {
+        if (!validCode(key)) {
+          errors.push(`${where}: code "${key}" ${badFormat}`);
+        } else if (!isPlainObject(value[key])) {
+          errors.push(`${where}: code "${key}" must map to an object`);
+        } else {
+          codes.push(key);
+        }
+      }
+    } else if (Array.isArray(value) && value.some((item) => isPlainObject(item))) {
+      for (const item of value) {
+        if (!isPlainObject(item)) {
+          errors.push(`${where}: an entry is not an object`);
+        } else if (typeof item.code !== 'string') {
+          errors.push(`${where}: an entry has no code`);
+        } else if (!validCode(item.code)) {
+          errors.push(`${where}: code "${item.code}" ${badFormat}`);
+        } else {
+          codes.push(item.code);
+        }
+      }
+    }
+  }
+  return { codes, errors };
+}
