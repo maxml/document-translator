@@ -24,6 +24,11 @@ export function extractTokens(text, lang) {
   return found.map(({ kind, raw, key }) => ({ kind, raw, key }));
 }
 
+export function extractDigitGroups(text) {
+  const re = /(?<!\d)\d{1,3}(?:[ \u00A0\u202F]\d{3})+(?!\d)|\d+(?:[.,\u00A0\u202F]\d+)*/gu;
+  return [...text.matchAll(re)].map((m) => ({ kind: "digits", raw: m[0], key: m[0].replace(/\D/gu, "") }));
+}
+
 function leftover(a, b) {
   const counts = new Map();
   for (const t of b) counts.set(t.key, (counts.get(t.key) ?? 0) + 1);

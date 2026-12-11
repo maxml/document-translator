@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { makeInput, splitAtWords } from "./lib/generate.mjs";
-import { extractTokens, compareTokens } from "./lib/tokens.mjs";
+import { extractTokens, extractDigitGroups, compareTokens } from "./lib/tokens.mjs";
 
 // Allowed output/input ratio range, as factors of the first sweep row's ratio.
 const RATIO_FACTORS = { min: 0.8, max: 1.25 };
@@ -34,15 +34,18 @@ function scoreRow(text, output, error, reference, source, target) {
   const failed = {
     inputChars: text.length, outputChars: 0, ratio: null, numbersOk: false,
     missing: [], added: [], pass: false, error, inputText: text, outputText: "",
+    digitsOk: false, digitsMissing: [], digitsAdded: [],
   };
   if (error) return failed;
   const ratio = Math.round((output.length / text.length) * 1000) / 1000;
   const cmp = compareTokens(extractTokens(text, source), extractTokens(output, target));
+  const digits = compareTokens(extractDigitGroups(text), extractDigitGroups(output));
   const ref = reference === undefined ? ratio : reference;
   const inRange = ref !== null && ratio >= ref * RATIO_FACTORS.min && ratio <= ref * RATIO_FACTORS.max;
   return {
     ...failed, outputChars: output.length, ratio, numbersOk: cmp.ok, missing: cmp.missing,
-    added: cmp.added, pass: cmp.ok && inRange, error: null, outputText: output,
+    added: cmp.added, digitsOk: digits.ok, digitsMissing: digits.missing, digitsAdded: digits.added,
+    pass: digits.ok && inRange, error: null, outputText: output,
   };
 }
 
@@ -70,7 +73,7 @@ function findLargestPass(sweep, pairs) {
 
 function verdictCells(row) {
   const ratio = row.ratio === null ? "n/a" : row.ratio.toFixed(3);
-  return [row.inputChars, row.outputChars, ratio, row.numbersOk ? "ok" : "lost", row.pass ? "pass" : "fail"];
+  return [row.inputChars, row.outputChars, ratio, row.digitsOk ? "ok" : "lost", row.numbersOk ? "ok" : "lost", row.pass ? "pass" : "fail"];
 }
 
 function formatRow(row, leading) {
@@ -81,11 +84,11 @@ function formatRow(row, leading) {
 function formatReport(sweep, units, largestPass) {
   return [
     "sweep: one request per input, no punctuation",
-    "pair length in out ratio numbers verdict",
+    "pair length in out ratio digits numbers verdict",
     ...sweep.map((r) => formatRow(r, [r.pair, r.length])),
     "",
     "units: the same text cut at word boundaries, one request per unit",
-    "pair unit parts in out ratio numbers verdict",
+    "pair unit parts in out ratio digits numbers verdict",
     ...units.map((r) => formatRow(r, [r.pair, r.unit, r.parts])),
     "",
     ...Object.entries(largestPass).map(([pair, n]) => `largest passing length: ${pair} ${n}`),
