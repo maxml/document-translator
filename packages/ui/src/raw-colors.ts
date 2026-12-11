@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { findNamedColors } from './named-colors.ts';
 
 export interface RawColor {
   line: number;
@@ -40,18 +41,35 @@ function findRawColors(source: string): RawColor[] {
     results.push({ line, value: match.text });
   }
 
-  return results;
+  return [...results, ...findNamedColors(source)].sort((a, b) => a.line - b.line);
 }
 
 const SKIPPED_DIRS = new Set(['node_modules', 'fonts', 'dist', 'coverage', '.git']);
 
-const CHECKED_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.css', '.mdx', '.html']);
+// Every file the package can ship is read except the binary ones: a colour in a .jsx, .mts or .svg
+// file counts as much as one in a .tsx file.
+const BINARY_EXTENSIONS = new Set(
+  [
+    '.woff',
+    '.woff2',
+    '.ttf',
+    '.otf',
+    '.eot',
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.gif',
+    '.webp',
+    '.avif',
+  ].concat(['.ico', '.pdf', '.zip', '.gz', '.map']),
+);
 
 function isSkippedFile(path: string): boolean {
   const base = path.split('/').pop() ?? path;
 
   if (path === 'src/tokens/tokens.ts') return true;
   if (path === 'src/styles.css') return true;
+  if (path === 'src/named-colors.ts') return true;
   if (base.includes('.spec.') || base.includes('.test.')) return true;
 
   return false;
@@ -61,11 +79,8 @@ function shouldCheckFile(path: string): boolean {
   if (isSkippedFile(path)) return false;
 
   const base = path.split('/').pop() ?? path;
-  const lastDot = base.lastIndexOf('.');
-  if (lastDot === -1) return false;
-
-  const ext = base.slice(lastDot);
-  return CHECKED_EXTENSIONS.has(ext);
+  const ext = base.includes('.') ? base.slice(base.lastIndexOf('.')).toLowerCase() : '';
+  return !BINARY_EXTENSIONS.has(ext);
 }
 
 function scanDirectory(dir: string, root: string, results: RawColorInFile[]): void {
