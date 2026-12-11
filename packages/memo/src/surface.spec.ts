@@ -86,7 +86,9 @@ describe('memo package surface', () => {
   it('no production file gives the lease or the polling interval a default or compares it with another duration', () => {
     const dflt = /(leaseMs|pollIntervalMs)\s*(\?\?|\|\||=)\s*[0-9]/;
     const other = /MEMO_CLAIM_LEASE|ENGINE_TIMEOUT|ENGINE_RETRIES|engineCall|QUEUE_EXPIRY|loadDeadlines/;
-    for (const [name, text] of sources()) {
+    const files = sources();
+    expect(files.map(([name]) => name)).toContain('packages/memo/src/index.ts');
+    for (const [name, text] of files) {
       expect({ name, hit: dflt.test(text) }).toEqual({ name, hit: false });
       expect({ name, hit: other.test(text) }).toEqual({ name, hit: false });
     }

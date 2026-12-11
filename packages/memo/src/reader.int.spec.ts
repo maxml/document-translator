@@ -112,10 +112,7 @@ describe('memo reader', () => {
 
   it('the memo tables hold no account or job id', async () => {
     const result = await env.admin.query(
-      `SELECT table_name, column_name`,
-      `FROM information_schema.columns`,
-      `WHERE table_schema = current_schema()`,
-      `AND table_name IN ('translation_memo', 'translation_memo_claim')`,
+      `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('translation_memo', 'translation_memo_claim')`,
     );
     const columns: { table_name: string; column_name: string }[] = result.rows;
     const memoColumns = columns.filter((column: { table_name: string }) => column.table_name === 'translation_memo').map((column: { column_name: string }) => column.column_name);
@@ -133,17 +130,17 @@ describe('memo reader', () => {
     );
     const beforeColumns = beforeResult.rows.map((row: { column_name: string }) => row.column_name);
     try {
-      await expect(app.$executeRawUnsafe('ALTER TABLE translation_memo ADD COLUMN extra_c int')).rejects.toThrow();
-      await expect(app.$executeRawUnsafe('ALTER TABLE translation_memo_claim ADD COLUMN extra_c int')).rejects.toThrow();
-      await expect(app.$executeRawUnsafe('DROP TABLE translation_memo_claim')).rejects.toThrow();
+      const refused = /must be owner|permission denied/i;
+      await expect(app.$executeRawUnsafe('ALTER TABLE translation_memo ADD COLUMN extra_c int')).rejects.toThrow(refused);
+      await expect(app.$executeRawUnsafe('ALTER TABLE translation_memo_claim ADD COLUMN extra_c int')).rejects.toThrow(refused);
+      await expect(app.$executeRawUnsafe('DROP TABLE translation_memo_claim')).rejects.toThrow(refused);
       const afterResult = await env.admin.query(
         `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'translation_memo' ORDER BY ordinal_position`,
       );
       const afterColumns = afterResult.rows.map((row: { column_name: string }) => row.column_name);
       expect(afterColumns).toEqual(beforeColumns);
       const exists = await env.admin.query(
-        `SELECT count(*)::int AS n FROM information_schema.tables`,
-        `WHERE table_schema = current_schema() AND table_name = $1`,
+        `SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = $1`,
         ['translation_memo_claim'],
       );
       expect(Number(exists.rows[0].n)).toBe(1);
