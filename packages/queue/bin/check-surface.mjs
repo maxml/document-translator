@@ -85,7 +85,8 @@ function main() {
   const violations = [];
   for (const full of walk(root)) {
     const rel = path.relative(root, full).split(path.sep).join('/');
-    if (rel === SELF || isTestFile(rel)) continue;
+    // Research probes call the library on purpose and ship nothing (conductor decision).
+    if (rel === SELF || isTestFile(rel) || rel.startsWith('tools/probes/')) continue;
     const specs = specifiers(fs.readFileSync(full, 'utf8'));
     if (rel !== BOSS && specs.some(isPgBoss)) {
       violations.push({ file: rel, rule: 'queue-library-import' });
