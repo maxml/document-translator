@@ -5,6 +5,7 @@ include:
   - compose/postgres.yml
   - compose/migrate.yml
   - compose/api.yml
+  - compose/worker.yml
   - compose/web.yml
   - compose/storybook.yml
   - compose/volumes.yml
