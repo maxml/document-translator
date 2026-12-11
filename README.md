@@ -4,15 +4,13 @@ A service that takes a document in one language and gives the same document back
 
 It is an assessment project for Stark Future and is not affiliated with Stark Future.
 
-> Status: nothing below is implemented yet. This README describes the design and is rewritten as each part lands. Every section that is not yet true starts with the marker `TODO(placeholder)`, and no marker is left at submission. What exists in this repository today: the assessment brief, the backlog under `docs/backlog/` and the decision log in `DECISIONS.md`. The research and the probes behind the decisions are being moved in.
+> Status: nothing below is implemented yet. This README describes the design and is rewritten as each part lands. Every section that is not yet true starts with the marker `TODO(placeholder)`, and no marker is left at submission. What exists in this repository today: the stack skeleton that starts with one command (web, API, worker and administrator application, with PostgreSQL), the assessment brief, the backlog under `docs/backlog/` and the decision log in `DECISIONS.md`. The research and the probes behind the decisions are being moved in.
 
 ## Who this is for
 
 People who publish the same YouTube channel in several languages: one video, one channel per language. Their document is the transcript. They give a file (or, if that part ships, a video link), choose a language, and get the same document back with timestamps kept, so the text can go back onto the video. PDF is supported because the brief requires it and because the same people translate scripts and briefs.
 
 ## Start it
-
-TODO(placeholder): there is no compose file yet, so these commands do not work today. They are the intended start.
 
 ```
 git clone --recurse-submodules <repository url>
@@ -21,9 +19,11 @@ cp .env.example .env        # put your OpenAI API key into OPENAI_API_KEY
 docker compose up --build
 ```
 
-A clone without `--recurse-submodules` starts the same way: the stack pulls its engines as images pinned by digest, and the submodule holds the matching source of the PDF engine for audit and licence. The start also works without the copy of `.env.example`; the copy is where the OpenAI key goes.
+A clone without `--recurse-submodules` starts the same way: no build reads a submodule directory, and the submodule holds the source of the PDF engine for audit and licence. The start also works without the copy of `.env.example`, because every service loads `.env.example` first and `.env` after it when present. The copy is where the OpenAI key goes. With the key empty the stack starts, and the readiness endpoint of the API reports the provider key as degraded.
 
-Still to be written here: the addresses of the web application, the API, the administrator application and Storybook; the first-start time and the disk and memory the stack needs; how to create the first account.
+Once the stack is healthy, the web application answers on http://localhost:3000, the API on http://localhost:4000 (liveness at `/healthz/live`, readiness at `/healthz/ready`) and the administrator application on http://localhost:3100. Each port is a variable in `.env.example`; change one line when a port is busy. Several copies of the stack can run side by side: give each its own project name with `docker compose -p <name> up --build` and its own ports.
+
+TODO(placeholder): the first-start time and the disk and memory the stack needs, and how to create the first account.
 
 ## What it does
 
