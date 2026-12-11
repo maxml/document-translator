@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": false,
+    "types": ["node", "jest"],
+    "paths": {
+      "@document-translator/db": ["../db/src/index.ts"],
+      "@document-translator/config": ["../config/src/index.ts"],
+      "@document-translator/ledger": ["../ledger/src/index.ts"],
+      "@document-translator/ledger/fencing": ["../ledger/src/fencing.ts"]
+    }
+  },
+  "include": ["src/**/*", "test/**/*"],
+  "exclude": ["node_modules"]
+}

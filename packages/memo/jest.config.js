@@ -1,0 +1,27 @@
+/** Test config of the memo package. It reuses the throwaway PostgreSQL of the database package (prisma generate, container started and stopped by its recorded id). */
+const path = require('node:path');
+
+const src = (name) => path.resolve(__dirname, '..', name, 'src');
+
+/** @type {import('jest').Config} */
+module.exports = {
+  transform: { '^.+\\.(t|j|mj)sx?$': ['@swc/jest', require('../testing/swc-options.cjs')] },
+  transformIgnorePatterns: [],
+  coverageProvider: 'istanbul',
+  testEnvironment: 'node',
+  roots: ['<rootDir>/src', '<rootDir>/test'],
+  testMatch: ['**/*.spec.ts'],
+  moduleFileExtensions: ['ts', 'js', 'mjs', 'json'],
+  moduleNameMapper: {
+    '^@document-translator/db$': path.join(src('db'), 'index.ts'),
+    '^@document-translator/db/errors$': path.join(src('db'), 'errors.ts'),
+    '^@document-translator/config$': path.join(src('config'), 'index.ts'),
+    '^@document-translator/ledger/fencing$': path.join(src('ledger'), 'fencing.ts'),
+    '^@document-translator/ledger$': path.join(src('ledger'), 'index.ts'),
+    '^@document-translator/queue$': path.join(src('queue'), 'index.ts'),
+  },
+  globalSetup: path.join(src('db'), '../bin/jest-global-setup.js'),
+  globalTeardown: path.join(src('db'), '../test/global-teardown.js'),
+  testTimeout: 120000,
+  clearMocks: true,
+};
