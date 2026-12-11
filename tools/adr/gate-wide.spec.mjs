@@ -6,7 +6,8 @@ import { makeTree, cleanupTrees, runTool, writeFiles } from './testkit.mjs';
 
 after(cleanupTrees);
 
-const WIDE = 'ззфікстура';
+// Written as code points so this source file holds no text outside the Latin script.
+const WIDE = String.fromCodePoint(0x437, 0x437, 0x444, 0x456, 0x43a, 0x441, 0x442, 0x443, 0x440, 0x430);
 
 function gate(files) {
   const dir = makeTree({ 'deny.txt': `# made-up fixture term\n${WIDE}\n` });
