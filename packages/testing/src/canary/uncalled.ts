@@ -7,6 +7,11 @@
 // provider the hint is not read: the report then also holds the inner `neverCalled`, which comes first
 // and is called, and the canary's verdict (first `neverCalled` must have count 0) turns red.
 
+import { assertTestRuntime } from '../guard';
+
+// Like every module of this package, the canary refuses to load outside a test run.
+assertTestRuntime();
+
 /* istanbul ignore next */
 function hiddenFromIstanbul(): number {
   function neverCalled(): number {
