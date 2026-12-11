@@ -90,13 +90,14 @@ describe('with a fixture deny list that holds a comment line and a blank line', 
     assert.ok(firstSha.startsWith(finding.commit));
   });
 
-  it('a term on another branch is refused', async () => {
+  // Adjusted in review round 2 to the conductor's scope decision: the branch is judged because it is named.
+  it('a term on another branch is refused when that branch is named', async () => {
     const { dir } = await newRepo({ 'a.txt': 'harmless\n' });
     await git(dir, 'checkout', '-b', 'side');
     await writeFiles(dir, { 'b.txt': `${TERMS.name}\n` });
     const sideSha = await commitAll(dir, 'add term on side');
     await git(dir, 'checkout', 'main');
-    const result = await runTool('entry-gate.mjs', ['--json', '--history'], { cwd: dir, env: gateEnv });
+    const result = await runTool('entry-gate.mjs', ['--json', '--history', '--ref=main', '--ref=side'], { cwd: dir, env: gateEnv });
     assert.equal(result.code, 1);
     assert.equal(result.json.findings.length, 1);
     assert.equal(result.json.findings[0].rule, 'private-name');

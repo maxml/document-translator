@@ -1,0 +1,46 @@
+### probe: queue-heartbeat
+date: 2026-12-11T10:37:45Z
+node: v24.14.1
+npm: 11.12.1
+docker: Docker version 29.7.2, build a7dcaa6
+postgres image: postgres:19
+postgres image id: sha256:d4bc84774caeb69f85d1453368c340824392d6ca9bca20ba8594b7f47ffa39e2
+### registry read 2026-12-11
+pg-boss: pinned 12.41.0, registry latest 12.41.0
+pg: pinned 8.23.1, registry latest 8.23.1
+load: 21.12
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load: 19.40
+container: started, id recorded
+queue schema migrated
+application role granted on the queue schema
+load: 19.44
+### heartbeat probe (HEARTBEAT=off)
+heartbeat: off
+expiry window seconds: 10
+handler seconds: 30
+queue options: {"retryLimit":3,"retryDelay":0,"expireInSeconds":10}
+deliveries: 3
+handlers finished: 1
+item after the run: {"state":"active","retry_count":2}
+FAIL: the live handler was delivered 3 times
+worker killed with: SIGKILL
+delivered again to the second worker: {"attempt":1}
+seconds until delivered again: 10.5
+FAILED: heartbeat
+container: stopped by recorded id
