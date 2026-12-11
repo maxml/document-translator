@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { connect, createTestDatabase, loadDb, migratedDatabase, runMigrationStep, withClient } from '../test/helpers/database';
 import { repoRoot } from '../test/helpers/env';
-import { eventRows, insertJob, jobRow, tableNames } from '../test/helpers/rows';
+import { ensureAccount, eventRows, insertJob, jobRow, tableNames } from '../test/helpers/rows';
 
 type Db = Awaited<ReturnType<typeof migratedDatabase>>;
 type Conn = Awaited<ReturnType<typeof connect>>;
@@ -49,7 +49,7 @@ describe('review r1: the app role cannot bypass the job rules', () => {
     'a job that app stores in the terminal state %s has a terminal event, or the row is refused',
     async (state) => {
       const key = crypto.randomBytes(8).toString('hex');
-      const account = crypto.randomUUID();
+      const account = await ensureAccount(app, crypto.randomUUID());
       const res = await outcome(insertJob(app, { state, idempotency_key: key, account_id: account, error_code: state === 'failed' ? 'x' : null }));
       const rows = (await mig.query('SELECT id FROM jobs WHERE account_id = $1 AND idempotency_key = $2', [account, key])).rows;
       if (res !== 'ok') {

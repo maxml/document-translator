@@ -32,13 +32,21 @@ ALTER TABLE public.jobs
   ADD CONSTRAINT jobs_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.accounts (id);
 
 -- Limit app to the operations needed by authentication.
-REVOKE ALL ON public.accounts, public.sessions FROM PUBLIC, app;
+DO $$
+DECLARE
+  v_app text := public.dt_app_role();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_app) THEN
+    RAISE EXCEPTION 'application role "%" does not exist', v_app
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
 
-GRANT SELECT ON public.accounts TO app;
-GRANT INSERT (
-  id, email, password_hash, created_at
-) ON public.accounts TO app;
-GRANT SELECT, INSERT, DELETE ON public.sessions TO app;
+  EXECUTE format('REVOKE ALL ON public.accounts, public.sessions FROM PUBLIC, %I', v_app);
+  EXECUTE format('GRANT SELECT ON public.accounts TO %I', v_app);
+  EXECUTE format('GRANT INSERT (id, email, password_hash, created_at) ON public.accounts TO %I', v_app);
+  EXECUTE format('GRANT SELECT, INSERT, DELETE ON public.sessions TO %I', v_app);
+END;
+$$;
 
 -- Serialize first-administrator creation.
 CREATE FUNCTION public.create_first_admin(
@@ -70,4 +78,15 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.create_first_admin(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.create_first_admin(text, text) TO app;
+DO $$
+DECLARE
+  v_app text := public.dt_app_role();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_app) THEN
+    RAISE EXCEPTION 'application role "%" does not exist', v_app
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  EXECUTE format('GRANT EXECUTE ON FUNCTION public.create_first_admin(text, text) TO %I', v_app);
+END;
+$$;
