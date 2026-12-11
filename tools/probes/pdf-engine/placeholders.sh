@@ -14,7 +14,7 @@ engine_run "$eng" placeholders /fixtures/paper.pdf
 claim_runs "$eng"
 
 run="$RUNS_DIR/placeholders"
-rc="$(grep -o -E 'rc=[0-9]+' "$run/result.txt" 2> /dev/null | head -n 1 | cut -d= -f2 || true)"
+rc="$(grep -o -E 'rc=[0-9]+' "$run/result.txt" 2> /dev/null | awk '!seen {print; seen=1}' | cut -d= -f2 || true)"
 if [ "$rc" != "0" ]; then
   log "engine run failed or rc unknown (rc=${rc:-none})"
   exit 1

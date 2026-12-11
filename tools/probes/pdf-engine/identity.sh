@@ -6,10 +6,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 RI="$HELPERS/report-identity.mjs"
 IDF="$OUT_DIR/identity.txt"
 emit() { printf '%s\n' "$*" | tee -a "$IDF"; }
-rc_of() { sed -n 's/.*rc=\([0-9]*\).*/\1/p' "$RUNS_DIR/$1/result.txt" | head -n1; }
+rc_of() { sed -n 's/.*rc=\([0-9]*\).*/\1/p' "$RUNS_DIR/$1/result.txt" | awk '!seen {print; seen=1}'; }
 has_pdf() { compgen -G "$RUNS_DIR/$1/*.pdf" >/dev/null; }
 num_max() { awk -F= -v k="$2" '$1==k && $2+0>m {m=$2+0} END{print m+0}' <<<"$1"; }
-field1() { sed -n "s/^$2=//p" <<<"$1" | head -n1; }
+field1() { sed -n "s/^$2=//p" <<<"$1" | awk '!seen {print; seen=1}'; }
 
 ENGINE_ENV=()
 mkdir -p "$OUT_DIR" "$SAMPLES_DIR/identity"
@@ -48,7 +48,7 @@ emit "attempts_per_string=$(num_max "$t" attempts)"
 emit "engine_exit_code=$(rc_of timeout-default)"
 pdf=absent; has_pdf timeout-default && pdf=present
 emit "output_pdf_after_timeout=$pdf"
-mono=$(compgen -G "$d/*.mono.pdf" | sort | head -n1 || true)
+mono=$(compgen -G "$d/*.mono.pdf" | sort | awk '!seen {print; seen=1}' || true)
 if [[ -z "$mono" ]]; then what="no output"
 else
   n=$(pdftotext -enc UTF-8 "$mono" - 2>/dev/null | LC_ALL=C.UTF-8 grep -c -P '[\x{0400}-\x{04FF}]' || true)
@@ -74,7 +74,7 @@ rc300=$(rc_of timeout-300); rc301=$(rc_of timeout-301)
 ok="not confirmed"
 if [[ "$rc300" == 0 ]] && has_pdf timeout-300 && { [[ "$rc301" != 0 ]] || ! has_pdf timeout-301; }; then ok=300; fi
 emit "largest_value_accepted=$ok"
-msg=$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$RUNS_DIR/timeout-301/engine.log" 2>/dev/null | grep -m1 -E 'less than or equal|300|Input should be' | tr '\t' ' ' | LC_ALL=C tr -cd '\40-\176' | tr -s ' ' | sed 's/^ //;s/ $//' | cut -c1-110 || true)
+msg=$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$RUNS_DIR/timeout-301/engine.log" 2>/dev/null | awk '/less than or equal|300|Input should be/ && !seen {print; seen=1}' | tr '\t' ' ' | LC_ALL=C tr -cd '\40-\176' | tr -s ' ' | sed 's/^ //;s/ $//' | cut -c1-110 || true)
 emit "value_301_message=${msg:-none}"
 
 # Part C

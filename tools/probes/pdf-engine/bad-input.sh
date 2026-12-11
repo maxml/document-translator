@@ -28,11 +28,11 @@ count_pdfs() {
 message() {
   local c l
   c=$(clean_log "$1")
-  l=$(printf '%s\n' "$c" | grep -m1 'Error details: ' || true)
+  l=$(printf '%s\n' "$c" | awk '/Error details: / && !seen {print; seen=1}' || true)
   if [ -n "$l" ]; then
     l=$(printf '%s\n' "${l#*Error details: }" | sed -E 's/ {2,}.*$//')
   else
-    l=$(printf '%s\n' "$c" | grep -i -m1 -E 'MuPDF error|cannot|failed to|encrypted|invalid' || true)
+    l=$(printf '%s\n' "$c" | awk 'tolower($0) ~ /mupdf error|cannot|failed to|encrypted|invalid/ && !seen {print; seen=1}' || true)
     l=$(printf '%s\n' "$l" | sed -E 's/^\[[^]]*\] *//; s/^ *(ERROR|WARNING|INFO) *//; s/ {2,}.*$//')
   fi
   l=$(printf '%s\n' "$l" | tr -s '[:space:]' ' ' | sed 's/^ *//; s/ *$//' \
@@ -68,9 +68,9 @@ engine_run_default "$eng" default-translator /fixtures/tiny.pdf
 claim_runs "$eng"
 
 dlog=$(clean_log default-translator)
-name=$(printf '%s\n' "$dlog" | sed -n '/Using translation engine: /{s/.*Using translation engine: *//;s/[[:space:]].*//;p;q}' \
+name=$(printf '%s\n' "$dlog" | sed -n '/Using translation engine: /{s/.*Using translation engine: *//;s/[[:space:]].*//;p}' | awk '!seen {print; seen=1}' \
   | LC_ALL=C tr -cd '\40-\176')
-warn=$(printf '%s\n' "$dlog" | sed -n '/No translation engine selected, /{s/.*No translation engine selected, //;s/  .*$//;p;q}' \
+warn=$(printf '%s\n' "$dlog" | sed -n '/No translation engine selected, /{s/.*No translation engine selected, //;s/  .*$//;p}' | awk '!seen {print; seen=1}' \
   | LC_ALL=C tr -cd '\40-\176' | sed 's/^ *//; s/ *$//')
 
 emit "default_translator=${name:-unknown}"
