@@ -1,0 +1,6 @@
+{
+  "pdf_size_limit": "This PDF is larger than your plan allows.",
+  "text_size_limit": "This text file is larger than your plan allows.",
+  "pdf_pages_limit": "This PDF has more pages than your plan allows.",
+  "translations_at_once_limit": "You already have as many translations in progress as your plan allows. Wait for a translation in progress to finish, then try again."
+}
