@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1.7
+# Build with: docker build -f apps/worker/Dockerfile -t document-translator-worker .
+# (the build context must be the repository root)
+
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
+RUN corepack enable
+WORKDIR /repo
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter worker build
+# Pruned production deployment: production dependencies only, no repository source.
+RUN pnpm --filter worker deploy --prod /out
+
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runner
+# Run as an unprivileged user; the application bundle stays root-owned and read-only.
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=4100
+COPY --from=builder /out/node_modules ./node_modules
+COPY --from=builder /out/package.json ./package.json
+COPY --from=builder /repo/apps/worker/dist ./dist
+USER app:app
+EXPOSE 4100
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4100)+'/healthz/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/index.js"]

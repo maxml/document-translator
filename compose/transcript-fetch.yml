@@ -1,0 +1,2 @@
+# Empty on purpose: the ticket that adds the transcript fetcher fills this fragment.
+services: {}

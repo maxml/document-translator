@@ -1,0 +1,73 @@
+### probe: stale-worker (mode: full)
+date: 2026-12-11T10:41:39Z
+node: v24.14.1
+npm: 11.12.1
+docker: Docker version 29.7.2, build a7dcaa6
+postgres image: postgres:19
+postgres image id: sha256:d4bc84774caeb69f85d1453368c340824392d6ca9bca20ba8594b7f47ffa39e2
+### registry read 2026-12-11
+pg-boss: pinned 12.41.0, registry latest 12.41.0
+pg: pinned 8.23.1, registry latest 8.23.1
+@prisma/client: pinned 7.10.1, registry latest 7.10.1
+prisma: pinned 7.10.1, registry latest 8.0.0-rc.42
+load: 10.93
+prisma client generated
+load: 12.83
+container: started, id recorded
+queue schema migrated
+application role granted on the queue schema
+load: 28.42
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+### fence on (check=on lock=on count=on)
+  PASS  S1 other worker already completed: B fetched the item at the next attempt {"a":0,"b":1}
+  PASS  S1 other worker already completed: B completed the item {"state":"completed","by":"B"}
+  PASS  S1 other worker already completed: the stale worker wrote no second settled row ["reserved@0","reserved@1","settled@1"]
+  PASS  S1 other worker already completed: the item is still completed by B {"by":"B"}
+  PASS  S1 other worker already completed: the refusal is stale_attempt and names both attempts {"ev":"refused","role":"A","step":"settled","code":"stale_attempt","message":"stale_attempt: held attempt 0, queue row at attempt 1 (state completed)"}
+  PASS  S2 other worker fetched and is still running: B holds the item active at the next attempt {"state":"active","retry":1,"b":1}
+  PASS  S2 other worker fetched and is still running: the stale worker wrote no settled row ["reserved@0","reserved@1"]
+  PASS  S2 other worker fetched and is still running: the item is still active at B's attempt after A resumed {"state":"active","retry":1,"b":1}
+  PASS  S2 other worker fetched and is still running: the refusal is stale_attempt and names both attempts {"ev":"refused","role":"A","step":"settled","code":"stale_attempt","message":"stale_attempt: held attempt 0, queue row at attempt 1 (state active)"}
+  PASS  S2 other worker fetched and is still running: B finished: one settled row and the item completed by B {"state":"completed","by":"B","events":["reserved@0","reserved@1","settled@1"]}
+  PASS  I interleaved: the stale worker is stopped inside its write transaction: one delivery 1
+  PASS  I interleaved: the stale worker is stopped inside its write transaction: one external call 1
+  PASS  I interleaved: the stale worker is stopped inside its write transaction: no stale settled row committed while the item is active at another attempt ["reserved@0","settled@0"]
+  PASS  I interleaved: the stale worker is stopped inside its write transaction: at most one settled row at the end {"state":"retry","events":["reserved@0","settled@0"]}
+fence on: {"pass":14,"red":0}
+### fence off (check=off lock=off count=off)
+  PASS  S1 other worker already completed: B fetched the item at the next attempt {"a":0,"b":1}
+  PASS  S1 other worker already completed: B completed the item {"state":"completed","by":"B"}
+  RED   S1 other worker already completed: the stale worker wrote no second settled row ["reserved@0","reserved@1","settled@1","settled@0"]
+  PASS  S1 other worker already completed: the item is still completed by B {"by":"B"}
+  RED   S1 other worker already completed: the refusal is stale_attempt and names both attempts null
+  PASS  S2 other worker fetched and is still running: B holds the item active at the next attempt {"state":"active","retry":1,"b":1}
+  RED   S2 other worker fetched and is still running: the stale worker wrote no settled row ["reserved@0","reserved@1","settled@0"]
+  PASS  S2 other worker fetched and is still running: the item is still active at B's attempt after A resumed {"state":"active","retry":1,"b":1}
+  RED   S2 other worker fetched and is still running: the refusal is stale_attempt and names both attempts null
+  RED   S2 other worker fetched and is still running: B finished: one settled row and the item completed by B {"state":"completed","by":"B","events":["reserved@0","reserved@1","settled@0","settled@1"]}
+  RED   I interleaved: the stale worker is stopped inside its write transaction: one delivery 2
+  RED   I interleaved: the stale worker is stopped inside its write transaction: one external call 2
+  RED   I interleaved: the stale worker is stopped inside its write transaction: no stale settled row committed while the item is active at another attempt ["reserved@0","reserved@1","settled@1","settled@0"]
+  RED   I interleaved: the stale worker is stopped inside its write transaction: at most one settled row at the end {"state":"completed","events":["reserved@0","reserved@1","settled@1","settled@0"]}
+fence off: {"pass":5,"red":9}
+verdict: fence on is green and fence off is red
+### result: probe exited 0
+container: stopped by recorded id

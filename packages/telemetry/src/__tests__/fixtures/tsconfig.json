@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Bundler",
+    "target": "ES2022",
+    "useDefineForClassFields": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "paths": {
+      "@document-translator/logger": ["../../../../logger/src/index.ts"],
+      "@document-translator/shared-types": ["../../../../shared-types/src/index.ts"]
+    },
+    "noUncheckedSideEffectImports": false,
+    "types": ["*"]
+  }
+}

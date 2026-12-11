@@ -1,0 +1,25 @@
+{
+  "name": "testing",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/testing/src",
+  "projectType": "library",
+  "tags": ["type:testing", "scope:testing"],
+  "targets": {
+    "coverage-canary": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "packages/testing",
+        "command": "node coverage-canary.mjs"
+      },
+      "cache": false
+    },
+    "test:integration": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "packages/testing",
+        "command": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.integration.config.js --maxWorkers=2"
+      },
+      "cache": false
+    }
+  }
+}

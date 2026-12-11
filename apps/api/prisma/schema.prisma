@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // The connection URL lives in prisma.config.ts (Migrate) and in the driver adapter (client).
+  // In production, use sslmode=require/verify-ca/verify-full.
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  passwordHash String?
+  createdAt DateTime @default(now())
+}
+
+model AuthSession {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  provider  String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model AuthAccount {
+  id                String   @id @default(uuid())
+  provider          String
+  providerAccountId String
+  userId            String
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+}
+

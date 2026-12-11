@@ -1,0 +1,15 @@
+{
+  "header": {
+    "brand": "Document Translator"
+  },
+  "home": {
+    "title": "Document Translator",
+    "subtitle": "Типобезпечний повностековий монорепозиторій",
+    "apiHealthTitle": "Стан API",
+    "apiReachable": "Статус: {status}",
+    "apiUnreachable": "API недоступний"
+  },
+  "apiHealth": {
+    "liveTitle": "Стан API (наживо)"
+  }
+}
