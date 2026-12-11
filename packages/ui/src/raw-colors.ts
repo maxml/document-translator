@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface RawColor {
   line: number;
@@ -12,8 +12,8 @@ export interface RawColorInFile extends RawColor {
 
 const HEX_COLOR = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-zA-Z_-])/g;
 
-const COLOR_FUNCS = "rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch";
-const FUNC_CALL = new RegExp(`(?<![0-9a-zA-Z_-])(${COLOR_FUNCS})\\s*\\(`, "gi");
+const COLOR_FUNCS = 'rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch';
+const FUNC_CALL = new RegExp(`(?<![0-9a-zA-Z_-])(${COLOR_FUNCS})\\s*\\(`, 'gi');
 
 function findRawColors(source: string): RawColor[] {
   const matches: Array<{ index: number; text: string }> = [];
@@ -43,16 +43,16 @@ function findRawColors(source: string): RawColor[] {
   return results;
 }
 
-const SKIPPED_DIRS = new Set(["node_modules", "fonts", "dist", "coverage", ".git"]);
+const SKIPPED_DIRS = new Set(['node_modules', 'fonts', 'dist', 'coverage', '.git']);
 
-const CHECKED_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".mdx", ".html"]);
+const CHECKED_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.css', '.mdx', '.html']);
 
 function isSkippedFile(path: string): boolean {
-  const base = path.split("/").pop() ?? path;
+  const base = path.split('/').pop() ?? path;
 
-  if (path === "src/tokens/tokens.ts") return true;
-  if (path === "src/styles.css") return true;
-  if (base.includes(".spec.") || base.includes(".test.")) return true;
+  if (path === 'src/tokens/tokens.ts') return true;
+  if (path === 'src/styles.css') return true;
+  if (base.includes('.spec.') || base.includes('.test.')) return true;
 
   return false;
 }
@@ -60,8 +60,8 @@ function isSkippedFile(path: string): boolean {
 function shouldCheckFile(path: string): boolean {
   if (isSkippedFile(path)) return false;
 
-  const base = path.split("/").pop() ?? path;
-  const lastDot = base.lastIndexOf(".");
+  const base = path.split('/').pop() ?? path;
+  const lastDot = base.lastIndexOf('.');
   if (lastDot === -1) return false;
 
   const ext = base.slice(lastDot);
@@ -96,14 +96,14 @@ function scanDirectory(dir: string, root: string, results: RawColorInFile[]): vo
 
     if (!st.isFile()) continue;
 
-    let relative = fullPath.slice(root.length).replace(/\\/g, "/");
-    if (relative.startsWith("/")) relative = relative.slice(1);
+    let relative = fullPath.slice(root.length).replace(/\\/g, '/');
+    if (relative.startsWith('/')) relative = relative.slice(1);
 
     if (!shouldCheckFile(relative)) continue;
 
     let content: string;
     try {
-      content = readFileSync(fullPath, "utf-8");
+      content = readFileSync(fullPath, 'utf-8');
     } catch {
       continue;
     }

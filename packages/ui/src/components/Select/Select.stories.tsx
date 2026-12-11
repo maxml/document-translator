@@ -25,11 +25,7 @@ export const Default: Story = {
 export const Invalid: Story = {
   render: () => (
     <div className="bg-page p-6 text-fg font-body">
-      <Select
-        label="Target language"
-        options={options}
-        error="Choose a language."
-      />
+      <Select label="Target language" options={options} error="Choose a language." />
     </div>
   ),
 };

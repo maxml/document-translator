@@ -19,11 +19,7 @@ export const Default: Story = {
 export const Invalid: Story = {
   render: () => (
     <div className="bg-page p-6 text-fg font-body">
-      <Input
-        label="Link to a video"
-        error="This is not a link."
-        defaultValue="video"
-      />
+      <Input label="Link to a video" error="This is not a link." defaultValue="video" />
     </div>
   ),
 };

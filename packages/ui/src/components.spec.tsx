@@ -1,5 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Alert, BrandName, Button, Dialog, FileDropArea, Footer, Input, ProgressBar, Select, Table, affiliationNotice, brandName } from './index.ts';
+import {
+  Alert,
+  BrandName,
+  Button,
+  Dialog,
+  FileDropArea,
+  Footer,
+  Input,
+  ProgressBar,
+  Select,
+  Table,
+  affiliationNotice,
+  brandName,
+} from './index.ts';
 
 const html = (element: React.ReactElement) => renderToStaticMarkup(element);
 
@@ -26,7 +39,9 @@ describe('Button', () => {
   });
 
   it('the secondary variant does not look like the primary one', () => {
-    expect(html(<Button variant="secondary">Go</Button>)).not.toBe(html(<Button variant="primary">Go</Button>));
+    expect(html(<Button variant="secondary">Go</Button>)).not.toBe(
+      html(<Button variant="primary">Go</Button>),
+    );
   });
 });
 
@@ -41,11 +56,21 @@ describe('Input and Select', () => {
   });
 
   it('render the options of a select', () => {
-    const select = html(<Select label="Language" options={[{ value: 'uk', label: 'Ukrainian' }, { value: 'de', label: 'German' }]} />);
+    const select = html(
+      <Select
+        label="Language"
+        options={[
+          { value: 'uk', label: 'Ukrainian' },
+          { value: 'de', label: 'German' },
+        ]}
+      />,
+    );
     expect(select).toContain('<select');
     expect(select).toContain('value="uk"');
     expect(select).toContain('German');
-    expect(html(<Select label="Language" options={[]} error="Choose one" />)).toContain('aria-invalid="true"');
+    expect(html(<Select label="Language" options={[]} error="Choose one" />)).toContain(
+      'aria-invalid="true"',
+    );
   });
 });
 
@@ -54,7 +79,9 @@ describe('FileDropArea', () => {
     const idle = html(<FileDropArea label="Drop a file" />);
     expect(idle).toContain('type="file"');
     expect(idle).toContain('Drop a file');
-    expect(html(<FileDropArea label="Drop a file" file={{ name: 'report.pdf', size: 2048 }} />)).toContain('report.pdf');
+    expect(
+      html(<FileDropArea label="Drop a file" file={{ name: 'report.pdf', size: 2048 }} />),
+    ).toContain('report.pdf');
     expect(html(<FileDropArea label="Drop a file" disabled />)).toContain('disabled=""');
   });
 });
@@ -77,7 +104,11 @@ describe('ProgressBar', () => {
 
 describe('Alert', () => {
   it('shows its code, announces errors and warnings as alerts and the rest as status', () => {
-    const error = html(<Alert severity="error" code="FILE_TOO_LARGE" title="File too large">Maximum is 20 MB.</Alert>);
+    const error = html(
+      <Alert severity="error" code="FILE_TOO_LARGE" title="File too large">
+        Maximum is 20 MB.
+      </Alert>,
+    );
     expect(error).toContain('role="alert"');
     expect(error).toMatch(/<code[^>]*>FILE_TOO_LARGE<\/code>/);
     expect(error).toContain('File too large');
@@ -89,10 +120,20 @@ describe('Alert', () => {
 });
 
 describe('Table', () => {
-  const columns = [{ key: 'name', header: 'Name' }, { key: 'state', header: 'State' }];
+  const columns = [
+    { key: 'name', header: 'Name' },
+    { key: 'state', header: 'State' },
+  ];
 
   it('renders a captioned table with its headers and rows', () => {
-    const table = html(<Table caption="Jobs" columns={columns} rows={[{ name: 'a.pdf', state: 'Done' }]} emptyText="No jobs" />);
+    const table = html(
+      <Table
+        caption="Jobs"
+        columns={columns}
+        rows={[{ name: 'a.pdf', state: 'Done' }]}
+        emptyText="No jobs"
+      />,
+    );
     expect(table).toContain('<caption');
     expect(table).toContain('Jobs');
     expect(table).toMatch(/<th[^>]*scope="col"/);
@@ -101,14 +142,26 @@ describe('Table', () => {
   });
 
   it('says so when it has no rows', () => {
-    expect(html(<Table caption="Jobs" columns={columns} rows={[]} emptyText="No jobs" />)).toContain('No jobs');
+    expect(
+      html(<Table caption="Jobs" columns={columns} rows={[]} emptyText="No jobs" />),
+    ).toContain('No jobs');
   });
 });
 
 describe('Dialog', () => {
   it('renders nothing while closed and a labelled modal dialog while open', () => {
-    expect(html(<Dialog open={false} title="Delete">Sure?</Dialog>)).toBe('');
-    const open = html(<Dialog open title="Delete">Sure?</Dialog>);
+    expect(
+      html(
+        <Dialog open={false} title="Delete">
+          Sure?
+        </Dialog>,
+      ),
+    ).toBe('');
+    const open = html(
+      <Dialog open title="Delete">
+        Sure?
+      </Dialog>,
+    );
     expect(open).toContain('role="dialog"');
     expect(open).toContain('aria-modal="true"');
     expect(open).toMatch(/aria-labelledby="([^"]+)"/);

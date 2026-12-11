@@ -26,14 +26,7 @@ const titleClasses: Record<AlertSeverity, string> = {
   error: 'text-danger-fg',
 };
 
-export function Alert({
-  severity,
-  code,
-  title,
-  children,
-  className,
-  ...divProps
-}: AlertProps) {
+export function Alert({ severity, code, title, children, className, ...divProps }: AlertProps) {
   const role = severity === 'error' || severity === 'warning' ? 'alert' : 'status';
 
   return (
@@ -46,9 +39,7 @@ export function Alert({
         className,
       )}
     >
-      <div className={cx('font-semibold text-body', titleClasses[severity])}>
-        {title}
-      </div>
+      <div className={cx('font-semibold text-body', titleClasses[severity])}>{title}</div>
       {children !== undefined && children !== null ? (
         <div className="mt-1 text-body text-fg-muted">{children}</div>
       ) : null}

@@ -29,6 +29,7 @@ export const Default: Story = {
         caption="Recent translations"
         columns={columns}
         rows={rows}
+        emptyText="No translations yet."
       />
     </div>
   ),

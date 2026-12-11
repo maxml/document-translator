@@ -10,14 +10,7 @@ export interface SelectProps extends ComponentPropsWithoutRef<'select'> {
   error?: string;
 }
 
-export function Select({
-  label,
-  options,
-  error,
-  id,
-  className,
-  ...rest
-}: SelectProps) {
+export function Select({ label, options, error, id, className, ...rest }: SelectProps) {
   const generatedId = useId();
   const selectId = id ?? generatedId;
   const errorId = `${selectId}-error`;

@@ -28,15 +28,11 @@ interface Rgba {
 
 function parseColor(value: string): Rgba {
   if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) {
-    throw new Error(
-      `Invalid colour value "${value}": expected #rgb, #rgba, #rrggbb or #rrggbbaa`,
-    );
+    throw new Error(`Invalid colour value "${value}": expected #rgb, #rgba, #rrggbb or #rrggbbaa`);
   }
 
   const hex = value.slice(1);
-  const expanded = hex.length <= 4
-    ? Array.from(hex, (digit) => digit + digit).join('')
-    : hex;
+  const expanded = hex.length <= 4 ? Array.from(hex, (digit) => digit + digit).join('') : hex;
 
   return {
     r: parseInt(expanded.slice(0, 2), 16) / 255,
@@ -66,11 +62,7 @@ function linearise(channel: number): number {
 }
 
 function relativeLuminance(color: Rgba): number {
-  return (
-    0.2126 * linearise(color.r) +
-    0.7152 * linearise(color.g) +
-    0.0722 * linearise(color.b)
-  );
+  return 0.2126 * linearise(color.r) + 0.7152 * linearise(color.g) + 0.0722 * linearise(color.b);
 }
 
 export function contrastRatio(fg: string, bg: string, over?: string): number {

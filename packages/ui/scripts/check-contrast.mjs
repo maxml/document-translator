@@ -6,18 +6,15 @@ import { tokens } from '../src/tokens/tokens.ts';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const metasOption = process.argv.indexOf('--metas');
-const metasPath = metasOption === -1
-  ? '../src/components/registry.ts'
-  : process.argv[metasOption + 1];
+const metasPath =
+  metasOption === -1 ? '../src/components/registry.ts' : process.argv[metasOption + 1];
 
 if (metasPath === undefined) {
   console.error('Usage: node scripts/check-contrast.mjs [--metas <path to a .ts module>]');
   process.exit(1);
 }
 
-const { componentMetas } = await import(
-  pathToFileURL(resolve(scriptDirectory, metasPath)).href
-);
+const { componentMetas } = await import(pathToFileURL(resolve(scriptDirectory, metasPath)).href);
 
 let failed = false;
 let pairCount = 0;

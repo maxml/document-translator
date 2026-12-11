@@ -4,11 +4,10 @@ import { useId } from 'react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { cx } from '../cx.ts';
 
-export interface FileDropAreaProps
-  extends Omit<
-    ComponentPropsWithoutRef<'label'>,
-    'children' | 'onChange' | 'onDragOver' | 'onDrop'
-  > {
+export interface FileDropAreaProps extends Omit<
+  ComponentPropsWithoutRef<'label'>,
+  'children' | 'onChange' | 'onDragOver' | 'onDrop'
+> {
   label: ReactNode;
   hint?: ReactNode;
   file?: { name: string; size: number };
@@ -24,10 +23,7 @@ function formatFileSize(size: number): string {
   }
 
   const units = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
-  const unitIndex = Math.min(
-    Math.floor(Math.log(size) / Math.log(1024)),
-    units.length - 1,
-  );
+  const unitIndex = Math.min(Math.floor(Math.log(size) / Math.log(1024)), units.length - 1);
   const value = size / 1024 ** unitIndex;
 
   return `${value.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
@@ -83,10 +79,7 @@ export function FileDropArea({
       {hint ? (
         <span
           id={hintId}
-          className={cx(
-            'mt-2 block text-label',
-            dragOver ? 'text-fg' : 'text-fg-muted',
-          )}
+          className={cx('mt-2 block text-label', dragOver ? 'text-fg' : 'text-fg-muted')}
         >
           {hint}
         </span>
@@ -94,12 +87,7 @@ export function FileDropArea({
       {file ? (
         <span className="mt-4 block">
           <span className="block font-medium text-fg">{file.name}</span>
-          <span
-            className={cx(
-              'mt-1 block text-label',
-              dragOver ? 'text-fg' : 'text-fg-muted',
-            )}
-          >
+          <span className={cx('mt-1 block text-label', dragOver ? 'text-fg' : 'text-fg-muted')}>
             {formatFileSize(file.size)}
           </span>
         </span>

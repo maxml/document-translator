@@ -60,9 +60,7 @@ export function Dialog({
           {title}
         </h2>
         <div className="mt-3 text-body text-fg-muted">{children}</div>
-        {actions != null && (
-          <div className="mt-6 flex justify-end gap-3">{actions}</div>
-        )}
+        {actions != null && <div className="mt-6 flex justify-end gap-3">{actions}</div>}
       </div>
     </div>
   );

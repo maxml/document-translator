@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { expectBecause } from './test-support.ts';
 import { renderStylesheet } from './tokens/stylesheet.ts';
 import { tokens, tokenVariables } from './tokens/tokens.ts';
 
@@ -34,20 +35,23 @@ describe('design tokens', () => {
     expect(tokens.color['fg-muted']).toBe('#b0b0b0');
   });
 
-  it('every token is exported as a CSS variable of the package stylesheet and the package\'s styling configuration holds no value that is not a token', () => {
+  it("every token is exported as a CSS variable of the package stylesheet and the package's styling configuration holds no value that is not a token", () => {
     const css = readFileSync(stylesheetPath, 'utf8');
     const declared = declaredProperties(css);
     const variables = tokenVariables();
 
     // every token is a CSS variable with its value
     for (const [name, value] of Object.entries(variables)) {
-      expect(declared.get(name), `${name} missing from src/styles.css`).toBe(value);
+      expectBecause(declared.get(name), `${name} missing from src/styles.css`).toBe(value);
     }
     // the stylesheet declares nothing else: a reset of a framework namespace is the only exception
     for (const [name, value] of declared) {
       if (name in variables) continue;
       const isReset = name.endsWith('*') && value === 'initial';
-      expect(isReset, `${name}: ${value} is declared in src/styles.css and is not a token`).toBe(true);
+      expectBecause(
+        isReset,
+        `${name}: ${value} is declared in src/styles.css and is not a token`,
+      ).toBe(true);
     }
   });
 
@@ -65,11 +69,17 @@ describe('design tokens', () => {
   it('the package holds one stylesheet and no framework configuration file of its own', () => {
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-        entry.name === 'node_modules' ? [] : entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+        entry.name === 'node_modules'
+          ? []
+          : entry.isDirectory()
+            ? walk(join(dir, entry.name))
+            : [join(dir, entry.name)],
       );
     const files = walk(packageRoot).map((file) => file.slice(packageRoot.length + 1));
     expect(files.filter((file) => file.endsWith('.css'))).toEqual(['src/styles.css']);
-    expect(files.filter((file) => /^(tailwind|postcss)\.config\./.test(file.split('/').pop() as string))).toEqual([]);
+    expect(
+      files.filter((file) => /^(tailwind|postcss)\.config\./.test(file.split('/').pop() as string)),
+    ).toEqual([]);
     expect(existsSync(stylesheetPath)).toBe(true);
   });
 

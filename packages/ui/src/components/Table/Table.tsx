@@ -10,19 +10,9 @@ type TableProps = ComponentPropsWithoutRef<'table'> & {
   emptyText: string;
 };
 
-export function Table({
-  caption,
-  columns,
-  rows,
-  emptyText,
-  className,
-  ...props
-}: TableProps) {
+export function Table({ caption, columns, rows, emptyText, className, ...props }: TableProps) {
   return (
-    <table
-      {...props}
-      className={cx('w-full text-left text-body font-body', className)}
-    >
+    <table {...props} className={cx('w-full text-left text-body font-body', className)}>
       <caption className="text-fg-muted text-left pb-2">{caption}</caption>
       <thead>
         <tr>
@@ -40,10 +30,7 @@ export function Table({
       <tbody>
         {rows.length === 0 ? (
           <tr>
-            <td
-              colSpan={columns.length}
-              className="px-4 py-3 text-fg-muted border-b border-border"
-            >
+            <td colSpan={columns.length} className="px-4 py-3 text-fg-muted border-b border-border">
               {emptyText}
             </td>
           </tr>
@@ -51,10 +38,7 @@ export function Table({
           rows.map((row, rowIndex) => (
             <tr key={rowIndex}>
               {columns.map((column) => (
-                <td
-                  key={column.key}
-                  className="px-4 py-3 text-fg border-b border-border"
-                >
+                <td key={column.key} className="px-4 py-3 text-fg border-b border-border">
                   {row[column.key]}
                 </td>
               ))}

@@ -1,9 +1,9 @@
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
-import { scanPackage } from "../src/raw-colors.ts";
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { scanPackage } from '../src/raw-colors.ts';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const defaultRoot = resolve(currentDir, "..");
+const defaultRoot = resolve(currentDir, '..');
 
 const root = process.argv[2] ? resolve(process.argv[2]) : defaultRoot;
 
@@ -15,5 +15,5 @@ if (findings.length > 0) {
   }
   process.exitCode = 1;
 } else {
-  console.log("no raw colour values outside the tokens file and the generated stylesheet");
+  console.log('no raw colour values outside the tokens file and the generated stylesheet');
 }
