@@ -4,6 +4,12 @@ import type { FencedTx, TxLike } from '@document-translator/ledger';
 
 export type { FencedTx, TxLike } from '@document-translator/ledger';
 
+// A private member is dropped by an object spread, so a spread copy of a fenced transaction is not a QueueFencedTx.
+declare class Fence {
+  private readonly fence: true;
+}
+export type QueueFencedTx = FencedTx & Fence;
+
 /** Prisma interactive transaction client. */
 export type Tx = Prisma.TransactionClient;
 
@@ -54,6 +60,6 @@ export interface Queue {
   stop(): Promise<void>;
   fetch(kind: string): Promise<HeldAttempt | null>;
   enqueue(tx: TxLike, item: QueueItem): Promise<EnqueueResult>;
-  complete(fenced: FencedTx, held: HeldAttempt): Promise<CompleteResult>;
-  fencedWrite<T>(held: HeldAttempt, fn: (tx: FencedTx) => Promise<T>, options: { rows: number }): Promise<T>;
+  complete(fenced: QueueFencedTx, held: HeldAttempt): Promise<CompleteResult>;
+  fencedWrite<T>(held: HeldAttempt, fn: (tx: QueueFencedTx) => Promise<T>, options: { rows: number }): Promise<T>;
 }
