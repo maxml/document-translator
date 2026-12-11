@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-exec > >(tee "$OUT_DIR/ranges.txt") 2>&1
+exec > >(tee "$OUT_DIR/ranges.txt")
 : "${UID_GID:=$(id -u):$(id -g)}"
 shopt -s nullglob
 pages_of() {
@@ -27,7 +27,7 @@ size=$(((N + 2) / 3))
 ranges=("1-${size}" "$((size + 1))-$((2 * size))" "$((2 * size + 1))-${N}")
 printf 'ranges: input_pages=%s ranges=%s,%s,%s\n' "$N" "${ranges[0]}" "${ranges[1]}" "${ranges[2]}"
 net=$(new_network ranges internal)
-start_translator "$net"
+start_translator "$net" >/dev/null
 eng=$(start_engine "$net")
 wait_load
 engine_run "$eng" whole /fixtures/paper.pdf
@@ -100,7 +100,7 @@ if [[ "$reached" != yes ]]; then
   wait "$pid" || true
   exit 1
 fi
-docker kill "$ek"
+docker kill "$ek" >/dev/null
 wait "$pid" || true
 docker run --rm --entrypoint chown -v "$RUNS_DIR:/runs" "$ENGINE_IMAGE" -R "$UID_GID" /runs
 state=$(docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}}' "$ek")

@@ -43,7 +43,9 @@ engine_run "$eng" timeout-default /fixtures/tiny.pdf
 claim_runs "$eng"
 d="$RUNS_DIR/timeout-default"
 t=$(node "$RI" timeout "$d/requests.jsonl")
-emit "default_timeout_seconds=$(field1 "$t" timeout_seconds)"
+setting=$(docker exec "$eng" python -c 'from pdf2zh_next.config.translate_engine_model import CLISettings as C; print(C.model_fields["clitranslator_timeout"].default)' | tail -n 1)
+emit "default_timeout_seconds=$setting"
+emit "observed_last_tick_seconds=$(field1 "$t" timeout_seconds)"
 emit "attempts_per_string=$(num_max "$t" attempts)"
 emit "engine_exit_code=$(rc_of timeout-default)"
 pdf=absent; has_pdf timeout-default && pdf=present
@@ -80,7 +82,7 @@ emit "value_301_message=${msg:-none}"
 # Part C
 missing=0
 rows=('^\[run1\]$' '^\[run2\]$' '^max_in_flight=[0-9]+$' '^same_string_set=(yes|no)$'
-      '^default_timeout_seconds=[0-9]+$' '^setting=--clitranslator-timeout$'
+      '^default_timeout_seconds=[0-9]+$' '^observed_last_tick_seconds=[0-9]+$' '^setting=--clitranslator-timeout$'
       '^largest_value_accepted=300$' '^output_text_after_timeout=')
 for re in "${rows[@]}"; do
   require_row "$IDF" "$re" || { log "missing required row: $re"; missing=1; }

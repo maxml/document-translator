@@ -74,7 +74,13 @@ export function formatComparison(nameA, nameB, comparison) {
     }
   }
   lines.push(`identical_pages=${same} differing_pages=${differing}`);
+  const textDiffering = c.pages.filter((p) => p.page > common || !p.normalisedEqual).length;
+  lines.push(`text_differing_pages=${textDiffering}`);
   return lines.join('\n') + '\n';
+}
+
+export function comparisonExitCode(c) {
+  return c.pageCountMatch && c.pages.every((p) => p.normalisedEqual) ? 0 : 1;
 }
 
 function run(tool, args) {
@@ -116,7 +122,7 @@ function main(argv) {
     return 2;
   }
   process.stdout.write(formatComparison(nameA, nameB, comparison));
-  return comparison.pageCountMatch ? 0 : 1;
+  return comparisonExitCode(comparison);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
