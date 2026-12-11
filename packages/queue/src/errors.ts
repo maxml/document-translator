@@ -8,7 +8,10 @@ export type QueueErrorCode =
   | 'connection_wait_timeout'
   | 'startup_hook_failed'
   | 'invalid_rows'
-  | 'not_fenced';
+  | 'not_fenced'
+  | 'not_a_transaction'
+  | 'isolation_not_supported'
+  | 'unit_after_finalize';
 
 export interface QueueErrorDetails {
   heldRetryCount?: number;

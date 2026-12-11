@@ -1,5 +1,6 @@
 import type { TxLike } from '@document-translator/ledger';
 import { QueueError } from './errors';
+import { requireReadCommittedTransaction } from './tx-guard';
 import type { Boss } from './boss';
 import type { EnqueueResult, QueueItem } from './types';
 
@@ -24,6 +25,8 @@ function requireString(item: QueueItem, field: string): string {
   return value;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Validate the payload and derive the singleton key (null: no dedup).
 export function singletonKeyFor(item: QueueItem): string | null {
   const data: unknown = item.data;
@@ -32,7 +35,10 @@ export function singletonKeyFor(item: QueueItem): string | null {
   }
   switch (item.kind) {
     case 'unit': {
-      requireString(item, 'jobId');
+      const jobId = requireString(item, 'jobId');
+      if (!UUID_RE.test(jobId)) {
+        throw new QueueError('invalid_item', 'unit item data.jobId must be a UUID');
+      }
       const unitId = requireString(item, 'unitId');
       const stage = requireString(item, 'stage');
       return `${unitId}:${stage}`;
@@ -53,7 +59,34 @@ export async function enqueueItem(
   if (!deps.kinds.has(item.kind)) {
     throw new QueueError('unknown_kind', `no handler registered for kind ${item.kind}`);
   }
+  if (item.kind === 'finalize') {
+    throw new QueueError('invalid_item', 'finalize items are enqueued by completion only');
+  }
+  return insertItem(deps, tx, item);
+}
+
+// Internal path used by completion: no finalize refusal, no kinds check.
+export async function insertItem(
+  deps: EnqueueDeps,
+  tx: TxLike,
+  item: QueueItem,
+): Promise<EnqueueResult> {
   const key = singletonKeyFor(item);
+  // Guard: prove an open READ COMMITTED transaction before any write.
+  await requireReadCommittedTransaction(tx);
+  if (item.kind === 'unit') {
+    const jobId = requireString(item, 'jobId');
+    // Lock the job row so a concurrent finalize cannot slip past the check.
+    await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId}::uuid FOR UPDATE`;
+    // Any state counts: a finalize item that ever existed closes the job.
+    const finals = await tx.$queryRaw`SELECT id FROM pgboss.job WHERE name = 'finalize' AND singleton_key = ${jobId} LIMIT 1`;
+    if (Array.isArray(finals) && finals.length > 0) {
+      throw new QueueError(
+        'unit_after_finalize',
+        `job ${jobId} already has a finalize item; no unit can be enqueued after it`,
+      );
+    }
+  }
   if (key === null) {
     const id = await deps.boss.send(tx, item.kind, item.data, null);
     return { created: id !== null, itemId: id };

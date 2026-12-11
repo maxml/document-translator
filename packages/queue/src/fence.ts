@@ -2,7 +2,9 @@ import { transientDatabaseError } from '@document-translator/db';
 import type { DbClient } from '@document-translator/db';
 import type { Deadlines } from '@document-translator/config';
 import { markFenced } from '@document-translator/ledger/fencing';
+import type { TxLike } from '@document-translator/ledger';
 import { QueueError } from './errors';
+import { requireReadCommittedTransaction } from './tx-guard';
 import type { HeldAttempt, QueueFencedTx, Tx } from './types';
 
 export interface FenceDeps {
@@ -49,6 +51,7 @@ export async function fencedWrite<T>(
   try {
     return await deps.db.$transaction(
       async (tx: Tx) => {
+        await requireReadCommittedTransaction(tx as unknown as TxLike);
         const raw = await tx.$queryRaw<unknown>`SELECT state, retry_count FROM pgboss.job WHERE name = ${held.kind} AND id = ${held.itemId}::uuid FOR UPDATE`;
         const row = readLockRow(raw);
         if (!row || row.state !== 'active' || row.retry_count !== held.retryCount) {

@@ -2,7 +2,7 @@ import { isFenced } from '@document-translator/ledger/fencing';
 import type { FencedTx } from '@document-translator/ledger';
 import { QueueError } from './errors';
 import type { Boss } from './boss';
-import { enqueueItem } from './enqueue';
+import { insertItem } from './enqueue';
 import type { EnqueueDeps } from './enqueue';
 import type { CompleteResult, HeldAttempt } from './types';
 
@@ -90,7 +90,7 @@ export async function completeItem(
   const marked = readMarked(markedRows);
 
   if (unfinished === 0 && marked) {
-    const r = await enqueueItem(deps, fenced, { kind: 'finalize', data: { jobId } });
+    const r = await insertItem(deps, fenced, { kind: 'finalize', data: { jobId } });
     return { finalizeEnqueued: r.created };
   }
   return { finalizeEnqueued: false };
