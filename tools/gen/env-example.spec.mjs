@@ -15,9 +15,16 @@ function declaredVariables() {
   const script = `
     import { createJiti } from 'jiti';
     const jiti = createJiti(process.cwd() + '/', { fsCache: false, moduleCache: false });
-    const mod = await jiti.import(process.cwd() + '/packages/config/src/slices/database.ts');
+    import { readdirSync } from 'node:fs';
+    const dir = process.cwd() + '/packages/config/src/slices/';
     const out = [];
-    for (const slice of Object.values(mod)) for (const [name, v] of Object.entries(slice)) out.push([name, v.local ?? null, v.comment]);
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && f !== 'slice.ts' && f !== 'index.ts')) {
+      const mod = await jiti.import(dir + file);
+      for (const slice of Object.values(mod)) {
+        if (!slice || typeof slice !== 'object') continue;
+        for (const [name, v] of Object.entries(slice)) out.push([name, v.local ?? null, v.comment]);
+      }
+    }
     console.log(JSON.stringify(out));
   `;
   const res = spawnSync('node', ['--input-type=module', '-e', script], {
@@ -41,25 +48,25 @@ test('the file the generator makes from the slices passes its own check', () => 
 test('a variable of the current file that no slice declares fails generation and is named', () => {
   const dir = copyOfRepo();
   try {
-    write(dir, '.env.example', '# Ports.\nAPI_PORT=4000\nWEB_PORT=3000\nDB_HOST=postgres\n');
+    write(dir, '.env.example', '# Old.\nORPHAN_ONE=1\nORPHAN_TWO=2\nDB_HOST=postgres\n');
     for (const args of [[], ['--check']]) {
       const res = gen('env-example.mjs', dir, ...args);
       expect(res.status).not.toBe(0);
-      expect(res.err).toContain('API_PORT');
-      expect(res.err).toContain('WEB_PORT');
+      expect(res.err).toContain('ORPHAN_ONE');
+      expect(res.err).toContain('ORPHAN_TWO');
       expect(res.err).not.toContain('DB_HOST');
     }
-    expect(read(dir, '.env.example')).toContain('API_PORT=4000');
+    expect(read(dir, '.env.example')).toContain('ORPHAN_ONE=1');
     // Declaring the variables in a slice ends the failure.
     write(
       dir,
-      'packages/config/src/slices/ports.ts',
-      EXTRA_SLICE.replace('extraSlice', 'portsSlice')
-        .replace('EXTRA_WITHOUT_LOCAL', 'API_PORT')
-        .replace('EXTRA_WITH_LOCAL', 'WEB_PORT'),
+      'packages/config/src/slices/zz-orphans.ts',
+      EXTRA_SLICE.replace('extraSlice', 'orphanSlice')
+        .replace('EXTRA_WITHOUT_LOCAL', 'ORPHAN_ONE')
+        .replace('EXTRA_WITH_LOCAL', 'ORPHAN_TWO'),
     );
     expect(gen('env-example.mjs', dir).status).toBe(0);
-    expect(read(dir, '.env.example')).toContain('WEB_PORT=abc');
+    expect(read(dir, '.env.example')).toContain('ORPHAN_TWO=abc');
   } finally {
     cleanup(dir);
   }
