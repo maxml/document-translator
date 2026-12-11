@@ -65,6 +65,15 @@ const scenarios = [
     between: (root, id) => appendFileSync(path.join(root, 'quarantine', id), 'tampered'), recoverKilledAt: 'after-integrity-verdict-before-delete',
     expect: { state: 'rejected', verdict: 'reject_integrity', blocked: false },
   },
+  { // the first row cannot be advanced (its bytes path is a directory); the honest upload queued behind it must still be recovered
+    name: 'one upload recovery cannot advance, another behind it', file: 'honest', user: 'hank', env: { KILL_AT: 'after-quarantined' }, killed: true, allowPending: true,
+    between: (root, id) => {
+      rmSync(path.join(root, 'quarantine', id));
+      mkdirSync(path.join(root, 'quarantine', id));
+      run(root, ['put', input('honest'), 'ida'], { KILL_AT: 'after-quarantined' });
+    },
+    recoverFails: true, behind: 'released', expect: { state: 'inspecting', verdict: null, blocked: false },
+  },
 ];
 
 const fmt = (s, key = 'uploads') => {
@@ -105,7 +114,8 @@ for (const sc of scenarios) {
     afterwardsOk = Boolean(a) && a.state === sc.afterwards.state && a.verdict === sc.afterwards.verdict && again.code === 0;
     tail += ` | scanner back, recovery again ${fmt(later)}, ${files2(later)}`;
   }
-  const ok = killedOk && rec.code === 0 && matches && afterwardsOk && bad.length === 0;
+  if (sc.behind && after.uploads[1]?.state !== sc.behind) bad.push(`the upload behind the stuck one is ${after.uploads[1]?.state}, not ${sc.behind}`);
+  const ok = killedOk && (rec.code !== 0) === Boolean(sc.recoverFails) && matches && afterwardsOk && bad.length === 0;
   if (!ok) failures++;
   const how = sc.killed ? `process ${first.signal ?? 'exit ' + first.code}` : `exit ${first.code}`;
   lines.push(`${sc.name} | ${how} | before recovery ${fmt(before)}, ${files2(before)} | ${tail} | ${ok ? 'invariants hold' : 'FAILED: ' + [!killedOk && 'unexpected process end', !matches && 'unexpected end state', !afterwardsOk && 'did not finish after the scanner came back', ...bad].filter(Boolean).join('; ')}`);
