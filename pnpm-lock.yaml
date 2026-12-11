@@ -715,6 +715,12 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/memo:
+    dependencies:
+      '@document-translator/ledger':
+        specifier: workspace:^1.0.0
+        version: link:../ledger
+
   packages/queue:
     dependencies:
       '@document-translator/config':
