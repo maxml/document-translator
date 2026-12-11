@@ -2,9 +2,8 @@ import { transientDatabaseError } from '@document-translator/db';
 import type { DbClient } from '@document-translator/db';
 import type { Deadlines } from '@document-translator/config';
 import { markFenced } from '@document-translator/ledger/fencing';
-import type { FencedTx } from '@document-translator/ledger';
 import { QueueError } from './errors';
-import type { HeldAttempt, Tx } from './types';
+import type { HeldAttempt, QueueFencedTx, Tx } from './types';
 
 export interface FenceDeps {
   db: DbClient;
@@ -37,7 +36,7 @@ function readLockRow(raw: unknown): LockRow | null {
 export async function fencedWrite<T>(
   deps: FenceDeps,
   held: HeldAttempt,
-  fn: (tx: FencedTx) => Promise<T>,
+  fn: (tx: QueueFencedTx) => Promise<T>,
   options: { rows: number },
 ): Promise<T> {
   if (!Number.isInteger(options.rows) || options.rows < 0) {
@@ -64,7 +63,7 @@ export async function fencedWrite<T>(
             },
           );
         }
-        return fn(markFenced(tx));
+        return fn(markFenced(tx) as QueueFencedTx);
       },
       {
         timeout: deps.deadlines.fencedTransactionTimeoutS * 1000,
