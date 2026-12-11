@@ -97,11 +97,12 @@ export async function findSettledSuccess(
     ORDER BY attempt
     LIMIT 1
   `) as unknown as SuccessRow[];
-  if (rows.length === 0) return null;
+  const row = rows[0];
+  if (row === undefined) return null;
   return {
-    attempt: Number(rows[0].attempt),
+    attempt: Number(row.attempt),
     status: 'success',
-    costMicros: rows[0].costMicros === null ? null : Number(rows[0].costMicros),
+    costMicros: row.costMicros === null ? null : Number(row.costMicros),
   };
 }
 
