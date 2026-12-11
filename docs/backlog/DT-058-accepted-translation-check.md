@@ -18,7 +18,7 @@ A translated text can be attached to a block only as a value that has passed one
 
 The brief calls the model "occasionally wrong" and asks that nothing is "silently lost or corrupted". Machine translation engines were seen in the runs behind ADR 0016 to drop digits and to invent units, and a language model can do the same. A specification, a price or a part number that changes in translation is the worst defect this product can ship, and it is one a program can detect.
 
-The check lives in its own package so that the translation stage (DT-024), the improvement stage (DT-080), the chat (DT-081), the PDF bridge (DT-038) and the glossary correction (DT-026) depend on it and none of them can reach around it. The type `AcceptedTranslation` has one constructor. The document model (DT-027) attaches a translation to a block; this package is the only producer of the value it accepts from a pipeline stage.
+The check lives in its own package so that the translation stage (DT-024), the improvement stage (DT-080), the chat (DT-081), the PDF bridge (DT-038) and the glossary correction (DT-096) depend on it and none of them can reach around it. The type `AcceptedTranslation` has one constructor. The document model (DT-027) attaches a translation to a block; this package is the only producer of the value it accepts from a pipeline stage.
 
 A second, cheaper guard catches a different failure: an engine that returns a short or empty answer for a long input. The length-ratio thresholds come from the run recorded in ADR 0019 and are defined once, in this ticket's config slice.
 

@@ -24,7 +24,7 @@ DECISIONS.md, "The user names the source language, detection is the fallback": t
 
 The input is a file or a YouTube link, the same as on the MCP door, because both doors pass the same request to the intake package (DT-045).
 
-Routes: `POST /uploads` (multipart, streamed into `receiveUpload`), `POST /jobs` (202 with a `Location` header), `GET /jobs/:id`, `GET /jobs`, `GET /jobs/:id/output`, `DELETE /jobs/:id` (cancel). The controllers translate HTTP to calls of the intake package and back, and hold no rule of their own.
+Routes: `POST /uploads` (multipart, streamed into `receiveUpload`), `POST /jobs` (202 with a `Location` header), `GET /jobs/:id`, `GET /jobs` (paginated), `GET /jobs/:id/output`, `DELETE /jobs/:id` (cancel). The list of improved blocks, `GET /jobs/:id/improvements`, is added by DT-080 with the records it reads, and the status carries a link to it. The controllers translate HTTP to calls of the intake package and back, and hold no rule of their own.
 
 There is one upload route in the product. It lives in `apps/api/src/uploads/` and is created here; DT-055 depends on this ticket and hardens the same module against oversized, endless and slow bodies. No second upload route is added anywhere.
 
@@ -42,7 +42,7 @@ A2. If `POST /jobs` arrives without an `Idempotency-Key` header, then the system
 
 A3. If any route fails, then the system shall answer `application/problem+json` with `type`, `title`, `status`, `code` from the catalogue and a `detail` specific to the cause, for every code in the catalogue and for unexpected exceptions, and no response body shall contain a stack trace or a generic message. → test: apps/api/src/problem/problem-filter.spec.ts::every catalogue code renders a specific problem and none is generic
 
-A4. When `GET /jobs/:id` is called, the system shall return state, percent, units done and total (for a PDF job, whose total is not known while it runs, the count of strings answered with the total and the percent absent), flagged blocks (each with its flag, the reason when the flag is `not_improved`, and for a PDF job its occurrence count, since a repeated string is one block shown that many times in the output), `improved_blocks`, `low_confidence` with its count, error code, source language and its origin (`user` or `detected`), read from the database rows through `getStatus`. → test: apps/api/src/jobs/status.int.spec.ts::the status shows progress, flags, improved blocks, low confidence and the origin of the source language after an API restart
+A4. When `GET /jobs/:id` is called, the system shall return state, percent, units done and total (for a PDF job, whose total is not known while it runs, the count of strings answered with the total and the percent absent), flagged blocks (each with its flag, the reason when the flag is `not_improved`, and for a PDF job its occurrence count, since a repeated string is one block shown that many times in the output), `improved_blocks`, the improvement stage's own progress while it runs (blocks handled, counted from the stored improvement records, of blocks flagged, with the number flagged absent for a PDF job), `low_confidence` with its count, error code, source language and its origin (`user` or `detected`), read from the database rows through `getStatus`, together with a link to the list of improved blocks (`GET /jobs/:id/improvements`, the route and the records of DT-080 A6). → test: apps/api/src/jobs/status.int.spec.ts::the status shows progress, flags, improved blocks, improvement progress, the improvements link, low confidence and the origin of the source language after an API restart
 
 A5. When `GET /jobs/:id/output` is called by the job's account, the system shall stream the output from the file store with a `Content-Disposition` built from sanitized metadata, pass the `as` parameter to `getOutput` and answer a value no rendition claims with `unsupported_rendition`; if the job belongs to another account, then every job route shall answer 404. → test: apps/api/src/jobs/output.int.spec.ts::the owner downloads the output, an unknown rendition is refused by code and another account gets 404 on every route
 
@@ -50,11 +50,11 @@ A6. The system shall keep the controllers free of business logic: modules under 
 
 A7. The system shall generate `apps/api/openapi.json` from the routes, and a route or schema change without regenerating it shall fail the drift check. → command: `pnpm nx run api:openapi --check` exits 0
 
-A8. When `DELETE /jobs/:id` is called and when `GET /jobs` is called, the system shall cancel through `cancelJob` and list through `listJobs` for the calling account only, with the optional `sourceLanguage` field accepted on create and passed through unchanged. → test: apps/api/src/jobs/list-cancel.int.spec.ts::list and cancel act on the caller's jobs and an empty source language is passed as absent
+A8. When `DELETE /jobs/:id` is called and when `GET /jobs` is called, the system shall cancel through `cancelJob` and list through `listJobs` for the calling account only, with the optional `sourceLanguage` field accepted on create and passed through unchanged; the list shall be paginated, newest first, with a page size the caller may choose up to a stated maximum, the total count and a cursor to the next page, so that walking the pages returns every job of the account once and none twice while new jobs arrive. → test: apps/api/src/jobs/list-cancel.int.spec.ts::list and cancel act on the caller's jobs, an empty source language is passed as absent, and 137 seeded jobs are returned once each across the pages while a job is added between two page requests
 
 ## Test plan
 
-Integration tests run on Vitest (the runner chosen by the run in `tools/probes/test-runner/`, ADR 0014), start the API against a real PostgreSQL with the engine fake and call it over HTTP. The worker is not started except in A4, which seeds job events, unit rows and the two counts directly.
+Integration tests run on Jest (ADR 0014), start the API as it ships, on the Fastify adapter (ADR 0001), against a real PostgreSQL with the engine fake and call it over HTTP. The adapter run of ADR 0001 did not cover the idempotency package or the storage package on Fastify, so A1 (a real multipart upload streamed into the store) and A2 (the idempotency interceptor) are the first evidence for both on that adapter. The worker is not started except in A4, which seeds job events, unit rows and the two counts directly.
 
 A2 wraps `submitTranslation` in a spy. The database also refuses a second job for one key (DT-045), so counting jobs cannot tell whether the interceptor is there; counting calls can.
 
@@ -70,6 +70,7 @@ Mutation for A3: return a fixed message for one code; the catalogue walk goes re
 
 Mutation for A5: drop the account argument in the output route; the other-account test goes red.
 
+Mutation for A8: page by offset in place of the cursor; the paging test goes red with one job returned twice after the insert between two pages.
 Mutation for A6: import the database client in a controller; the architecture test goes red. Second mutation: replace the package's interceptor with a hand-written one; the same test goes red.
 
 ## Must not
@@ -84,4 +85,4 @@ Limits at the HTTP edge for oversized, endless and slow bodies (DT-055). The eve
 
 - Whether an idempotency key is also required on `POST /uploads`. Default: no, because an upload that is repeated creates a second upload row that is reaped when unused, and the job create is the step that must not double. A measured cost of repeated uploads on the volume would change it.
 - How long a stored idempotent response is kept. Default: 24 hours, configuration.
-- Pagination of `GET /jobs`. Default: cursor by creation time, 50 per page.
+- Page size of `GET /jobs`. Default: 20 per page, at most 100, cursor by creation time and id; the history screen (DT-048 A1) offers the sizes it shows from that range.

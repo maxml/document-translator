@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-00
 depends_on: [DT-001]
-owns: [packages/ui/**, docs/design/brand.md, docs/decisions/DT-046.md, docs/prompts/DT-046.md]
+owns: [packages/ui/**, docs/design/brand.md, docs/research/branding/**, docs/decisions/DT-046.md, docs/prompts/DT-046.md]
 must_not_touch: [apps/api/**, apps/worker/**]
 ---
 ## Goal
@@ -30,7 +30,7 @@ A1. The system shall define colour, type, radius and spacing tokens in one file 
 
 A2. If a text and background pair used by a component has a contrast ratio under 4.5 to 1 for body text or 3 to 1 for large text, then the system shall fail the contrast check and name the pair. → command: `pnpm nx run ui:check-contrast` exits 0
 
-A3. The system shall ship a free typeface whose licence file is in the package and which has glyphs for every character of the Ukrainian alphabet in each weight the tokens use, and the typography story shall render a Ukrainian sample. → test: packages/ui/src/typography.spec.ts::each weight covers the Ukrainian alphabet, and `pnpm nx run ui:build-storybook` exits 0 with the typography story present
+A3. The system shall ship a free typeface whose licence file is in the package and which has glyphs for every character of the Ukrainian alphabet in each weight the tokens use, and the typography story shall render a Ukrainian sample. → test: packages/ui/src/typography.spec.ts::each weight covers the Ukrainian alphabet and the typography story file declares the Ukrainian sample; the story is built and served by DT-076 A1, which creates the Storybook target of the package
 
 A4. If a component or an application file uses a raw colour value instead of a token, then the system shall fail lint and name the file. → command: `pnpm nx run ui:check-no-raw-colors` exits 0
 
@@ -39,6 +39,8 @@ A5. The system shall contain no logo file and no typeface file of the company, a
 A6. The system shall give every base component (button, input, select, file drop area, progress bar, alert with a code, table, dialog) a story in each state it has, and an export without a story shall fail the test. → test: packages/ui/src/stories.spec.ts::every exported component has a story
 
 ## Test plan
+
+The research report on the brand, with its sources, is kept under `docs/research/branding/` and is listed by the research index (DT-002 A4).
 
 The glyph coverage test reads the font files with a font parser and checks the code points; it does not render. The contrast check computes ratios from the token values for the pairs each component declares.
 
@@ -50,7 +52,7 @@ Copy the company's logo, wordmark or font files into the repository. State an ob
 
 ## Out of scope
 
-Screens (DT-004 and DT-069 for the prototype, DT-041 for the application).
+Screens (DT-004 and DT-069 for the prototype, DT-041 and the later interface tickets for the screens of the interface package). Storybook as a service of its own, the move of its configuration out of the web application, and the checks that both applications take every element from this package and that every inventory state has a story (DT-076). This ticket writes story files and no Storybook configuration; DT-076 creates the package's Storybook target, builds these stories and serves them.
 
 ## Open questions
 

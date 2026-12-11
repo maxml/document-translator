@@ -7,7 +7,7 @@ size: M
 risk: low
 epic: EP-01
 depends_on: [DT-002]
-owns: [docs/adr/0018-*, tools/probes/transcripts/**, docs/decisions/DT-011.md, docs/prompts/DT-011.md]
+owns: [docs/adr/0018-*, tools/probes/transcripts/**, docs/research/transcripts/**, docs/decisions/DT-011.md, docs/prompts/DT-011.md]
 must_not_touch: [apps/**, packages/**, services/**]
 ---
 ## Goal
@@ -41,6 +41,8 @@ A5. The system shall scope the statement about the tool's JavaScript runtime to 
 A6. The system shall give in record 0018 the adapter contract the implementation follows: input, output segments with start, end and text in milliseconds, the closed error list, what is cached and what is never cached, the timeout and the retry rule. → command: `node tools/adr/check.mjs --require 0018 adapter-contract` exits 0
 
 ## Test plan
+
+The research report behind this ticket, with its sources, is kept under `docs/research/transcripts/` and is listed with the rerun command of its probe by the research index (DT-002 A4).
 
 The recorded mode needs no network and runs in CI. The live mode is a manual command, because a scheduled call to the live site from CI can get the address blocked.
 

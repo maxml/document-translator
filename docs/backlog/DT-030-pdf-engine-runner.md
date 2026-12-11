@@ -6,7 +6,7 @@ priority: P0
 size: M
 risk: high
 epic: EP-03
-depends_on: [DT-001, DT-014]
+depends_on: [DT-001, DT-014, DT-095]
 owns: [services/pdf-engine/**, compose/pdf-engine.yml, vendor/pdf-engine, packages/pdf/**, packages/config/src/slices/pdf.ts, packages/shared-types/src/errors/pdf.ts, packages/shared-types/src/errors/pdf.messages.json, tools/e2e/pdf-engine/**, docs/decisions/DT-030.md, docs/prompts/DT-030.md]
 must_not_touch: [.gitmodules]
 ---

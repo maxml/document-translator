@@ -42,7 +42,7 @@ A7. When a document is stored through the persistence mapping and loaded in a ne
 
 ## Test plan
 
-Unit tests on Vitest only, except A7. A2 and A6 are property-based: documents are generated across all block kinds, with and without timing.
+Unit tests on Jest only, except A7. A2 and A6 are property-based: documents are generated across all block kinds, with and without timing.
 
 A7 is the reader test for the stored document as a durable record. It maps to the `documents` and `blocks` tables of DT-020, which this ticket depends on, and runs against a real PostgreSQL.
 

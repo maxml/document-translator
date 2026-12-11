@@ -22,7 +22,13 @@ The brief weighs user experience on three things: branding, "clear feedback whil
 
 The audience runs one YouTube channel in several languages (DECISIONS.md, "Who this is for"). The input is a YouTube link or a file, on both doors. The source language is an optional field the user sees at once and is detected only when left empty (DECISIONS.md, "The user names the source language, detection is the fallback").
 
-Core screens, prototyped here: register and sign in; new translation; job in flight; result; the error states, including the suspended account. The remaining screens (history, glossary, access tokens, chat, administrator views) are listed in the inventory here and prototyped by DT-069.
+Core screens, prototyped here: register and sign in; new translation; job in flight; result; the Settings screen of the profile with the account's plan and limits; the administrator application's sign-in and its one screen, the overview; and the error states, including the suspended account. The remaining screens (history, glossary, access tokens, chat) are listed in the inventory here and prototyped by DT-069.
+
+The prototype is a donor and an explanation. It shows what will be on a screen and how it behaves, and it is no part of the application: nothing under `apps/` or `packages/` imports from it (DT-076 A4), and the elements and screens of the application live in the interface package with a story per state (DT-076 A3). It is drawn at desktop width; a mobile layout is DT-093, written down and not scheduled.
+
+Four things on these screens were settled by review of an earlier draft and are fixed here. On the new translation screen the source language field is on the left and the target language field on the right. No limit of the account is shown on the upload form or anywhere before the user hits it: limits are on the Settings screen, and a limit that is hit appears inside its specific message. An upgrade button is on the Settings screen and on the new translation screen, present and marked as not available yet. And the work of the improvement stage is visible: the job screen shows the stage with its progress, and the result shows each improved block with the engine's translation, the improved translation and the reason it was flagged.
+
+The administrator application is a separate application with its own header and sign-in. Its overview shows service health per service and a summary of accounts, and its menu lists Accounts, Jobs, Usage and cost, System glossary and Settings as entries that do not navigate. Pages for those sections are not drawn here: each belongs to a ticket that is written down and not scheduled (DT-087 to DT-091) and enters the inventory when that ticket is taken. The translator shows no link to the administrator application.
 
 `docs/design/screens.json` holds, for every screen and state: the data it shows, `prototype` (the ticket that prototypes it), and `built_by` (the ticket that builds it in the application, or `api-only` with the route that serves it). An `api-only` entry has no page in the application. Whether a screen is already built is not written here: the application declares its built screens itself (DT-041), so tickets that build screens at the same time never edit this file.
 
@@ -36,13 +42,15 @@ A1. The system shall list in `docs/design/screens.json` every screen and every s
 
 A2. When a screen or state in the inventory names this ticket in `prototype`, the system shall have a page for it that opens from the file system, and every link in the prototype shall resolve. → command: `node docs/design/prototype/check.mjs --links --prototype DT-004` exits 0
 
-A3. The system shall show the job in flight in each of these states: checking the upload, queued, running with stage and percent, reconnecting after a lost connection, finished with flagged blocks listed and the count of blocks the model improved, failed with a code, cancelled. → command: `node docs/design/prototype/check.mjs --states job` exits 0
+A3. The system shall show the job in flight in each of these states: checking the upload, queued, running with stage and percent, the improvement stage running with the number of flagged blocks and how many are handled, reconnecting after a lost connection, finished with flagged blocks listed and the count of blocks the model improved, failed with a code, cancelled. → command: `node docs/design/prototype/check.mjs --states job` exits 0
 
 A4. The system shall draft in `docs/design/messages.draft.json` one message and one next step for every error code the core screens show, the prototype shall show every entry of the table as generated when this ticket lands, a copy of which is committed as `docs/design/prototype/messages.snapshot.json`, with the wording of that copy, and a message equal to a generic sentence, or an entry of the copy that no prototype page shows, shall fail the check; the check shall read the draft file and the copy only, so that a code a later ticket adds through its fragment cannot turn it red. → test: docs/design/prototype/check.spec.mjs::every entry of the committed copy is shown with a specific message and a next step, and a fixture table with one more code leaves the check green
 
-A5. The system shall show on the new translation screen a choice between a file and a YouTube link, the target language, and the optional source language field, and on the result screen the language that was used and whether the user gave it or it was detected. → command: `node docs/design/prototype/check.mjs --states new-translation,result` exits 0
+A5. The system shall show on the new translation screen a choice between a file and a YouTube link, the optional source language field on the left with the required target language field to its right, the upgrade button marked as not available yet, and no limit value outside an error message; and on the result screen the language that was used and whether the user gave it or it was detected, and for each improved block the engine's translation, the improved translation and the reason it was flagged. → command: `node docs/design/prototype/check.mjs --states new-translation,result` exits 0 after finding the source field before the target field in the form with no style that reverses the row (the side each field is rendered on is measured in the built interface, DT-041 A1), no limit card, and the three parts of an improved block
 
-A6. The system shall style the prototype only with the token variables and shall show Ukrainian sample text on every screen that displays document content. → command: `node docs/design/prototype/check.mjs --tokens` exits 0 and reports no raw colour value
+A6. The system shall show the Settings screen with the plan's name, its four limits and the upgrade button marked as not available yet, the administrator sign-in in the states signed out, wrong password and role refused, and the administrator overview with all services up, one degraded and one down, with the accounts summary and with the five menu entries that do not navigate; no page of the translator shall link to the administrator application. → command: `node docs/design/prototype/check.mjs --states settings,admin-sign-in,admin-overview` exits 0 after finding each state, the menu entries without a target and no link from the translator pages to `admin/`
+
+A7. The system shall style the prototype only with the token variables and shall show Ukrainian sample text on every screen that displays document content. → command: `node docs/design/prototype/check.mjs --tokens` exits 0 and reports no raw colour value
 
 ## Test plan
 
@@ -56,7 +64,7 @@ Mutation for A4: make the check read the generated `docs/design/messages.json` i
 
 ## Out of scope
 
-The remaining screens (DT-069). Working code behind any screen. Responsive polish beyond one desktop and one phone width.
+The remaining screens (DT-069). Working code behind any screen. Pages for the administrator sections behind the menu (DT-087 to DT-091). Any width other than desktop: a mobile layout is DT-093, written down and not scheduled.
 
 ## Open questions
 

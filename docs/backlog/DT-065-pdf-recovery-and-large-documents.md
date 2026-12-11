@@ -22,7 +22,7 @@ The PDF engine has no checkpoints. The page-range run in `tools/probes/pdf-engin
 
 A PDF run takes far longer than a unit of a Markdown job. The worker runtime of DT-057 keeps a live handler from being delivered again and does not count a kill as a failed attempt; this ticket proves both on a real PDF run. The runner of DT-059 records each run and reaps what a kill left behind; this ticket asserts that at the level of the whole job.
 
-The page cap is configuration (DT-054 owns the value, default 400). This ticket fixes what happens on both sides of it.
+The page cap is the page limit the job was accepted under, read through `limitsOfJob` (DT-078 A2; 400 on the plan this version ships), checked by DT-054. This ticket fixes what happens on both sides of it.
 
 ## Acceptance
 
@@ -80,5 +80,5 @@ The happy path and the improvement stage on PDF (DT-039). The page count read an
 
 ## Open questions
 
-- Job deadline for the 200-page and the 400-page document. Default: the rule of the deadlines module (DT-057), twice the `pdf-run` handler deadline plus 300 seconds: 7140 seconds (119 minutes) for 200 pages and 13140 seconds (219 minutes) for 400. The probe took about 90 seconds for nine pages on a loaded machine, so 200 pages are expected near half an hour, and the rule holds one restart from the start. The measurement of DT-061 replaces the per-page allowance, and the rule gives the new deadlines.
+- Job deadline for the 200-page and the 400-page document. Default: the rule of the deadlines module (DT-095), twice the `pdf-run` handler deadline plus 300 seconds: 7140 seconds (119 minutes) for 200 pages and 13140 seconds (219 minutes) for 400. The probe took about 90 seconds for nine pages on a loaded machine, so 200 pages are expected near half an hour, and the rule holds one restart from the start. The measurement of DT-061 replaces the per-page allowance, and the rule gives the new deadlines.
 - How many restarts a large job survives inside its deadline. Default: one at any moment, by the rule above, proved by the kill at 75 percent in A5. Each restart repeats the engine's layout work, so five kills of a 200-page job may exceed the deadline; A3 therefore runs on the three-page fixture. A job that exceeds its deadline fails with a code, so it never hangs.

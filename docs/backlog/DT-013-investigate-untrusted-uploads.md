@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-01
 depends_on: [DT-002]
-owns: [docs/adr/0020-*, docs/adr/0021-*, docs/adr/0022-*, tools/probes/upload-quarantine/**, tools/probes/parser-isolation/**, tools/probes/load-model/**, docs/decisions/DT-013.md, docs/prompts/DT-013.md]
+owns: [docs/adr/0020-*, docs/adr/0021-*, docs/adr/0022-*, tools/probes/upload-quarantine/**, tools/probes/parser-isolation/**, tools/probes/load-model/**, docs/research/upload-safety/**, docs/decisions/DT-013.md, docs/prompts/DT-013.md]
 must_not_touch: [apps/**, packages/**, services/**]
 ---
 ## Goal
@@ -45,6 +45,8 @@ A6. The system shall state in record 0021 that the product runs no Ghostscript, 
 A7. When `tools/probes/load-model/run.sh` is run, the system shall reproduce the closed-model and open-model p95 during a three-second stall, and record 0022 shall be worded as follows: for an upload service whose arrivals do not wait for earlier requests, the open model is the right one, and a run reports dropped iterations and failures next to the latency. → command: `tools/probes/load-model/run.sh` exits 0, and `node tools/adr/check.mjs --require 0022 open-model-scope,dropped-iterations` exits 0
 
 ## Test plan
+
+The research report behind this ticket, with its sources, is kept under `docs/research/upload-safety/` and is listed with the rerun commands of its probes by the research index (DT-002 A4).
 
 Probe scripts build their hostile files by hand from code in the repository. The only malware-like content is the standard antivirus test string. Every container a script starts is recorded by id and stopped by that id, and every process by its pid together with its start time.
 

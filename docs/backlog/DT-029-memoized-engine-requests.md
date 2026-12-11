@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-02
 depends_on: [DT-018, DT-020, DT-021, DT-028]
-owns: [packages/memo/**, packages/db/src/schema/memo.*, packages/db/migrations/memo/**, docs/decisions/DT-029.md, docs/prompts/DT-029.md]
+owns: [packages/memo/**, packages/db/prisma/schema/memo.prisma, packages/db/prisma/migrations/*_memo/**, docs/decisions/DT-029.md, docs/prompts/DT-029.md]
 must_not_touch: [packages/engine/**]
 ---
 ## Goal
@@ -20,7 +20,7 @@ The brief suggests "translation memory or caching: the same paragraph twice shou
 
 Measured duplicate text inside one document is close to zero, so the benefit is retries, restarts and repeat runs. That benefit is measured in the kill test of the walking skeleton (DT-047).
 
-The key is a sha-256 over length-prefixed fields: key schema version, engine id, engine image digest and model version (from `engineVersion` of DT-028), source language, target language, format, glossary version, and the hash of the core text. The core text is the block text without its leading and trailing whitespace. The whitespace is split off before the lookup and put back on the result, so two requests that differ only in surrounding whitespace share one row and each gets its own whitespace back.
+The key is a sha-256 over length-prefixed fields: key schema version, engine id, engine image digest and model version (from `engineVersion` of DT-028), source language, target language, format, the glossary field, and the hash of the core text. The glossary field is given by the caller and is opaque here: the glossary step (DT-096 A7) passes the glossary's identity and version when the request carries a terminology hint, because only then does the engine's answer depend on the glossary, and the fixed value `no-hint` otherwise. The core text is the block text without its leading and trailing whitespace. The whitespace is split off before the lookup and put back on the result, so two requests that differ only in surrounding whitespace share one row and each gets its own whitespace back.
 
 The memo stores what the engine returned. It is correct whether or not the engine is deterministic.
 
@@ -28,13 +28,13 @@ No row expires by age, because every version that could make a row wrong is part
 
 Identical requests that arrive together make one engine call, and the ledger has to agree with that: every engine call has exactly one `reserved` and one `settled`, and a request served without a call writes no ledger rows (DT-018). Both hold only if the memo never makes the call itself and tells each caller which of the two it is. So the package has three functions. `lookupOrClaim(request)` returns `hit` with the stored text, or `claimed` with a claim and the core text to send. A request that finds another caller's live claim waits: it gets `hit` when the holder stores, or `claimed` when the holder's lease has run out, and then it is the caller. `store(tx, claim, text)` writes the entry and removes the claim; it takes the `FencedTx` of DT-018, so the entry commits together with the caller's `settled` row and result or not at all, and a store under a claim that was taken over is refused. `release(claim)` gives the claim up with nothing stored, after a failure or a refused answer. Every claim has an id of its own, and `store` and `release` act only on the row that still carries that id: a holder whose lease lapsed and whose claim was taken over removes nothing with a late `release`, so the new holder's claim stays and no third caller can claim the key beside it. Taking a claim and releasing it are the two memo writes that do not pass the fenced write, because a caller has to claim before it has anything to commit; the lease, the holder record and the claim id are their guard (listed in DT-057). Only a caller that holds `claimed` reserves and calls the engine. A claim records the queue item and attempt of its holder, so when that item is delivered again at a later attempt, the earlier holder provably no longer holds it and the new delivery takes the claim at once: a unit killed inside its engine call is resent as soon as it comes back, with no wait for the lease. Inside one process identical requests share one promise; across processes the claim is a row with a lease, and no database lock and no transaction is held while the engine call is in flight.
 
-The lease is an argument that the composition root reads from the deadlines module (DT-057 A6), which requires it to be longer than the engine call (the engine timeout with its retry and backoff, 65 seconds as shipped), so a holder that is alive always finishes inside its lease. It is not tied to the queue expiry: a handler that waits on a claim keeps its item through the heartbeat.
+The lease is an argument that the composition root reads from the deadlines module (DT-095), which requires it to be longer than the engine call (the engine timeout with its retry and backoff, 65 seconds as shipped), so a holder that is alive always finishes inside its lease. It is not tied to the queue expiry: a handler that waits on a claim keeps its item through the heartbeat.
 
 ## Acceptance
 
 A1. The system shall build the memo key from length-prefixed fields, so that two requests whose fields differ never share a key, including pairs crafted so that their plain concatenation is equal. → test: packages/memo/src/key.spec.ts::crafted field splits with equal concatenation give different keys
 
-A2. When exactly one of engine id, image digest, model version, source language, target language, format, glossary version or key schema version changes, the system shall treat the request as a miss. → test: packages/memo/src/key.spec.ts::changing any one key field is a miss
+A2. When exactly one of engine id, image digest, model version, source language, target language, format, the glossary field or key schema version changes, the system shall treat the request as a miss. → test: packages/memo/src/key.spec.ts::changing any one key field is a miss
 
 A3. When a text has leading or trailing whitespace, the system shall compute the key on the core text, hand only the core text to the caller that holds the claim, and return the result with the original leading and trailing whitespace attached, for texts with inline code at an edge and for whitespace-only differences between two requests. → test: packages/memo/src/whitespace.spec.ts::boundary whitespace is kept out of the key and restored on the result
 
@@ -60,7 +60,7 @@ A5 counts the answers by kind and the calls the callers made to the engine fake:
 
 A7 is the reader test for `translation_memo` as a durable record: it writes through the memo function, closes the pool, opens a new one and reads through the same function a job uses.
 
-A2 is a table test with one row per key field. The glossary version row is the consumer the glossary ticket (DT-026) relies on, and the digest and model version rows are the consumers of `engineVersion` from DT-028.
+A2 is a table test with one row per key field. The glossary field row is the consumer the glossary ticket (DT-096 A7) relies on: two values of the field are two keys, and equal values are one, and the digest and model version rows are the consumers of `engineVersion` from DT-028.
 
 This package does not call the engine. The translation stage (DT-024) and the PDF bridge (DT-038) call the adapter's translate only while they hold a claim; DT-024 carries the architecture test for that.
 
@@ -84,7 +84,7 @@ Match on anything other than the exact key: no fuzzy lookup, no normalisation of
 
 ## Out of scope
 
-The engine adapter (DT-028). The engine call itself, the ledger entries around it and the checks that decide whether an answer is stored or the claim released (DT-024, DT-028, DT-058). The glossary and its version (DT-026). Memoization of model calls, which the ledger covers (DT-022).
+The engine adapter (DT-028). The engine call itself, the ledger entries around it and the checks that decide whether an answer is stored or the claim released (DT-024, DT-028, DT-058). The glossary and what it puts into the key (DT-096). Memoization of model calls, which the ledger covers (DT-022).
 
 ## Open questions
 

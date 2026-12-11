@@ -1,57 +1,64 @@
 ---
 id: DT-048
-title: Add history, tokens and glossary screens to the web interface
+title: Add history and tokens screens to the web interface
 status: proposed
 priority: P2
 size: M
 risk: low
 epic: EP-05
-depends_on: [DT-026, DT-041, DT-049]
-owns: [apps/web/src/history/**, apps/web/app/history/**, apps/web/src/tokens/**, apps/web/app/tokens/**, apps/web/src/glossary/**, apps/web/app/glossary/**, docs/decisions/DT-048.md, docs/prompts/DT-048.md]
-must_not_touch: [apps/api/**]
+depends_on: [DT-041, DT-049, DT-066, DT-076]
+owns: [apps/web/src/history/**, apps/web/app/history/**, apps/web/src/tokens/**, apps/web/app/tokens/**, packages/ui/src/screens/translator/history/**, packages/ui/src/screens/translator/tokens/**, docs/decisions/DT-048.md, docs/prompts/DT-048.md]
+must_not_touch: [apps/api/**, apps/web/src/glossary/**]
 ---
 ## Goal
 
-A user can find earlier translations and download them again, create the token that connects their editor to the MCP server, and keep their table of correct terms, all from the web interface.
+A user can find earlier translations page by page and download them again, and can create the token that connects their editor to the MCP server with the instructions beside it.
 
 ## Context
 
-The brief lists "translation history" and glossary enforcement among the ideas, and its MCP test starts from the README alone, where a token is needed first. The token can also be created with one command (DT-066), so these screens are a convenience and the MCP recipe does not depend on them.
+The brief lists "translation history" among the ideas, and its MCP test starts from the README alone, where a token is needed first. The token can also be created with one command (DT-066), so these screens are a convenience and the MCP recipe does not depend on them.
 
-Every screen exists first as a prototype, and these three are built from their prototype screens (DT-069), whose inventory entries name this ticket as the builder. The web interface is Next.js. The glossary screen edits the table of correct terms that DT-026 defines. The MCP door is authorized with the personal access tokens of DT-049 (DECISIONS.md, "Accounts in the first version").
+Every screen exists first as a prototype, and these are built from their prototype screens (DT-069 when it shipped, and the inventory entries of DT-004 otherwise), whose inventory entries name this ticket as the builder. The web interface is Next.js. The MCP door is authorized with the personal access tokens of DT-049 (DECISIONS.md, "A personal access token for MCP clients, no OAuth").
 
-The screens follow the layout set by DT-041: one directory per feature under `apps/web/src/` and its routes under `apps/web/app/`. Each feature adds its own `nav.ts`, which the navigation of DT-041 discovers, and its own `screens.ts`, which declares the inventory screens it built. No file of DT-041 is edited. The screens call only existing API routes and use only tokens from `packages/ui`.
+History is paginated. The list route is paginated (DT-040 A8), and the screen shows one page with the total, the position and the controls to move.
+
+Access tokens exist for the MCP door, and the page says so. It describes how to connect to the MCP server: the configuration for an editor and the three verification steps, in the same words as the README section, which both take from `docs/mcp.md` (DT-066).
+
+Neither screen depends on a glossary. The glossary screen and the glossary choice on the form are DT-097, a ticket of their own, so that cutting the account's glossary does not take the history and the tokens page with it.
+
+The screens follow the layout set by DT-041: one directory per feature under `apps/web/src/` and its routes under `apps/web/app/`. Each feature adds its own `nav.ts`, which the navigation of DT-041 discovers, and its own `screens.ts`, which declares the inventory screens it built. No file of DT-041 is edited. The screens are components of the interface package with a story per inventory state (DT-076); the application defines no element. The screens call only existing API routes.
 
 ## Acceptance
 
-A1. When a user opens the history screen, the system shall list that account's jobs newest first with source name or video id, languages, state and time, offer the download for a `succeeded` job, and show the specific error message for a `failed` job. → test: apps/web/src/history/history.e2e.spec.ts::jobs are listed newest first with download and specific errors
+A1. When a user opens the history screen, the system shall list one page of that account's jobs newest first with source name or video id, languages, state and time, show the total number of jobs, the range shown and controls for the next and the previous page and the page size, offer the download for a `succeeded` job, and show the specific error message for a `failed` job; the next control shall be inactive on the last page and the previous one on the first. → test: apps/web/src/history/history.e2e.spec.ts::137 seeded jobs are walked page by page with each job shown once, the last page shows 133 to 137 of 137 with next inactive, and a failed job shows its specific message
 
-A2. When a user creates a token on the tokens screen, the system shall show the plaintext once with a copy control, show beside it the configuration snippets for Claude Code and Cursor with the server address filled in, and after a reload show only the token's name, prefix, expiry and last use. → test: apps/web/src/tokens/tokens.e2e.spec.ts::the plaintext is shown once and the snippet matches docs/mcp.md
+A2. When a user creates a token on the tokens screen, the system shall show the plaintext once with a copy control, state that the token connects an editor to the MCP server, show how to connect with the configuration for Claude Code and Cursor with the server address filled in and the three verification steps, equal in text to the section of `docs/mcp.md` the README shows, and after a reload show only the token's name, prefix, expiry and last use. → test: apps/web/src/tokens/tokens.e2e.spec.ts::the plaintext is shown once, and the configuration and the three steps equal the tagged section of docs/mcp.md
 
 A3. When a user revokes a token, the system shall ask for confirmation, mark the token as revoked in the list, and a call with that token shall then be refused. → test: apps/web/src/tokens/tokens.e2e.spec.ts::a revoked token is refused on its next call
 
-A4. When a user edits the glossary screen, the system shall accept terms typed one per line or loaded from a file with `#` comments, show the parsed terms before saving, and show the API's specific message for a file that is refused. → test: apps/web/src/glossary/glossary.e2e.spec.ts::typed and uploaded terms are previewed, saved and reloaded
+A4. The system shall render each screen with the states of its prototype screen, shall show each in the navigation through its own `nav.ts`, shall declare each in its feature's `screens.ts`, shall take every element from `packages/ui`, and shall have a story for each inventory state it builds. → command: `node tools/ui/inventory-stories.mjs --ticket DT-048` and `node tools/ui/no-local-elements.mjs apps/web` exit 0, and `pnpm nx run web:screens --json` lists the two screens
 
-A5. The system shall render each of the three screens with the elements and states of its prototype screen (empty, loading, filled, error) using only tokens from `packages/ui`, shall show each in the navigation through its own `nav.ts`, and shall declare each in its feature's `screens.ts`. → test: apps/web/src/history/screens.stories.spec.tsx::each prototype state of the three screens has a story, each screen is in the navigation and the built list, and no raw colour value is used
-
-A6. If the session's account is blocked or signed out while one of these screens is open, then the system shall show the message for that code on the next request and keep no token plaintext in browser storage. → test: apps/web/src/tokens/session.e2e.spec.ts::a blocked account sees the block message and storage holds no token
+A5. If the session's account is blocked or signed out while one of these screens is open, then the system shall show the message for that code on the next request and keep no token plaintext in browser storage. → test: apps/web/src/tokens/session.e2e.spec.ts::a blocked account sees the block message and storage holds no token
 
 ## Test plan
 
-End-to-end tests run in a browser against the API with the engine fake. A2 compares the rendered snippets with the configuration blocks of `docs/mcp.md` so the two cannot drift. A5 is a component test that compares the list of stories with the states named in the prototype for these screens and runs the raw-colour lint on the three feature directories.
+End-to-end tests run in a browser against the API with the engine fake, at desktop width. A2 compares the rendered configuration and steps with the tagged blocks of `docs/mcp.md`, the same blocks the README check of DT-070 compares, so the page, the README and the recipe cannot drift apart.
 
-State that must survive a reload (drafts of a glossary being edited) is kept in IndexedDB; A4 reloads the page mid-edit and finds the draft. Token plaintext is held in memory only.
+A1 seeds 137 jobs and adds one while the walk is between two pages; the walk still shows each of the 137 once.
+
+Token plaintext is held in memory only.
+
+Mutation for A1: load every job and cut the list in the browser; the test goes red on the number of jobs the list request returned.
 
 Mutation for A2: keep the plaintext in component state across navigation; the tokens test goes red after the reload step.
 
-Mutation for A6: write the created token to browser storage; the session test goes red.
+Mutation for A5: write the created token to browser storage; the session test goes red.
 
 ## Out of scope
 
-Any API change (DT-040, DT-049, DT-026). The chat panel (DT-082). Administrator screens for blocked accounts (DT-053 exposes routes; the inventory marks them as having no screen). Side-by-side preview.
+Any API change (DT-040, DT-049). The glossary screen and the glossary choice on the form (DT-097). The chat panel (DT-082). The administrator application (DT-077). A mobile layout (DT-093, not scheduled). Side-by-side preview.
 
 ## Open questions
 
-- Whether history shows the replacements list of the glossary per job. Default: yes, on the job's detail view, since DT-026 puts it in the status resource.
-- Pagination of history. Default: 20 per page, newest first.
-- Whether the glossary screen holds one table per account or several named tables. Default: several named tables, one selectable per job, following the default of DT-026.
+- Whether history shows the replacements list of the glossary per job. Default: yes, on the job's detail view, since DT-096 puts it in the status resource.
+- Page sizes of history. Default: 20 per page, with 50 and 100 offered, inside the range the list route allows (DT-040 A8).

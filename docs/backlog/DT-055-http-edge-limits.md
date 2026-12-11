@@ -18,16 +18,16 @@ An upload that is too large, has no end, or arrives too slowly is cut off at the
 
 The brief tests "a corrupt file, a huge file, an unsupported type" and lists "file validation, input sanitization, resource limits" under what impresses. A size limit that answers 413 while the server keeps reading the body protects nothing: the bytes still arrive. The same holds for a request timeout that is configured and then checked on a coarse interval.
 
-The backend framework is NestJS, and the HTTP adapter under it is Express, chosen by the run in `tools/probes/http-adapter/` (ADR 0001, DT-005). That run measured three adapters, and its results shape this ticket:
+The backend framework is NestJS, and the HTTP adapter under it is Fastify (ADR 0001, DT-005). Multipart bodies are parsed with `@fastify/multipart`. The run in `tools/probes/http-adapter/` measured three adapters, and its results shape this ticket:
 
 - With the framework's file interceptor alone, every adapter read the whole 500 MB body before answering 413, accepted a body sent over 60 seconds, and took more than 80 seconds to drop a client that sent headers one byte per second. The limits of the interceptor are therefore necessary and far from sufficient.
 - Three pieces of our own code gave the same result on all adapters: a check of the declared length before any body byte is read; a handler on the parser's limit event that answers, stops reading the socket and closes it after a short grace period; and the server's header timeout, request timeout and connection checking interval set explicitly, the interval at one second.
 - A client that sends `Connection: close` did not receive the 413, because the connection is closed right after the response and the reset reaches the client first. The server still read almost nothing. The property is therefore stated as bytes read by the server, and the status is asserted only for a client that keeps the connection open.
-- Express refused control characters in a file name in the parser; another adapter passed them to the handler. Names with characters outside ASCII arrived garbled on all three, and the parser option meant to fix that had no effect.
+- The Fastify parser does not refuse control characters in a file name: it passed NUL, ESC, BEL and DEL to the handler and cut the name at CR LF and at a double quote, where the parser of the other two adapters answered 400. The file name rule of this ticket therefore refuses control characters itself and does not rely on any parser, and the names sent in that run are its test cases (A5). Names with characters outside ASCII arrived garbled on all three, and the parser option meant to fix that had no effect.
 
 The garbling has a known cause and a known repair. The multipart parser decodes the bytes of a plain `filename=` parameter as latin1, which maps every byte to one character and loses nothing, so encoding the received name back to bytes as latin1 and decoding those bytes as UTF-8 recovers what a browser sent. A client may instead send the extended form `filename*=UTF-8''...` with percent-encoded bytes (RFC 5987), which the parser already decodes correctly; repairing such a name a second time would garble it. The repair is therefore applied to the plain form only, and only when the bytes are valid UTF-8.
 
-The header timeout, the request (body) timeout and the connection checking interval are read from `packages/config/src/slices/deadlines.ts`, the one module that holds every deadline (DT-057). This ticket's own config slice keeps the values that are not durations: the slot counts, the field limits and the grace allowance in bytes.
+The header timeout, the request (body) timeout and the connection checking interval are read from `packages/config/src/slices/deadlines.ts`, the one module that holds every deadline (DT-095). This ticket's own config slice keeps the values that are not durations: the slot counts, the field limits and the grace allowance in bytes.
 
 The upload route is the one created by DT-040 in `apps/api/src/uploads/`; this ticket depends on DT-040 and hardens that module. It owns the server options, the upload slot limiter and the multipart parsing rules. It adds no business logic and no second route.
 
@@ -39,9 +39,9 @@ A2. If a client sends headers or a body slower than the configured deadline allo
 
 A3. While all upload slots are in use, the system shall answer a further upload with 429, code `too_many_uploads` and a `Retry-After` header, and the memory of the API process shall stay under the stated bound during 8 parallel uploads against 4 slots. → test: apps/api/src/uploads/slots.int.spec.ts::uploads over the slot limit get 429 with Retry-After
 
-A4. While one account holds its per-account share of slots, the system shall answer a further upload from that account with 429 and shall accept an upload from a second account. → test: apps/api/src/uploads/slots.int.spec.ts::one account cannot take every slot
+A4. While one account holds its share of upload slots, a number of this ticket's config slice that protects the server and is no plan value, the system shall answer a further upload from that account with 429 and shall accept an upload from a second account. → test: apps/api/src/uploads/slots.int.spec.ts::one account cannot take every slot
 
-A5. If a multipart part carries a file name with a control character (NUL, CR LF, ESC, BEL, DEL), then the system shall refuse the request with a specific code before any byte is stored; when the name carries path traversal with either separator, 300 characters, a reserved device name, a double extension or a right-to-left override, the system shall keep it as sanitized and truncated metadata only and pass a storage key that contains no part of it. → test: apps/api/src/uploads/filename.spec.ts::control characters are refused and no hostile file name reaches a storage key
+A5. If a multipart part carries a file name with a control character (NUL, ESC, BEL, DEL, CR, LF or any other code point below 0x20) in the name as the parser hands it over, then the system shall refuse the request by this module's own check with a specific code before any byte is stored, for each hostile name of the adapter run; a name that the parser has already cut at CR LF or at a double quote shall be refused when the part's headers are malformed as a result and otherwise kept as the cut text only, which holds no control character; when the name carries path traversal with either separator, 300 characters, a reserved device name, a double extension or a right-to-left override, the system shall keep it as sanitized and truncated metadata only and pass a storage key that contains no part of it. → test: apps/api/src/uploads/filename.int.spec.ts::each control character case of the adapter run is refused over a real multipart request on the Fastify adapter and no hostile file name reaches a storage key
 
 A6. When a file is uploaded under a name with Cyrillic and accented Latin characters, the system shall store and return exactly those characters as the display name for both header forms: for a plain `filename=` parameter carrying raw UTF-8 bytes it shall re-decode the parser's latin1 string as UTF-8, and for the extended `filename*=UTF-8''` form it shall honour the parser's decoding and apply no second decoding; a plain name whose bytes are not valid UTF-8 shall be kept as the parser gave it. → test: apps/api/src/uploads/filename-utf8.int.spec.ts::a Cyrillic file name comes back unchanged over a real multipart request in the plain form and in the extended form, and a latin1 name that is not valid UTF-8 is not altered
 
@@ -67,7 +67,7 @@ Mutation for A3: remove the slot limiter; the 429 test goes red.
 
 Mutation for A4: remove the per-account share; the second account test goes red.
 
-Mutation for A5: build the storage key from the declared name; the file name test goes red.
+Mutation for A5: build the storage key from the declared name; the file name test goes red. Second mutation: remove this module's control character check and rely on the parser; the NUL, ESC, BEL and DEL cases go red, because the Fastify parser passes them through.
 
 Mutation for A6: remove the name decoding step; the plain form case goes red with garbled characters.
 
@@ -85,8 +85,8 @@ What happens to the bytes after they are received (DT-050). Content checks (DT-0
 
 ## Open questions
 
-- The size cap. Default: 25 MiB for PDF and 5 MiB for Markdown and subtitle files, both configurable. The values are defined once, in the intake config slice that DT-045 creates, and this ticket reads them from there.
+- The size cap, which is the size limit of the uploading account's plan (DT-078), read after the guard has resolved the account from the request headers and before any body byte, with the server ceiling of the intake config slice bounding it for every account. Default: 25 MiB for PDF and 5 MiB for Markdown and subtitle files on the one plan this version ships.
 - The body deadline. Default: 300 seconds in the deadlines module, sized from the 25 MiB cap at a minimum rate of about 0.7 Mbit/s; the header deadline is 10 seconds. A larger cap or slower clients to serve would raise it, and nothing else depends on it.
-- Slot counts. Default: 4 upload slots in total and 2 per account.
+- Slot counts. Default: 4 upload slots in total and 2 for one account, both server values of the edge. They bound uploads being received and are unrelated to the plan's limit on translations at once, which counts jobs in flight and is enforced at intake (DT-078 A7).
 - The grace period before the socket is closed after an over-limit answer. Default: 3 seconds, the value used in the adapter run; it lets a listening client read the 413 and lets an attacker hold a socket that long. A measured need for more connections would shorten it.
 - Where the per-connection byte values are exposed before the metrics endpoint of DT-063 exists. Default: they are registered through the telemetry package that DT-001 carries over, and DT-063 adds them to the documented metric list.

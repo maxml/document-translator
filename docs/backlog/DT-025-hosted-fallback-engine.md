@@ -12,7 +12,7 @@ must_not_touch: [services/translate-engine/**, packages/engine/**]
 ---
 ## Goal
 
-A hosted machine translation service can stand in for the self-hosted engine when that engine is down or lacks a language pair, and it does so only on a deployment that has switched it on knowingly.
+Deferred: not scheduled before submission. A hosted machine translation service can stand in for the self-hosted engine when that engine is down or lacks a language pair, and it does so only on a deployment that has switched it on knowingly.
 
 ## Context
 

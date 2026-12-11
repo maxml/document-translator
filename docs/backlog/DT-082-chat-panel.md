@@ -42,5 +42,5 @@ Anything in the API (DT-081). Streaming partial replies. Chat on the history scr
 
 ## Open questions
 
-- Where the panel sits. Default: beside the result on wide screens and below it on narrow ones, as the prototype shows; a different placement in the prototype of DT-069 would change it.
+- Where the panel sits. Default: beside the result, as the prototype shows (a layout for phone widths is DT-093, not scheduled); a different placement in the prototype of DT-069 would change it.
 - Whether changed blocks are shown as a before and after pair. Default: yes, with the earlier text taken from the previous revision.

@@ -12,11 +12,11 @@ must_not_touch: [apps/**, packages/**, docs/adr/0000-template.md]
 ---
 ## Goal
 
-The frontend framework, the monorepo tool and what the service exposes to operations each have a record that compares named alternatives and rests on a run, including the two that came with the starter.
+The frontend framework, the monorepo tool and what the service exposes to operations each have a record that compares named alternatives and rests on a run, including the two that the workspace this project began from already ships.
 
 ## Context
 
-This project requires that every record rests on a run reproducible from this repository, and says outright that an option having come with the starter is no reason for it. The frontend framework and the monorepo tool both came with the starter, so their records need their own runs. The template and the checker come from DT-002.
+This project requires that every record rests on a run reproducible from this repository, and says outright that an option being already shipped by the workspace this project began from is no reason for it. The frontend framework and the monorepo tool are both such options, so their records need their own runs, and their decisions state the measured rows for and against each choice and this product's exposure to what was not measured (DT-002 A2). The template and the checker come from DT-002.
 
 The frontend is Next.js and the monorepo tool is Nx. The observability stack and the delivery pipeline are operated outside this repository and are described without naming any product or service.
 
@@ -50,4 +50,4 @@ Building the web interface (DT-041). The generators and barrels of the workspace
 
 ## Open questions
 
-- Whether a run can turn a starter choice over this late. Default: the records report what the rows show; if an alternative wins on every row, the record says so and names the cost of switching as the reason to stay or the reason to switch.
+- Whether a run can turn over this late a choice the workspace already ships. Default: the records report what the rows show; if an alternative wins on every row, the record says so and names the cost of switching as the reason to stay or the reason to switch.

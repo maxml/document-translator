@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-06
 depends_on: [DT-045, DT-057]
-owns: [packages/quarantine/**, packages/db/src/schema/quarantine.*, packages/db/migrations/quarantine/**, packages/intake/src/release/**, apps/worker/src/inspect-upload/**, compose/quarantine.yml, tools/gen/barrels.config.inspectors.json, packages/shared-types/src/errors/quarantine.ts, packages/shared-types/src/errors/quarantine.messages.json, docs/decisions/DT-050.md, docs/prompts/DT-050.md]
+owns: [packages/quarantine/**, packages/db/prisma/schema/quarantine.prisma, packages/db/prisma/migrations/*_quarantine/**, packages/intake/src/release/**, apps/worker/src/inspect-upload/**, compose/quarantine.yml, tools/gen/barrels.config.inspectors.json, packages/shared-types/src/errors/quarantine.ts, packages/shared-types/src/errors/quarantine.messages.json, docs/decisions/DT-050.md, docs/prompts/DT-050.md]
 must_not_touch: [packages/scanner/**, packages/file-checks/**, packages/queue/**]
 ---
 ## Goal
@@ -54,7 +54,7 @@ A8. The system shall run inspection as the queue item kind `inspect-upload`, reg
 
 ## Test plan
 
-Integration tests run against a real PostgreSQL and a temporary directory for each volume, on Vitest. Kill points are simulated by a hook that throws at a named step and then by a second pass that kills the process. Inspectors are faked with scripted verdicts and scripted finishing times; the real ones are tested in their own tickets.
+Integration tests run against a real PostgreSQL and a temporary directory for each volume, on Jest. Kill points are simulated by a hook that throws at a named step and then by a second pass that kills the process. Inspectors are faked with scripted verdicts and scripted finishing times; the real ones are tested in their own tickets.
 
 Asserted cases inside A1: kill after write and before rename; after rename and before the row update; during inspection; after the verdict and before the delete; after the delete and before the `rejected` row; during the release copy; after the copy and before the row update. Closing the rows left open at these points is proven by DT-067; this ticket asserts the invariants that recovery relies on. The lease cases run with the shipped values of the deadlines module (lease 60 seconds, renewal every 20, body deadline 300), which pass `assertDeadlines`; the test advances a fake clock and changes no duration. First case: a body is streamed for 150 seconds, a chunk every 5 seconds; `lease_until` is read at 50, 100 and 140 seconds and is in the future each time, at least two renewals are counted, and the row ends `quarantined`. Second case: a client sends for 10 seconds and then holds the connection open in silence; no renewal follows, `lease_until` is in the past at 80 seconds, the reaper pass of DT-067 closes the row, and when the request code resumes its move out of `receiving` matches no row, it answers with an error, and no file is left under the row id.
 

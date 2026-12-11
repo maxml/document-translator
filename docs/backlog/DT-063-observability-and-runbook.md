@@ -6,8 +6,8 @@ priority: P1
 size: M
 risk: low
 epic: EP-07
-depends_on: [DT-022, DT-028, DT-037, DT-040, DT-043, DT-057, DT-059]
-owns: [packages/logger/**, packages/telemetry/**, apps/api/src/health/**, apps/api/src/ops/**, apps/worker/src/health/**, docs/runbook/**, docs/decisions/DT-063.md, docs/prompts/DT-063.md]
+depends_on: [DT-022, DT-028, DT-037, DT-040, DT-043, DT-057, DT-059, DT-095]
+owns: [packages/logger/**, packages/telemetry/**, apps/api/src/health/**, apps/api/src/ops/**, apps/worker/src/health/**, tools/health/**, docs/runbook/**, docs/decisions/DT-063.md, docs/prompts/DT-063.md]
 must_not_touch: [apps/api/src/jobs/**]
 ---
 ## Goal
@@ -24,6 +24,8 @@ Runs after, when it ships: DT-052. Readiness checks are discovered from the serv
 
 Three durable records written by earlier tickets get their operational reader here: dead units with their reasons (DT-057), ledger calls in the state `outcome_unknown` (DT-018, policy in DT-068), and rows of the `runs` table left in the running state (DT-059), which are child processes in the PDF engine or the parser sandbox that nobody is waiting for. A call in the unknown state may have been paid for with no result stored, so it is the first thing the on-call view lists.
 
+Every service of the compose stack has a health check, and each check has one owner: the ticket that owns the service's compose fragment. That ticket writes two things in its fragment, the compose `healthcheck` of the container and a label `health.probe` whose value is one of three forms: an HTTP address on the internal network that answers 200 when the service is healthy, `check:<name>` for a dependency a named readiness check of A2 already probes (the database), or `one-shot` for a service that runs once and exits. The owners are: DT-001 for the API, the web application and PostgreSQL, DT-020 for the migrator (`one-shot`), DT-057 for the worker (the endpoint of A7), DT-028 for the translation engine, DT-030 for the PDF engine, DT-054 for the parser sandbox, DT-050 for any service its quarantine fragment starts, DT-076 for the Storybook service, DT-077 for the administrator application, and DT-052, DT-032 and DT-034 for the scanner, the transcript service and the speech service when they ship. This ticket owns the one list built from them. `tools/health/services.mjs` reads the merged compose configuration and generates `packages/telemetry/src/services.generated.json`, and it fails on a service with no label, with no `healthcheck`, or marked `one-shot` without being a dependency of the API with the condition that it completed successfully. The API probes every entry on the health check interval of the deadlines module (DT-095) and `serviceHealth()` returns one row per service with name, state, time of the last check and the failed check's name. The states are `up`, `degraded`, `down`, `completed` for a one-shot service, and `unknown` from process start until the first probe of that service has answered or timed out. The administrator overview (DT-077 A4) reads this function and nothing else.
+
 The worker health endpoint and the API checks are registered through the start-up hook files of this ticket's own directories (`apps/worker/src/health/startup.ts`, `apps/api/src/health/startup.ts`), which the generated barrels discover. No main file is edited.
 
 ## Acceptance
@@ -34,13 +36,15 @@ A2. The system shall answer a liveness endpoint that depends on the process only
 
 A3. The system shall expose a metrics endpoint with queue depth, job durations by terminal state, unit failures and unit deliveries, ledger cost by stage, the count of calls in `outcome_unknown`, the count of runs left running and the bytes read from upload requests, and each value shall equal what a query on a seeded database returns. → test: apps/api/src/ops/metrics.int.spec.ts::metric values equal the seeded rows
 
-A4. Where the caller has the role `admin`, the system shall list jobs that have made no progress for longer than the configured threshold, dead units with their reasons, ledger calls in `outcome_unknown` with job, stage and age, and runs left in the state `requested` or `running` with service, state, recorded attempt, pid, start time and age, and shall answer 404 to any other role. → test: apps/api/src/ops/on-call-view.int.spec.ts::the on-call view lists a stuck job, a dead unit, an outcome-unknown call, a run left requested and a run left running
+A4. Where the caller holds a session of the audience `admin` (DT-043 A8) and `requireAdministrator` (DT-043 A4) passes it, the system shall list jobs that have made no progress for longer than the configured threshold, dead units with their reasons, ledger calls in `outcome_unknown` with job, stage and age, and runs left in the state `requested` or `running` with service, state, recorded attempt, pid, start time and age, and shall answer 404 to any other role. → test: apps/api/src/ops/on-call-view.int.spec.ts::the on-call view lists a stuck job, a dead unit, an outcome-unknown call, a run left requested and a run left running
 
 A5. The system shall keep one runbook page per alert with the symptom, the query to run and the action to take, and every query in the runbook shall execute against a seeded database and return the rows the page describes. → test: apps/api/src/ops/runbook.int.spec.ts::every runbook query runs and returns the described rows
 
 A6. The system shall write no document text, no translated text, no personal access token, no session token and no provider key to any log, at any level. → test: packages/logger/src/redaction.int.spec.ts::a full job leaves no document text and no secret in the captured logs
 
 A7. When the worker process is running, the system shall answer a worker health endpoint that reports the last successful queue fetch and turns unhealthy when that is older than the configured interval. → test: apps/worker/src/health/worker-health.int.spec.ts::a worker that stopped fetching turns unhealthy
+
+A8. The system shall return from `serviceHealth()` one row for every service of the merged compose configuration and one for the model provider, each with name, state, time of the last check and the failed check's name, built from the `health.probe` label and the `healthcheck` each fragment declares; a service with no label or no `healthcheck` shall fail the generator by name; a one-shot service shall be `completed`; a service whose probe fails shall be `down` after the configured number of failed probes; and after an API restart every row shall be `unknown` until its first probe ends. → test: apps/api/src/health/service-health.int.spec.ts::the rows equal the services of the compose configuration, a stopped probe target turns down, a one-shot service is completed, and a fresh process reports unknown before the first probe; and `node tools/health/services.mjs --check` exits 0 and exits non-zero on a fixture fragment without the label
 
 ## Test plan
 
@@ -60,9 +64,13 @@ Mutation for A4, runs: leave the runs listing out of the view; the on-call view 
 
 Mutation for A6: log the unit text at debug level; the redaction test goes red.
 
+Mutation for A8: build the rows from a list written by hand in the module; the comparison with the compose configuration goes red on the fixture service the list lacks. Second mutation: report `up` before the first probe; the fresh process case goes red.
+
+A8 is the reader test of the labels the fragment owners write: a label nobody reads would be a record with no reader, so the generator runs in check mode with the other generators in CI (DT-008 A1).
+
 ## Out of scope
 
-A metrics store, dashboards, alert routing and log shipping: they belong to the stack outside this repository. Tracing export to an outside collector. An on-call screen in the web app: the view is an API route, and the screen inventory marks it as having no screen. Deciding the policy for `outcome_unknown` calls (DT-068). Reaping runs left running (DT-059).
+A metrics store, dashboards, alert routing and log shipping: they belong to the stack outside this repository. Tracing export to an outside collector. A screen: the on-call view of A4 stays an API route, and the screen inventory marks it `api-only`. The overview of the administrator application (DT-077 A4) shows the rows of `serviceHealth()` (A8), and a screen for the on-call rows is the Jobs section (DT-088, not scheduled). Deciding the policy for `outcome_unknown` calls (DT-068). Reaping runs left running (DT-059).
 
 ## Open questions
 

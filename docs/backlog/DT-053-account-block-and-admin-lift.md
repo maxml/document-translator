@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-06
 depends_on: [DT-049, DT-052, DT-067]
-owns: [apps/api/src/admin/**, packages/auth/src/block/**, packages/shared-types/src/errors/block.ts, packages/shared-types/src/errors/block.messages.json, packages/db/src/schema/blocks.*, packages/db/migrations/blocks/**, tools/e2e/block/**, docs/decisions/DT-053.md, docs/prompts/DT-053.md]
+owns: [apps/api/src/admin/**, packages/auth/src/block/**, packages/shared-types/src/errors/block.ts, packages/shared-types/src/errors/block.messages.json, packages/db/prisma/schema/blocks.prisma, packages/db/prisma/migrations/*_blocks/**, tools/e2e/block/**, docs/decisions/DT-053.md, docs/prompts/DT-053.md]
 must_not_touch: [packages/quarantine/**]
 ---
 ## Goal
@@ -38,7 +38,7 @@ A4. If an upload is rejected with a stored verdict that is not malicious, then t
 
 A5. When the standard antivirus test file is uploaded, the system shall end with the upload `rejected`, the bytes deleted, the reply `test_file_detected` and the uploading account blocked, and a second account shall be unaffected. → test: apps/api/src/admin/test-file.int.spec.ts::the test file blocks the uploading account and no other
 
-A6. Where the caller has the role `admin`, the system shall list blocked accounts and rejected uploads with verdict, rule, sha-256, size, sanitized name and timestamps read through the quarantine audit reader, and shall answer 404 to any other role. → test: apps/api/src/admin/admin-view.int.spec.ts::an administrator sees the audit row of a rejected upload and a user gets 404
+A6. Where the caller holds a session of the audience `admin` (DT-043 A8) and `requireAdministrator` (DT-043 A4) passes it, the system shall list blocked accounts and rejected uploads with verdict, rule, sha-256, size, sanitized name and timestamps read through the quarantine audit reader, and shall answer 404 to any other role. → test: apps/api/src/admin/admin-view.int.spec.ts::an administrator sees the audit row of a rejected upload and a user gets 404
 
 A7. When an administrator lifts a block, the system shall require a reason, clear the block, and append an audit event with actor, account, reason and time, the list of events shall show it after a restart, and the steps the README gives for a lift (the administrator variables and the route) shall restore a blocked account when run as written. → command: `tools/e2e/block/lift.sh` exits 0 after blocking an account with the test file, running the README's lift steps extracted from the README, and translating a file with that account, and the test `apps/api/src/admin/lift.int.spec.ts` (a lift without a reason is refused and a lift with one is an audit event) passes
 
@@ -74,10 +74,10 @@ Delete an account or its data when blocking. Block on a scanner failure, a broke
 
 ## Out of scope
 
-Deciding whether a verdict is malicious (DT-052). Deleting the bytes and writing the audit row (DT-050). Completing a rejection that a kill interrupted (DT-067). An administrator interface in the web app: these are API routes, and the README gives the commands. Automatic expiry of blocks.
+Deciding whether a verdict is malicious (DT-052). Deleting the bytes and writing the audit row (DT-050). Completing a rejection that a kill interrupted (DT-067). A screen for these routes: the administrator application (DT-077) shows one screen in this version, the overview, whose accounts summary counts blocked accounts through the reader of DT-043 and reads none of these routes; the list, the audit rows and the lift stay API routes with the commands in the README until the Accounts section is built (DT-087, not scheduled). Automatic expiry of blocks.
 
 ## Open questions
 
 - A softer rule for the block. Default: the rule as written in the acceptance items, where any signature match, the test file included, blocks the whole account. The softer variant would reject the test file without blocking and would limit a block to new uploads through a separate column `uploads_blocked_at`, so earlier results stay readable; choosing it changes A3, A5 and the expected state in DT-062.
 - Whether a blocked account can still read and download its earlier results. Default: no, the account is blocked as a whole; the softer rule above would change it.
-- Where block events and lift events are stored. Default: an append-only table in this ticket's own schema file and migration directory (`blocks`), written and read only through `packages/auth/src/block/`.
+- Where block events and lift events are stored. Default: an append-only table in this ticket's own schema file and migration folder (`blocks`), written and read only through `packages/auth/src/block/`.

@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-03
 depends_on: [DT-017, DT-030, DT-057]
-owns: [packages/pdf/src/runner/**, services/pdf-engine/supervisor/**, packages/db/src/schema/runs.*, packages/db/migrations/runs/**, apps/worker/src/pdf-runner/**, tools/e2e/pdf-runner/**, docs/decisions/DT-059.md, docs/prompts/DT-059.md]
+owns: [packages/pdf/src/runner/**, services/pdf-engine/supervisor/**, packages/db/prisma/schema/runs.prisma, packages/db/prisma/migrations/*_runs/**, apps/worker/src/pdf-runner/**, tools/e2e/pdf-runner/**, docs/decisions/DT-059.md, docs/prompts/DT-059.md]
 must_not_touch: [.gitmodules]
 ---
 ## Goal
@@ -86,6 +86,6 @@ The service image, its flags and its network (DT-030). The translator endpoint (
 
 ## Open questions
 
-- Wall-clock deadline per run. Default: the function of the page count in the deadlines module (DT-057): 360 seconds of start-up allowance plus 15 seconds per page, so 405 seconds for 3 pages, 56 minutes for 200 and 106 minutes for the page cap of 400, refused above the cap. The probe took about 90 seconds for nine pages on a loaded machine, about 10 seconds a page; the measurements of DT-061 for 200 and 400 pages replace the per-page allowance.
+- Wall-clock deadline per run. Default: the function of the page count in the deadlines module (DT-095): 360 seconds of start-up allowance plus 15 seconds per page, so 405 seconds for 3 pages, 56 minutes for 200 and 106 minutes for the page cap of 400, refused above the cap. The probe took about 90 seconds for nine pages on a loaded machine, about 10 seconds a page; the measurements of DT-061 for 200 and 400 pages replace the per-page allowance.
 - Number of concurrent runs. Default: 1 per engine service, because one run can take the whole memory limit; a measured peak well under the limit would raise it.
 - What "the active attempt of an item" reads. Default: the state and retry count of the queue's row for the item, through the item reader of DT-057 A3; no second definition exists.

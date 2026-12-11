@@ -7,8 +7,8 @@ size: M
 risk: high
 epic: EP-02
 depends_on: [DT-020]
-owns: [packages/ledger/**, packages/db/src/schema/ledger.*, packages/db/migrations/ledger/**, packages/shared-types/src/errors/ledger.ts, packages/shared-types/src/errors/ledger.messages.json, docs/decisions/DT-018.md, docs/prompts/DT-018.md]
-must_not_touch: [packages/db/src/schema/jobs.*]
+owns: [packages/ledger/**, packages/db/prisma/schema/ledger.prisma, packages/db/prisma/migrations/*_ledger/**, packages/shared-types/src/errors/ledger.ts, packages/shared-types/src/errors/ledger.messages.json, docs/decisions/DT-018.md, docs/prompts/DT-018.md]
+must_not_touch: [packages/db/prisma/schema/jobs.prisma]
 ---
 ## Goal
 
@@ -38,7 +38,7 @@ The cap is checked inside the reservation, under the lock on the job row, becaus
 
 ## Acceptance
 
-A1. If a second `reserved` or a second `settled` event is inserted for the same call id, then the system shall refuse it with a unique violation and leave one row, and when 20 reservations of one logical call race, the system shall give them the attempt numbers 1 to 20 with no number used twice. → test: packages/ledger/src/ledger.int.spec.ts::twenty concurrent reservations of one logical call get twenty distinct attempts
+A1. If a second `reserved` or a second `settled` event is inserted for the same call id, then the system shall refuse it with a unique violation and leave one row, recognised through `uniqueViolation` of the database package (DT-020 A4) whether the insert was a model call or a raw statement, and when 20 reservations of one logical call race, the system shall give them the attempt numbers 1 to 20 with no number used twice. → test: packages/ledger/src/ledger.int.spec.ts::twenty concurrent reservations of one logical call get twenty distinct attempts
 
 A2. If a stage is declared without `onUnknownOutcome`, then the system shall refuse the declaration, and if a reservation names a stage that was not declared, then the system shall refuse it with `unknown_stage` before any row is written. → test: packages/ledger/src/stages.int.spec.ts::a stage without a policy cannot be declared and an undeclared stage cannot reserve
 
@@ -56,7 +56,9 @@ A8. The system shall make `reserve`, `settle`, `findSettledSuccess` and the read
 
 ## Test plan
 
-Integration tests run against a real PostgreSQL started by Vitest, the runner chosen by the run in `tools/probes/test-runner/` (ADR 0014). No provider and no engine is involved: callers are simulated with stated costs.
+Integration tests run on Jest (ADR 0014) against a real PostgreSQL. No provider and no engine is involved: callers are simulated with stated costs.
+
+The ledger is written through Prisma (ADR 0005). The append-only trigger and the grants of the application role are plain SQL in this ticket's Prisma migration, as the run in `tools/probes/data-access/` applied them. A duplicate insert arrives as `P2002` from a model call and as `P2010` from a raw statement; A1 sends both and expects the same refusal, because a handler that knows one code would report the other as an unexpected failure. The transactions of this package are opened by `fencedWrite`, which passes the transaction timeout explicitly (DT-021 A5); the lock on the job row that guards the cap is held inside that timeout.
 
 A7 is the reader test for the ledger as a durable record: the cost report (DT-064), the on-call view (DT-063) and the status resource read through this reader and nothing else. The seeded ledger holds success-settled, error-settled and abandoned attempts, and the test asserts that an abandoned attempt is counted as possibly paid and an error-settled attempt with no cost as zero cost.
 

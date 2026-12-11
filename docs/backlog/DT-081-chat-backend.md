@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-04
 depends_on: [DT-040, DT-080]
-owns: [packages/chat/**, apps/api/src/chat/**, apps/worker/src/chat/**, packages/db/src/schema/chat.*, packages/db/migrations/chat/**, docs/decisions/DT-081.md, docs/prompts/DT-081.md]
+owns: [packages/chat/**, apps/api/src/chat/**, apps/worker/src/chat/**, packages/db/prisma/schema/chat.prisma, packages/db/prisma/migrations/*_chat/**, docs/decisions/DT-081.md, docs/prompts/DT-081.md]
 must_not_touch: [packages/improve/**]
 ---
 ## Goal
@@ -44,7 +44,7 @@ All tests run on the fake provider with scripted tool calls, against PostgreSQL 
 
 Conversations, turns, stored model turns and revisions are durable records. A6 is the reader test for conversations and turns, A7 for the stored model turns, and A3 for revisions.
 
-The handler's deadline comes from the deadlines module (DT-057 A6). A test asserts that nothing under `packages/queue` names the kind `chat-turn`.
+The handler's deadline comes from the deadlines module (DT-095). A test asserts that nothing under `packages/queue` names the kind `chat-turn`.
 
 Mutation for A7, fence: create the revision on a connection of its own; the paused-worker case goes red with two revisions.
 

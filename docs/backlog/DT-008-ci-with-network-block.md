@@ -24,7 +24,7 @@ The clone-and-start run of DT-001 (with and without submodules) is a job of this
 
 ## Acceptance
 
-A1. When a commit is pushed, the system shall run lint, type check, unit and integration tests, every generator in check mode and a secret scan over the pushed commits, with no provider key in the environment. → command: the `ci` workflow run on this ticket's commit is green and its log shows each of the five steps and an empty provider key variable
+A1. When a commit is pushed, the system shall run lint, type check, unit and integration tests, every generator in check mode, `pnpm run check:product` (the command of DT-001 A8 that runs every discovered `tools/*/product-check.mjs`, so a later ticket adds a product-wide check without an edit to the workflow) and a secret scan over the pushed commits, with no provider key in the environment. → command: the `ci` workflow run on this ticket's commit is green and its log shows each of the six steps, the list of product checks that ran, and an empty provider key variable
 
 A2. While the test step runs, the system shall have no route to any public host, having pulled beforehand every image listed by `tools/ci/images.sh`, and a test that opens a socket to a public host shall fail the step. → command: `tools/ci/network-block.sh --self-test` exits 0 after a probe test that connects to a public address fails and a test that uses a pre-pulled image passes
 

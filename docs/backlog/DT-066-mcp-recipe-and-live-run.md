@@ -20,7 +20,7 @@ The brief: "README gives the exact config and a three-step verification recipe",
 
 Two things are easy to leave out. The three steps start with a token, and a reader who must not use the web interface needs a way to get one; that is step 0 here. A scripted client proves the server, and a real editor may negotiate a newer protocol version than the script does; that is the recorded run here, made early enough that a mismatch is found in this ticket.
 
-The server is DT-042. A bearer token on the REST routes is DT-049 A8. The README copies the configuration and the recipe from `docs/mcp.md` (DT-070).
+The server is DT-042. A bearer token on the REST routes is DT-049 A8. Why the door takes a personal access token is explained in DECISIONS.md, "A personal access token for MCP clients, no OAuth", and `docs/mcp.md` links to that heading where it introduces the token. The README copies the configuration and the recipe from `docs/mcp.md` (DT-070), and the tokens screen shows the same text beside a new token (DT-048 A2), so the three places are compared with one source.
 
 ## Acceptance
 

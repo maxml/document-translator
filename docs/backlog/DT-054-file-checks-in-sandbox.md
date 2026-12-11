@@ -40,11 +40,11 @@ A6. If a file drives the parser past its memory limit or deadline (a stream that
 
 A7. When a Markdown, SRT or VTT file is checked, the system shall refuse NUL bytes with `binary_in_text`, invalid UTF-8 with `invalid_utf8`, a size over the text cap with `file_too_large`, and a type outside the accepted list with `unsupported_type` whose message names the accepted types. → test: packages/file-checks/src/text.int.spec.ts::text files with binary content or invalid UTF-8 are refused with their own codes
 
-A8. The system shall define the page cap, the sandbox memory and the pid limit once in `packages/config/src/slices/limits.ts`, read the sandbox deadline from the deadlines module and the size caps from the intake slice of DT-045 without redefining them, and the user message of each limit code shall state the configured value. → test: packages/file-checks/src/messages.spec.ts::each limit message states the configured limit
+A8. The system shall define the sandbox memory and the pid limit once in `packages/config/src/slices/limits.ts`, read the sandbox deadline and the page ceiling from the deadlines module (DT-095), take the page limit of an upload from the limits its job was accepted under through `limitsOfJob` (DT-078 A2) without holding a number of its own, and the user message of each limit code shall state the value the job was accepted under. → test: packages/file-checks/src/messages.spec.ts::each limit message states the configured limit
 
 ## Test plan
 
-Fixtures are built by script from hand-written PDF objects, and no fixture is downloaded. Integration tests start the real sandbox image on Vitest. The quarantine is faked: the tests call the inspector directly.
+Fixtures are built by script from hand-written PDF objects, and no fixture is downloaded. Integration tests start the real sandbox image on Jest. The quarantine is faked: the tests call the inspector directly.
 
 Asserted cases inside A5: a pid that was reused by another process after the child ended is left alone and the run is marked lost; after the reap no child of an earlier check is alive in the sandbox and no `runs` row of a dead worker is left `requested` or `running`; a worker killed between the row and the supervisor's answer leaves a `requested` row that the reap ends by token; with two workers, the restart of one does not end the checks of the other. The on-call view of DT-063 reads these rows through the reader of DT-059.
 
@@ -82,5 +82,5 @@ Known malware signatures (DT-052). Limits at the HTTP edge (DT-055). The PDF eng
 
 - PDFs with JavaScript, launch actions or attachments. Default: rejected with `active_content` and a message that suggests printing to a flat PDF; no automatic cleaning. A cleaning step would be a second parser of hostile input writing a new file, and would be added only with its own sandbox run and tests.
 - Scanned PDFs. Default: rejected in the first version with `scanned_pdf`. Text recognition as a product feature would change this and is not planned before submission.
-- The page cap. Default: 400 pages, so the brief's 400-page case is accepted and anything larger gets `page_limit`; the value is revisited after the load test (DT-061).
+- The page cap, which is the page limit of the account's plan (DT-078) under the server's page ceiling. Default: 400 pages for both, so the brief's 400-page case is accepted and anything larger gets `page_limit`; the value is revisited after the load test (DT-061).
 - The image coverage threshold for a scanned page. Default: a page counts as scanned when images cover at least 80 percent of it, and a document is scanned when at least half of its pages are; both configurable.

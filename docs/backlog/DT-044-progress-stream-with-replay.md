@@ -28,7 +28,7 @@ The module is registered through the generated barrel as `apps/api/src/progress/
 
 ## Acceptance
 
-A1. When `GET /jobs/:id/events` is opened, the system shall send every `job_events` row of that job in sequence order, with the sequence number as the event id and the payload a client can describe without another request (state, units done and total, stage). → test: apps/api/src/progress/stream.int.spec.ts::the stream delivers the stored events in order with their sequence numbers
+A1. When `GET /jobs/:id/events` is opened on the API as it ships, on the Fastify adapter, the system shall send every `job_events` row of that job in sequence order, with the sequence number as the event id and the payload a client can describe without another request (state, units done and total, stage, and for an event of the improvement stage the number of flagged blocks and how many are handled, as DT-080 A6 writes them). → test: apps/api/src/progress/stream.int.spec.ts::the stream delivers the stored events in order with their sequence numbers
 
 A2. When a client reconnects with `Last-Event-ID: n`, the system shall send every event with a sequence number above n once, and the events received across both connections shall equal the stored rows with no gap and no duplicate. → test: apps/api/src/progress/replay.int.spec.ts::a connection dropped mid-job resumes with no gap and no duplicate
 
@@ -42,7 +42,7 @@ A6. While a stream is open, the system shall send a heartbeat comment at the con
 
 ## Test plan
 
-Integration tests run on Vitest (chosen by the run in `tools/probes/test-runner/`, ADR 0014) and start the API against a real PostgreSQL. Events are inserted by the test through the append function of DT-020, at controlled moments, so no worker is needed. The client is a raw HTTP client that parses the event stream, because a browser client hides reconnects.
+Integration tests run on Jest (ADR 0014) and start the API as it ships, on the Fastify adapter (ADR 0001), against a real PostgreSQL. The adapter run of ADR 0001 did not cover an event stream, so these tests are the first evidence that the stream, its heartbeat and the disconnect of a slow client work on that adapter; a test that passes only against a bare Node server does not count. Events are inserted by the test through the append function of DT-020, at controlled moments, so no worker is needed. The client is a raw HTTP client that parses the event stream, because a browser client hides reconnects.
 
 A2 drops the socket after a random number of events in 50 runs and compares the union of received ids with the rows.
 

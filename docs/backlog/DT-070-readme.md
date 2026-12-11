@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-08
-depends_on: [DT-005, DT-012, DT-013, DT-014, DT-015, DT-016, DT-019, DT-030, DT-037, DT-041, DT-054, DT-063, DT-065, DT-066, DT-071, DT-072, DT-073, DT-080]
-owns: [README.md, docs/README.md, tools/readme/**, docs/samples/**, docs/decisions/DT-070.md, docs/prompts/DT-070.md]
+depends_on: [DT-005, DT-012, DT-013, DT-014, DT-015, DT-016, DT-019, DT-030, DT-037, DT-041, DT-054, DT-063, DT-065, DT-066, DT-071, DT-072, DT-073, DT-080, DT-094]
+owns: [README.md, tools/readme/**, docs/samples/**, docs/decisions/DT-070.md, docs/prompts/DT-070.md]
 must_not_touch: [PROMPTS.md, DECISIONS.md, docs/mcp.md, apps/**, packages/**]
 ---
 ## Goal
@@ -20,7 +20,7 @@ The brief requires a README with "architecture, the decisions behind it, and a t
 
 Sentences this file must carry, each with its reason in DECISIONS.md. "Who this is for": the audience is people who run one YouTube channel in several languages. "An existing project handles PDF, attached as a submodule": the exact clone command with submodules. "A YouTube link may not work from a cloud machine": a link may fail on a cloud machine, and file upload is the path that works. "Our own translation engine, because YouTube's auto-translated captions cannot be relied on": requests for auto-translated captions were refused with HTTP 429 three times out of three, which is why the service runs its own engine, and this is stated where a reader sees it. "Machine translation does the translating, the LLM improves it": the README says this next to the brief's wording. "Accounts in the first version": an upload confirmed as malicious blocks the account, so the README tells a reviewer who uploads the antivirus test file what happens and how the block is lifted. The observability stack and the delivery pipeline exist outside this repository and are described without names.
 
-Runs after, when they ship: DT-003, DT-009, DT-011, DT-032, DT-052, DT-053, DT-062. Each of them may be cut (see the cut line in the backlog index), and the README must then say so and promise nothing that was not built. `tools/readme/check.mjs` reads the list of cut tickets that DT-071 A2 maintains and, for each statement tied to one of them, requires the cut form in place of the shipped form:
+Runs after, when they ship: DT-003, DT-009, DT-011, DT-032, DT-052, DT-053, DT-026, DT-062, DT-077, DT-079. Each of them may be cut (see the cut line in the backlog index), and the README must then say so and promise nothing that was not built. `tools/readme/check.mjs` reads the list of cut tickets that DT-071 A2 maintains and, for each statement tied to one of them, requires the cut form in place of the shipped form:
 
 - DT-003 cut: A2 accepts the architecture as text with one Mermaid diagram written in the README, and the check no longer requires the rendered diagrams.
 - DT-009 cut: A2 links every record that exists; the database, data access and test runner choices are stated in one sentence each with the probe directory that decided them.
@@ -29,9 +29,13 @@ Runs after, when they ship: DT-003, DT-009, DT-011, DT-032, DT-052, DT-053, DT-0
 - DT-053 cut with DT-052 shipped: the statement becomes "a file the scanner matches is deleted and refused; no account is blocked", and the lift steps are dropped.
 - DT-062 cut: the testing guide of A4 lists no file attack suite, and names the per-ticket tests that cover hostile files.
 
+- DT-077 cut: the README names no administrator application and no address for it; shipped, the quick start names its address and how the first administrator is created. DT-079 cut: the README does not mention a Settings screen. DT-026 cut: the README says that every translation runs with the system glossary and names no glossary of the account.
+
+The README is the runbook: how to build, run, configure, test and troubleshoot. The brief also asks it for the architecture and the decisions, so it has a short section for each that names the components, the two doors and the main decisions and links to where the full text lives: `memory/architecture/README.md` for the architecture, the ADR index for the reasons, and `docs/README.md` as the index of everything else (DT-094, whose A5 checks the length of those two sections and the links). The README names the services a reviewer can open after the start command, each with its address: the translator, the administrator application (DT-077) and the Storybook of the interface package (DT-076).
+
 Commands in the README are executed by a script, so a command that stops working turns a check red before a reviewer finds it.
 
-An earlier ticket (DT-001) creates the README with the clone and start commands. This ticket takes the file over and writes the rest.
+The README exists already: it was written ahead of the code, with the marker `TODO(placeholder)` on every part that is not true yet. No ticket creates it. DT-001 fills in the clone and start commands and the footprint numbers, and this ticket updates every other section to what was built and removes the markers; a section that stays untrue because its ticket was cut is rewritten in the cut form above. The check of DT-071 A8 fails while one marker is left.
 
 ## Acceptance
 

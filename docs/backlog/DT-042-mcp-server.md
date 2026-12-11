@@ -22,7 +22,7 @@ This project requires the official `@nestjs/mcp` package for the server, and the
 
 ADR 0008 (DT-019) decides the transport (stateless Streamable HTTP), the token scheme and how a file travels from the editor to the server. A translation takes minutes, and editors cap the time and the size of a tool result, so starting a translation returns at once and the result is fetched by a second call.
 
-The tool surface follows what a person does in an editor: translate this file or this link, check on it, find the one from earlier. There are three tools and the number does not grow with features: the input schema of the start tool is derived from the request schema of the intake package, so a request field added later (the glossary of DT-026) appears in the tool without a new tool and without an edit here. Tools are discovered by the generated barrel from `apps/api/src/mcp/tools/<name>.tool.ts`.
+The tool surface follows what a person does in an editor: translate this file or this link, check on it, find the one from earlier. There are three tools and the number does not grow with features: the input schema of the start tool is derived from the request schema of the intake package, so a request field added later (the glossary field of DT-096) appears in the tool without a new tool and without an edit here. Tools are discovered by the generated barrel from `apps/api/src/mcp/tools/<name>.tool.ts`.
 
 A file reaches the server through the one upload route of the product (DT-040), called with the same bearer token (DT-049 A8). The MCP door has no upload code of its own.
 
@@ -44,7 +44,7 @@ A7. When a file is sent from the editor by the path ADR 0008 chooses, the system
 
 ## Test plan
 
-Integration tests run on Vitest and start the API with the engine fake. They call the endpoint over HTTP: with raw JSON-RPC for A3 and A5, and with the official client library for A1, A4, A6 and A7.
+Integration tests run on Jest and start the API as it ships, on the Fastify adapter, with the engine fake; the run in `tools/probes/mcp-adapters/` (ADR 0001) is the earlier evidence that the official MCP package behind the token guard answers the same on that adapter as on the other two. They call the endpoint over HTTP: with raw JSON-RPC for A3 and A5, and with the official client library for A1, A4, A6 and A7.
 
 A6 reads the list of advertised versions from the server and requires one case per version, so a newer protocol era that the server starts to advertise cannot go untested. The run from a real editor is DT-066.
 
@@ -68,7 +68,7 @@ Add a tool per REST route. Add a tool for a feature that is a field of the reque
 
 ## Out of scope
 
-Token issuance and the bearer token on REST routes (DT-049). `docs/mcp.md`, the recipe script and the run from an editor (DT-066). The glossary field (DT-026 adds it to the request, and it reaches the start tool through the schema). Chat over MCP. OAuth 2.1 (rejected in ADR 0008). A stdio transport.
+Token issuance and the bearer token on REST routes (DT-049). `docs/mcp.md`, the recipe script and the run from an editor (DT-066). The glossary field (DT-096 adds it to the request and DT-026 its second value, and it reaches the start tool through the schema). Chat over MCP. OAuth 2.1 (rejected in ADR 0008; the reason for a personal access token is given in DECISIONS.md, "A personal access token for MCP clients, no OAuth", and A3 keeps the `WWW-Authenticate: Bearer` challenge so a client is told which scheme to send). A stdio transport.
 
 ## Open questions
 

@@ -6,7 +6,7 @@ priority: P0
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-001, DT-015]
+depends_on: [DT-001, DT-015, DT-095]
 owns: [services/translate-engine/**, compose/translate-engine.yml, packages/engine/**, packages/config/src/slices/engine.ts, packages/shared-types/src/errors/engine.ts, packages/shared-types/src/errors/engine.messages.json, docs/decisions/DT-028.md, docs/prompts/DT-028.md]
 must_not_touch: [packages/memo/**, packages/units/**]
 ---
@@ -54,7 +54,7 @@ Mutation for A8: drop the rule on shared tokens and keep the exact string; the t
 
 The equality clause of A3 is worded deliberately. The test proves equality of outputs for the runs it makes. It does not prove the engine is deterministic in general, and no document of this repository claims more than the test name says. Memoization (DT-029) stores what the engine returned and does not rely on this property.
 
-The adapter takes its timeout and retry count as arguments from the composition root, which reads them from the deadlines module (DT-057 A6); this package holds no default duration. A3 is the reader side of `engineVersion` inside this ticket; the memo key test in DT-029 is its consumer.
+The adapter takes its timeout and retry count as arguments from the composition root, which reads them from the deadlines module (DT-095); this package holds no default duration. A3 is the reader side of `engineVersion` inside this ticket; the memo key test in DT-029 is its consumer.
 
 The offline script in A2 creates a compose network marked internal, starts the engine on it, waits for health and translates through a helper container on the same network. It removes only the containers and the network it created, by the ids it recorded.
 

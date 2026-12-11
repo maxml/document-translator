@@ -7,7 +7,7 @@ size: M
 risk: low
 epic: EP-01
 depends_on: [DT-002]
-owns: [docs/adr/0016-*, docs/adr/0017-*, tools/probes/translation-engines/**, tools/probes/memo-duplicates/**, docs/decisions/DT-015.md, docs/prompts/DT-015.md]
+owns: [docs/adr/0016-*, docs/adr/0017-*, tools/probes/translation-engines/**, tools/probes/memo-duplicates/**, docs/research/translation-engines/**, docs/decisions/DT-015.md, docs/prompts/DT-015.md]
 must_not_touch: [apps/**, packages/**, services/**]
 ---
 ## Goal
@@ -41,6 +41,8 @@ A5. The system shall describe the hosted engine in record 0016 as a candidate th
 A6. When `tools/probes/memo-duplicates/run.sh` is run, the system shall count duplicate blocks in the committed sample documents, and record 0017 shall call that number a duplicate-block count and shall name the kill-and-restart run (DT-047) as the place where the benefit of memoization is measured. → command: `tools/probes/memo-duplicates/run.sh` exits 0, and `node tools/adr/check.mjs --require 0017 duplicate-count-wording,benefit-measured-in` exits 0
 
 ## Test plan
+
+The research report behind this ticket, with its sources, is kept under `docs/research/translation-engines/` and is listed with the rerun commands of its probes by the research index (DT-002 A4).
 
 The probe starts each engine in a container, records the container id and stops it by that id. Passages are committed with the script; the hosted services are not called.
 

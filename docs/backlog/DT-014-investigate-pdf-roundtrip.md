@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-01
 depends_on: [DT-002]
-owns: [docs/adr/0023-*, tools/probes/pdf-engine/**, docs/decisions/DT-014.md, docs/prompts/DT-014.md]
+owns: [docs/adr/0023-*, tools/probes/pdf-engine/**, docs/research/pdf/**, docs/decisions/DT-014.md, docs/prompts/DT-014.md]
 must_not_touch: [apps/**, packages/**, services/**, vendor/**]
 ---
 ## Goal
@@ -34,7 +34,7 @@ Third, recovery. Three merged page ranges gave nearly the same output as the who
 
 The engine hands the translator command only the text of a string, on standard input, and sends requests concurrently, including repeated strings: in the nine-page run 154 requests held 144 distinct strings, and one string was asked for seven times. A bridged string is therefore identified by its text within its job, and equal strings asked for at the same time are served by one piece of work (DT-038). The improvement stage works inside the one pass, in the bridge call (DT-039).
 
-The engine ends a translator command that runs too long. Its source gives the timeout as 60 seconds by default and 300 seconds at most; no run of ours has exercised it. The pipeline sets it to 300 seconds explicitly (DT-038 A5), DT-030 reads the value back from the running service, and A8 here observes the timeout and what the engine does when it fires. Every duration of the PDF path is derived from that one value in the deadlines module (DT-057 A6).
+The engine ends a translator command that runs too long. Its source gives the timeout as 60 seconds by default and 300 seconds at most; no run of ours has exercised it. The pipeline sets it to 300 seconds explicitly (DT-038 A5), DT-030 reads the value back from the running service, and A8 here observes the timeout and what the engine does when it fires. Every duration of the PDF path is derived from that one value in the deadlines module (DT-095).
 
 Facts the record must carry because the implementation depends on them: the engine exits with code 0 on every failure that was tried, and with no translator selected it silently uses an external hosted model.
 
@@ -57,6 +57,8 @@ A7. The system shall state in record 0023 that the memory figure quoted from the
 A8. When `tools/probes/pdf-engine/identity.sh` is run, the system shall run the engine twice on the committed fixture with a logging translator and print what a translator command receives besides the text, how many requests were in flight at once, how many strings were requested more than once in a run, and whether the set of strings was the same in both runs, and shall then run it with a translator command that sleeps past the translator timeout and print the timeout in effect by default, the setting that raises it, the largest value the engine accepts, and what the engine does with a string whose command timed out; record 0023 shall state that a bridged string is identified by its text within its job, that improvement runs inside the bridge call in one pass, and those four timeout facts. → command: `tools/probes/pdf-engine/identity.sh` exits 0, and `node tools/adr/check.mjs --require 0023 string-identity,one-pass,translator-timeout` exits 0
 
 ## Test plan
+
+The research report behind this ticket, with its sources, is kept under `docs/research/pdf/` and is listed with the rerun command of its probe by the research index (DT-002 A4).
 
 Each script pulls the engine image by digest, records every container id it starts and stops containers by that id. Fixtures are small PDFs made for this repository and committed with the scripts. The probe folder holds the five scripts and one `run.sh` that runs them all, which is the Reproduce command of the record.
 

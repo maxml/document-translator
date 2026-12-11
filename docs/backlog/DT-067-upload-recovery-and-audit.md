@@ -48,7 +48,7 @@ A7. When the API alone is killed with `docker compose kill api` during an upload
 
 ## Test plan
 
-Integration tests run against a real PostgreSQL and temporary directories, on Vitest, with scripted inspector verdicts.
+Integration tests run against a real PostgreSQL and temporary directories, on Jest, with scripted inspector verdicts.
 
 A1 has four cases. A row whose lease is in the past is closed and its partial file is gone. A request that is streaming slowly while three reaper passes run keeps its row and its temporary file and ends `quarantined`. An API process is killed mid-upload and a new one started with no worker running: the row is closed after the lease lapses. A worker is restarted while an upload is streaming: the row and the file are unchanged and the upload finishes.
 

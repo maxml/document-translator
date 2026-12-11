@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-021]
-owns: [apps/worker/src/runtime/**, compose/worker.yml, packages/queue/src/liveness/**, packages/config/src/slices/deadlines.ts, tools/arch/fenced-writes.mjs, docs/decisions/DT-057.md, docs/prompts/DT-057.md]
+depends_on: [DT-021, DT-095]
+owns: [apps/worker/src/runtime/**, compose/worker.yml, packages/queue/src/liveness/**, tools/arch/fenced-writes.mjs, docs/decisions/DT-057.md, docs/prompts/DT-057.md]
 must_not_touch: [packages/ledger/**]
 ---
 ## Goal
@@ -41,46 +41,9 @@ Liveness. An item must not be handed to a second worker while the first is alive
 
 Attempts. The queue library counts every expiry and release as a retry. Here a failure is counted only when a handler reports one, and a larger cap on deliveries ends an item that takes its process down every time.
 
-Deadlines. Every deadline and lease lives in one module, `packages/config/src/slices/deadlines.ts`. Packages take their value as an argument and read no duration from the environment. `assertDeadlines` checks every relation, and the worker and the API call it before they accept work. Base values are set; derived values are computed from them by the module and cannot be set.
+Deadlines. Every deadline, lease and ceiling lives in one module, `packages/config/src/slices/deadlines.ts`, which DT-095 owns with its two tables, the base values and the derived ones, and with `assertDeadlines`, the function that checks every relation between them. That module exists from wave 2, so the queue package and every other early ticket take their values from it. This ticket is where the check runs for real: the worker and the API call `assertDeadlines` with the kinds the registry holds before they accept work, and a process whose values cannot work together does not start. The values this runtime uses are the queue expiry, the supervision interval and the heartbeat interval (60, 5 and 15 seconds as shipped), the stop grace period (30) and the handler deadline of each kind.
 
-Base values as shipped, in seconds. A value with no source named is chosen here.
-
-| Value | Default |
-|---|---|
-| Queue expiry, supervision interval, heartbeat interval | 60, 5, 15 |
-| Stop grace period, run reaper interval | 30, 30 |
-| Engine timeout, retries, backoff (DT-028) | 30, 1, 5 |
-| Memo claim lease | 75 |
-| Provider timeout, retries, backoff (DT-022) | 60, 1, 5 |
-| Turn cap per block (DT-080), flagged blocks improved per unit | 6, 4 |
-| PDF engine translator timeout (the engine's stated maximum; DT-030 A8 reads it back) | 300 |
-| Bridge margin | 20 |
-| PDF start-up, per-page and verification allowance (the probe took about 10 a page) | 360, 15, 60 |
-| Job overhead allowance | 300 |
-| Page cap, in pages (passed in from the limits slice, DT-054) | 400 |
-| Job deadline of a job that is no PDF | 3600 |
-| Handler deadlines of `prepare`, `finalize`, `inspect-upload`, `transcript-fetch`, `chat-turn` | 120, 120, 180, 120, 300 |
-| Sandbox deadline, scanner deadline | 30, 60 |
-| Transcript fetch timeout, retries, backoff (DT-032) | 45, 1, 5 |
-| Header deadline, body deadline, connection check (DT-055) | 10, 300, 1 |
-| Upload receive lease, renew interval, reaper interval (DT-050, DT-067) | 60, 20, 30 |
-
-Derived values, with the result for the shipped base values:
-
-| Value | Rule | Result |
-|---|---|---|
-| Engine call | timeout times attempts, plus the backoff | 65 |
-| Model call | provider timeout times attempts, plus the backoff | 125 |
-| Bridge deadline | translator timeout less the bridge margin | 280 |
-| Bridge improvement budget | bridge deadline less the claim lease, less the engine call | 140 |
-| Handler deadline of `unit` | claim lease, plus engine call, plus flagged blocks times turn cap times model call, plus 60 | 3200 |
-| PDF run deadline for p pages | start-up allowance plus p times the per-page allowance; refused above the page cap | 405 for 3 pages, 3360 for 200, 6360 for 400 |
-| Handler deadline of `pdf-run` for p pages | run deadline plus the verification allowance | 465, 3420, 6420 |
-| Job deadline of a PDF of p pages | twice the `pdf-run` handler deadline plus the job overhead allowance | 1230, 7140, 13140 |
-
-The job deadline of a PDF holds one restart from the start at any moment (DT-065 A5). The `pdf-run` handler deadline is a function of the page count on the item; every other kind has a fixed one.
-
-`assertDeadlines` checks: two heartbeats plus the supervision interval fit in the expiry; the run reaper interval is no longer than the expiry; the engine call is shorter than the claim lease; the improvement budget plus the claim lease plus the engine call is no longer than the bridge deadline, which is shorter than the translator timeout; one model call fits in the improvement budget; the translator timeout is shorter than the PDF start-up allowance; for one page and for the page cap, the run deadline is shorter than the `pdf-run` handler deadline, which is shorter than the job deadline; the `unit` handler deadline is no longer than the job deadline of a job that is no PDF; sandbox plus scanner deadline is shorter than the `inspect-upload` handler deadline; the transcript fetch with its retry is shorter than its handler deadline; one model call fits in the `chat-turn` handler deadline; the header deadline is shorter than the body deadline; two upload renewals fit in the receive lease, and the upload reaper interval is no longer than it; every registered kind has a handler deadline. Unrelated on purpose: the body deadline and the upload lease, which is renewed while bytes arrive, and the claim lease and the queue expiry, since a live handler keeps its item through the heartbeat.
+Timeouts of the database are no failures of the work. A fenced transaction that passes its timeout, and a wait for a pooled connection that passes the connection wait, arrive from `packages/db` as the named errors `fenced_write_timeout` and `connection_wait_timeout` (DT-020 A4). The runtime treats both as a delivery to repeat: the item is released, fetched again after a backoff, and no failure is counted, exactly as after a kill. The delivery cap of A5 still ends an item whose transaction never fits.
 
 ## Acceptance
 
@@ -90,11 +53,11 @@ A2. If a worker that was paused resumes after another worker took its item, whet
 
 A3. While a handler is running, the system shall keep its item from being delivered to another worker, for a handler that runs for three times the configured expiry, and shall expose one item reader that answers, for an item id, its state, its active attempt and whether a live delivery holds it, true while the heartbeat of its holder is fresh and false within the expiry after the holder was killed. → test: apps/worker/src/runtime/liveness.int.spec.ts::a handler alive for three times the expiry is delivered once and the item reader follows its holder and names the active attempt after a re-delivery
 
-A4. When an item is delivered again because its worker was killed, its claim expired or its worker was stopped, the system shall count a delivery and no failure, so that a unit delivered five times through kills with no failure reported by a handler still completes; if a handler reports failure more times than the configured maximum, then the system shall mark the unit dead and, through the transition function of DT-020, the job `failed` with an `error_code` and a reason, with backoff between the attempts made, and the status query shall return that reason after a restart. → test: apps/worker/src/runtime/attempts.int.spec.ts::five kills cost no attempt and a unit that keeps failing ends dead with a reason the status query returns
+A4. When an item is delivered again because its worker was killed, its claim expired, its worker was stopped, or its handler ended with `fenced_write_timeout` or `connection_wait_timeout`, the system shall count a delivery and no failure, so that a unit delivered five times through kills with no failure reported by a handler still completes; if a handler reports failure more times than the configured maximum, then the system shall mark the unit dead and, through the transition function of DT-020, the job `failed` with an `error_code` and a reason, with backoff between the attempts made, and the status query shall return that reason after a restart. → test: apps/worker/src/runtime/attempts.int.spec.ts::five kills and two database timeouts cost no attempt and a unit that keeps failing ends dead with a reason the status query returns
 
 A5. If an item has been delivered more times than the configured delivery cap without completing, then the system shall mark the unit dead with the reason `delivery_limit` and the job `failed`. → test: apps/worker/src/runtime/attempts.int.spec.ts::a handler that kills its process every time ends dead at the delivery cap
 
-A6. The system shall hold every deadline and lease in `packages/config/src/slices/deadlines.ts`, ship exactly the base values of the table in Context, compute the derived values from them by the stated rules, and pass `assertDeadlines` on those values for a 3-page document and for a document of the page cap; and if any relation listed in Context is violated, a derived value is set by hand, or a registered kind has no handler deadline, then the worker and the API shall refuse to start with a message that names both values of the violated relation. → test: apps/worker/src/runtime/deadlines.spec.ts::the shipped table passes for 3 pages and for the page cap with the derived results of the table, and each relation, violated alone, is refused with both values named
+A6. When the worker or the API starts, before it accepts work, the system shall call `assertDeadlines` of the deadlines module (DT-095 A2) with every kind the registry holds, for a 3-page document and for a document of the page ceiling, and shall pass on the shipped values; if a relation is violated or a registered kind has no handler deadline, then the worker and the API shall refuse to start with a message that names both values of the violated relation. → test: apps/worker/src/runtime/deadlines.int.spec.ts::both processes start on the shipped values, and each refuses to start with both values named when one base value is overridden to break a relation and when a kind is registered without a handler deadline
 
 A7. When the worker receives SIGTERM, the system shall stop fetching, finish or release the item in hand within the stop grace period set in `compose/worker.yml`, and a released item shall be fetched again without waiting for the expiry and without a failure counted. → test: apps/worker/src/runtime/shutdown.int.spec.ts::sigterm releases the item in hand and the next fetch gets it at once
 
@@ -102,7 +65,7 @@ A8. The system shall keep in `tools/arch/fenced-writes.mjs` the two lists of Con
 
 ## Test plan
 
-Integration tests run against a real PostgreSQL with the real queue library, started by Vitest (ADR 0014). Workers are child processes. Each test records the pid and the start time of every child it spawns and signals only a pid whose start time still matches. The external call is a counter in a test handler, so a repeated call is a count of two.
+Integration tests run against a real PostgreSQL with the real queue library, on Jest (ADR 0014). Workers are child processes. Each test records the pid and the start time of every child it spawns and signals only a pid whose start time still matches. The external call is a counter in a test handler, so a repeated call is a count of two.
 
 A1 asserts a bound computed from the two config values.
 
@@ -120,7 +83,7 @@ Mutation for A2, L removed alone: the interleaved case goes red on liveness, ass
 
 Mutation for A2, K removed alone (the bare-id complete, or the affected-row count not read): the suite stays green, and the test file and record 0004 say so. K is a second fence under the lock, kept because the library reports a stale attempt as zero rows and raises nothing; the first two rows pin it together with C and with L.
 
-A6 first compares the shipped module with a literal copy of the two tables written in the test, every base value and every derived result for 3, 200 and 400 pages. It then calls `assertDeadlines` for a 3-page and a 400-page document with nothing overridden, and asserts that the run deadline of 401 pages is refused. Then one case per relation changes one base value so that exactly that relation fails and asserts the refusal with both values named; a relation added without a case fails a count assertion.
+A6 starts the real worker and the real API as child processes. The table and the single relations are tested in DT-095; here the cases are that the check is called at all, with the registry's kinds, before the first fetch and before the first request is served.
 
 A8 has one fixture per way of failing: a turn row written with a plain transaction; a job event appended outside a `FencedTx`; a write to a table on neither list; a production file that imports the test-only constructor; a duration read from the environment. A sixth fixture holds one write of each listed exception and passes.
 
@@ -138,20 +101,22 @@ Mutation for A4, limit: remove the maximum failure count; the failing-unit test 
 
 Mutation for A5: remove the delivery cap; the crashing-handler test goes red on its deadline.
 
-Mutation for A6: drop the relation between the claim lease and the engine call; the deadlines test goes red on its case. Second mutation: set the default claim lease below the engine call; red on the shipped defaults. Third mutation: compute the improvement budget as the turn cap times the model call; red on the shipped defaults, because 750 seconds do not fit under the bridge deadline.
+Mutation for A6: remove the call from the API's start-up; the start test goes red because the API serves a request on a broken table. Second mutation: call it with an empty list of kinds; red on the kind without a handler deadline.
+
+Second mutation for A4: count a failure for `fenced_write_timeout`; the test goes red with the unit dead after three timeouts.
 
 Mutation for A7: exit on SIGTERM without releasing; the shutdown test goes red on the wait for the expiry.
 
 ## Must not
 
-Let a handler write a fenced row or complete an item outside `fencedWrite`. Add a table that is on neither list. State that a unique key stops a stale worker. Trust the complete call without reading its row count. Compare two deadlines outside `assertDeadlines`, or give a package a default duration. Stop a process found by name or by search: a test or script stops only a process whose pid and start time it recorded at its start. Count a kill, an expiry or a stop as a failure. Retry or re-deliver without a limit. Leave the supervision interval, the expiry or the liveness interval at a library default.
+Let a handler write a fenced row or complete an item outside `fencedWrite`. Add a table that is on neither list. State that a unique key stops a stale worker. Trust the complete call without reading its row count. Compare two deadlines outside `assertDeadlines`, or give a package a default duration. Edit the deadlines module (DT-095). Stop a process found by name or by search: a test or script stops only a process whose pid and start time it recorded at its start. Count a kill, an expiry or a stop as a failure. Retry or re-deliver without a limit. Leave the supervision interval, the expiry or the liveness interval at a library default.
 
 ## Out of scope
 
-The queue package, the registry of item kinds and `fencedWrite` itself (DT-021). The ledger and the stage policies (DT-018), and applying a policy to an attempt left `reserved` alone (DT-024, DT-068). The paused-worker cases on the real agent and the real bridge (DT-068 A6, DT-038 A8). Child processes and their reaping (DT-059, DT-054). The compose-level kill tests (DT-047, DT-073).
+The queue package, the registry of item kinds and `fencedWrite` itself (DT-021). The ledger and the stage policies (DT-018), and applying a policy to an attempt left `reserved` alone (DT-024, DT-068). The paused-worker cases on the real agent and the real bridge (DT-068 A6, DT-038 A8). The deadlines module, its tables and its relations (DT-095). Child processes and their reaping (DT-059, DT-054). The compose-level kill tests (DT-047, DT-073).
 
 ## Open questions
 
-- The shipped values. Default: the table in Context, with 3 failures and 20 deliveries as the two caps. Two base values have no measurement of ours behind them: the translator timeout, read back by DT-030 A8, where a smaller observed maximum lowers the bridge deadline and the improvement budget through their rules, and the per-page allowance, which DT-061 A4 replaces.
+- The two caps. Default: 3 failures and 20 deliveries; the durations are the table of DT-095.
 - A write made after the expiry moved an item to `retry` and before another worker fetched it. Default: refused, by the fenced write and by the attempt form of complete alike, since an item in `retry` is active for neither. DT-002 A6 confirms the complete half, and the load test counts such refusals (DT-061 A4).
 - Not exercised by any run: a connection lost during COMMIT, a worker resumed after its item reached the failure limit, and more than two workers racing for one item. Default: after a lost COMMIT the next delivery finds a `settled` success and completes without work, or a `reserved` attempt alone and applies the stage policy; the other two are added as cases of A2, whose three checks do not depend on the number of workers.

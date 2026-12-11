@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-05
 depends_on: [DT-040, DT-043]
-owns: [apps/api/src/tokens/**, packages/auth/src/tokens/**, packages/db/src/schema/tokens.*, packages/db/migrations/tokens/**, docs/decisions/DT-049.md, docs/prompts/DT-049.md]
+owns: [apps/api/src/tokens/**, packages/auth/src/tokens/**, packages/db/prisma/schema/tokens.prisma, packages/db/prisma/migrations/*_tokens/**, docs/decisions/DT-049.md, docs/prompts/DT-049.md]
 must_not_touch: [apps/api/src/mcp/**]
 ---
 ## Goal
@@ -66,7 +66,7 @@ Store or return a token's plaintext after the create response. Accept a token in
 
 ## Out of scope
 
-The MCP server and its 401 challenge (DT-042). The token command of the MCP recipe (DT-066). The tokens screen (DT-048). OAuth 2.1 for MCP (rejected in ADR 0008). Scopes per token.
+The MCP server and its 401 challenge (DT-042). The token command of the MCP recipe (DT-066). The tokens screen (DT-048). OAuth 2.1 for MCP (rejected in ADR 0008; DECISIONS.md, "A personal access token for MCP clients, no OAuth", gives the reason). Scopes per token.
 
 ## Open questions
 
