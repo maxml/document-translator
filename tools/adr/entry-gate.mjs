@@ -95,10 +95,24 @@ function viewsOf(buf) {
   return [...new Set(views)];
 }
 
+let FILTER = null;
+let FILTER_FOR = null;
+// Pre-filter only: it may say "no term" only when the exact check would say so too.
+function termFilter() {
+  if (FILTER === null || FILTER_FOR !== TERMS) {
+    const escaped = activeTerms().map(({ term }) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    FILTER = new RegExp(escaped.join('|'), 'iu');
+    FILTER_FOR = TERMS;
+  }
+  return FILTER;
+}
+
 // The one place where bytes are judged: every view, every line.
 function judgeBytes(buf, report) {
   const terms = activeTerms();
+  const filter = termFilter();
   for (const view of viewsOf(buf)) {
+    if (!view.includes('İ') && !filter.test(view)) continue;
     const lower = view.toLowerCase();
     if (!terms.some(({ term }) => lower.includes(term))) continue;
     view.split('\n').forEach((raw, index) => {
