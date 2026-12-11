@@ -187,6 +187,17 @@ test('the baseline check goes red on a trailing space that the first fragment do
   });
 });
 
+test('the baseline check fails when a root file has no first fragment', () => {
+  const dir = tmpRepo({ 'DECISIONS.md': BASE });
+  try {
+    const res = gen('docs.mjs', dir, '--check-baseline', 'HEAD');
+    expect(res.status).not.toBe(0);
+    expect(res.err).toContain('docs/decisions/000-initial.md');
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('the check mode names a root file that was edited by hand', () => {
   withProject({}, (dir) => {
     expect(gen('docs.mjs', dir, '--check').status).toBe(0);
