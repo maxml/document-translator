@@ -1,6 +1,7 @@
 import { test } from '@jest/globals';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { parse } from 'yaml';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -101,6 +102,22 @@ services:
   }, (res) => {
     assert.notEqual(res.status, 0, `the root file declares a service and the check passed:\n${res.text}`);
   });
+});
+
+test('parallel stands: no built image of the tree carries a fixed name that every checkout and project shares', () => {
+  // A built service with a fixed `image:` name is retagged by every `docker compose -p <any> up --build`
+  // of any checkout, so a second stand silently runs another checkout's build, and
+  // `tools/footprint/measure.sh` (`down --rmi all`) deletes the images of every other stand.
+  const fixed = [];
+  for (const file of readdirSync(join(repoRoot, 'compose')).filter((f) => /\.ya?ml$/.test(f))) {
+    const doc = parse(readFileSync(join(repoRoot, 'compose', file), 'utf8')) ?? {};
+    for (const [name, service] of Object.entries(doc.services ?? {})) {
+      if (service?.build && typeof service.image === 'string' && !service.image.includes('${')) {
+        fixed.push(`${file}: ${name}: ${service.image}`);
+      }
+    }
+  }
+  assert.deepEqual(fixed, []);
 });
 
 test('A3 and Must not: a build that reads a submodule directory fails the check', () => {
