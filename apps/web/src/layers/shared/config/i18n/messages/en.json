@@ -1,0 +1,15 @@
+{
+  "header": {
+    "brand": "Document Translator"
+  },
+  "home": {
+    "title": "Document Translator",
+    "subtitle": "Type-safe full-stack monorepo",
+    "apiHealthTitle": "API health",
+    "apiReachable": "Status: {status}",
+    "apiUnreachable": "API unreachable"
+  },
+  "apiHealth": {
+    "liveTitle": "API health (live)"
+  }
+}

@@ -1,0 +1,20 @@
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/.nx
+.git
+.github
+.vscode
+**/*.log
+.DS_Store
+
+# No build step reads the content of a submodule, so none of it enters a build context.
+vendor
+tools/archify
+
+# Never bake secrets into the build context or an image. Pass them at run time through the
+# compose env files; public web variables (NEXT_PUBLIC_*) go in as build arguments.
+**/.env
+**/.env.*
+!**/.env.example

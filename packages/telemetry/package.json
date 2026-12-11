@@ -1,0 +1,83 @@
+{
+  "name": "@document-translator/telemetry",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    },
+    "./register": {
+      "types": "./dist/register.d.ts",
+      "import": "./dist/register.js",
+      "require": "./dist/register.js"
+    },
+    "./nest": {
+      "types": "./dist/nest/index.d.ts",
+      "import": "./dist/nest/index.js",
+      "require": "./dist/nest/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "register": [
+        "dist/register.d.ts"
+      ],
+      "nest": [
+        "dist/nest/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
+  },
+  "dependencies": {
+    "@document-translator/logger": "workspace:^1.0.0",
+    "@document-translator/shared-types": "workspace:^1.0.0",
+    "@fastify/otel": "^1.0.3",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/core": "^3.1.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/host-metrics": "^0.40.0",
+    "@opentelemetry/instrumentation": "^0.302.0",
+    "@opentelemetry/instrumentation-http": "^0.302.0",
+    "@opentelemetry/instrumentation-nestjs-core": "^0.73.1",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
+    "@opentelemetry/semantic-conventions": "^1.45.0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/common": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@types/jest": "^30.0.0",
+    "@types/node": "26.6.11",
+    "fastify": "^5.12.8",
+    "jest": "^30.5.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  },
+  "author": "x",
+  "license": "MIT"
+}

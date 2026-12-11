@@ -1,0 +1,39 @@
+{
+  "name": "@document-translator/logger",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test:types": "tsc --noEmit -p tsconfig.spec.json",
+    "test": "tsc --noEmit -p tsconfig.spec.json && node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "pino": "^10.4.0"
+  },
+  "devDependencies": {
+    "@document-translator/shared-types": "workspace:^1.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "26.6.11",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "~6.0.3"
+  },
+  "author": "x",
+  "license": "MIT"
+}
