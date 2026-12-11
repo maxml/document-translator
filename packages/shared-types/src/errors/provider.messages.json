@@ -1,0 +1,38 @@
+{
+  "provider_unavailable": {
+    "message": "The model provider answered with a server error or the connection dropped.",
+    "next_step": "Wait and let the single retry run, then check the provider status."
+  },
+  "provider_timeout": {
+    "message": "The model provider did not answer within the configured timeout.",
+    "next_step": "Retry later or raise the provider timeout setting."
+  },
+  "provider_quota": {
+    "message": "The provider refused the call because the account quota or rate limit is used up.",
+    "next_step": "Check the provider account and the billing limit."
+  },
+  "provider_invalid_request": {
+    "message": "The provider rejected the request as invalid.",
+    "next_step": "Check the model name and the request size, because a retry will not help."
+  },
+  "provider_refused": {
+    "message": "The provider declined to answer the content it was given.",
+    "next_step": "The document keeps its machine translation for that part."
+  },
+  "provider_not_configured": {
+    "message": "No provider key is configured, so the model is switched off.",
+    "next_step": "Set the provider key and restart the worker; jobs finish on machine translation meanwhile."
+  },
+  "aborted": {
+    "message": "The caller cancelled the model call before it finished.",
+    "next_step": "No action is needed, and the cost of that call is recorded as unknown."
+  },
+  "stage_not_allowed": {
+    "message": "A model call was requested for a stage the gateway does not serve.",
+    "next_step": "Use only the improve and chat stages."
+  },
+  "invalid_config": {
+    "message": "The gateway was built without a valid timeout, retry count, backoff, cap, model or price.",
+    "next_step": "Fix the setting named in the error and restart."
+  }
+}
