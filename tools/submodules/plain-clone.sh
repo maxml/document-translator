@@ -15,7 +15,7 @@ PROJECT="dt-plain-$$"
 cleanup() {
   # Stop only the project created by this script, inside its own clone.
   if [ -d "$TMP/clone" ]; then
-    (cd "$TMP/clone" && docker compose -p "$PROJECT" down --volumes --remove-orphans) || true
+    (cd "$TMP/clone" && docker compose -p "$PROJECT" down --volumes --remove-orphans --rmi local) || true
   fi
   # Remove only our own temporary directory.
   case "$TMP" in
