@@ -125,13 +125,29 @@ A block longer than the hard maximum of 150 characters is cut at sentence ends, 
 
 ## Questions asked and results
 
-| Question | Option | Result |
-| --- | --- | --- |
-| Q1 sweep edge per pair | whole text as one request, lengths 100 to 5000 | pair order en to uk, uk to en, en to de, de to en; largest passing length by seed: 20261211: 700, 400, 1000, 1000; 1: 500, 300, 400, 1000; 2: 400, 400, 1000, 900; 3: 400, 200, 900, 1000; default-seed first failing: 800, 500, 1500, 1500; a later, longer row can pass again, for example en to de in seed 1 passes at 800 to 1000 after failing at 500 to 700 |
-| Q2 length ratio at 2000 characters and above | whole text as one request | in the default seed every row is below 0.6 (highest 0.568, en to de at 2000), en to uk returns about 100 characters (ratio 0.037 at 2000, 0.022 at 5000), and ratios at 5000 are uk to en 0.086, en to de 0.257, de to en 0.208; over four seeds 61 of 64 rows are below 0.6, with en to de at 2000 at 0.621, 0.618 and 0.634 in seeds 1, 2 and 3 |
-| Q3 digit groups lost per pair | units of 150 characters cut at word boundaries | seed order 20261211, 1, 2, 3, with added groups in brackets: en to uk 0 of 69 (6 added), 0 of 43, 0 of 32 (1 added), 0 of 47 (2 added); uk to en 5 of 70 (6 added), 2 of 43 (2 added), 1 of 34 (1 added), 5 of 48 (5 added); en to de 1 of 69, 0 of 43, 0 of 32, 1 of 47; de to en 0 of 65, 0 of 41, 0 of 30, 0 of 43 |
-| Q4 units of 100 versus 700 characters | same 5000-character text cut at word boundaries | uk to en 7 of 70 and 34 of 70; en to uk 0 and 4 of 69; en to de 0 and 1 of 69; de to en 0 of 65 at both |
-| Q5 punctuation rate of two caption tracks | count of marks per 100 words | 15.7 marks per 100 words (827 words, 130 marks, 90 sentence ends) and 0.1 (3337 words, 3 marks); a sample of two |
+| Question | Option | Result | Output |
+| --- | --- | --- | --- |
+| Q1 sweep edge per pair, default seed | whole text as one request, lengths 100 to 5000 | largest passing length by pair (en to uk, uk to en, en to de, de to en): 700, 400, 1000, 1000 | unit-size/report.txt:largest passing length |
+| Q1 sweep edge per pair, first seed | whole text as one request, lengths 100 to 5000 | largest passing length by pair (en to uk, uk to en, en to de, de to en): 500, 300, 400, 1000 | unit-size/report-seed-1.txt:largest passing length |
+| Q1 sweep edge per pair, second seed | whole text as one request, lengths 100 to 5000 | largest passing length by pair (en to uk, uk to en, en to de, de to en): 400, 400, 1000, 900 | unit-size/report-seed-2.txt:largest passing length |
+| Q1 sweep edge per pair, third seed | whole text as one request, lengths 100 to 5000 | largest passing length by pair (en to uk, uk to en, en to de, de to en): 400, 200, 900, 1000 | unit-size/report-seed-3.txt:largest passing length |
+| Q1 first failing length per pair, default seed | whole text as one request, lengths 100 to 5000 | first failing length by pair (en to uk, uk to en, en to de, de to en): 800, 500, 1500, 1500 | unit-size/report.txt:13; unit-size/report.txt:25; unit-size/report.txt:46; unit-size/report.txt:61 |
+| Q1 a later, longer row can pass again | whole text as one request, lengths 100 to 5000 | en to de in the first seed fails at 500 to 700 and passes at 800 to 1000 | unit-size/report-seed-1.txt:40-45 |
+| Q2 length ratio at 2000 characters and above, highest in the default seed | whole text as one request | in the default seed every row is below 0.6 (highest 0.568, en to de at 2000) | unit-size/report.txt:47; unit-size/ratio-summary.txt:3-4 |
+| Q2 length ratio at 2000 characters and above, en to uk in the default seed | whole text as one request | en to uk returns about a hundred characters (73 to 109), ratio 0.037 at 2000 and 0.022 at 5000 | unit-size/report.txt:17-20 |
+| Q2 length ratio at 5000 characters, the other three pairs in the default seed | whole text as one request | ratios at 5000 are uk to en 0.086, en to de 0.257, de to en 0.208 | unit-size/report.txt:35; unit-size/report.txt:50; unit-size/report.txt:65 |
+| Q2 rows below the ceiling over four seeds | whole text as one request | over four seeds 61 of 64 rows of 2000 characters and more are below 0.6 | unit-size/ratio-summary.txt:2-3 |
+| Q2 rows not below the ceiling | whole text as one request | en to de at 2000 is not below 0.6 at 0.621, 0.618 and 0.634 in the first, second and third seed | unit-size/ratio-summary.txt:4 |
+| Q3 digit groups lost per pair, default seed | units of 150 characters cut at word boundaries | with added groups in brackets: en to uk 0 of 69 (6 added); uk to en 5 of 70 (6 added); en to de 1 of 69; de to en 0 of 65 | unit-size/report.txt:70; unit-size/report.txt:77; unit-size/report.txt:84; unit-size/report.txt:91 |
+| Q3 digit groups lost per pair, first seed | units of 150 characters cut at word boundaries | with added groups in brackets: en to uk 0 of 43; uk to en 2 of 43 (2 added); en to de 0 of 43; de to en 0 of 41 | unit-size/report-seed-1.txt:70; unit-size/report-seed-1.txt:77; unit-size/report-seed-1.txt:84; unit-size/report-seed-1.txt:91 |
+| Q3 digit groups lost per pair, second seed | units of 150 characters cut at word boundaries | with added groups in brackets: en to uk 0 of 32 (1 added); uk to en 1 of 34 (1 added); en to de 0 of 32; de to en 0 of 30 | unit-size/report-seed-2.txt:70; unit-size/report-seed-2.txt:77; unit-size/report-seed-2.txt:84; unit-size/report-seed-2.txt:91 |
+| Q3 digit groups lost per pair, third seed | units of 150 characters cut at word boundaries | with added groups in brackets: en to uk 0 of 47 (2 added); uk to en 5 of 48 (5 added); en to de 1 of 47; de to en 0 of 43 | unit-size/report-seed-3.txt:70; unit-size/report-seed-3.txt:77; unit-size/report-seed-3.txt:84; unit-size/report-seed-3.txt:91 |
+| Q4 units of 100 versus 700 characters, uk to en | same 5000-character text cut at word boundaries | uk to en 7 of 70 and 34 of 70 | unit-size/report.txt:76; unit-size/report.txt:82 |
+| Q4 units of 100 versus 700 characters, en to uk | same 5000-character text cut at word boundaries | en to uk 0 and 4 of 69 | unit-size/report.txt:69; unit-size/report.txt:75 |
+| Q4 units of 100 versus 700 characters, en to de | same 5000-character text cut at word boundaries | en to de 0 and 1 of 69 | unit-size/report.txt:83; unit-size/report.txt:89 |
+| Q4 units of 100 versus 700 characters, de to en | same 5000-character text cut at word boundaries | de to en 0 of 65 at both | unit-size/report.txt:90; unit-size/report.txt:96 |
+| Q5 punctuation rate, first caption track | count of marks per 100 words | 15.7 marks per 100 words (827 words, 130 marks, 90 sentence ends) | unit-size/punctuation-rate.txt:1-2 |
+| Q5 punctuation rate, second caption track | count of marks per 100 words | 0.1 marks per 100 words (3337 words, 3 marks); a sample of two tracks | unit-size/punctuation-rate.txt:1; unit-size/punctuation-rate.txt:3 |
 
 ## Not tested
 
