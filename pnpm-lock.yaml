@@ -666,6 +666,37 @@ importers:
 
   packages/ledger: {}
 
+  packages/llm:
+    dependencies:
+      '@document-translator/ledger':
+        specifier: workspace:^1.0.0
+        version: link:../ledger
+      openai:
+        specifier: 7.72.0
+        version: 7.72.0(undici@8.14.1)(zod@4.6.7)
+    devDependencies:
+      '@document-translator/config':
+        specifier: workspace:^1.0.0
+        version: link:../config
+      '@document-translator/db':
+        specifier: workspace:^1.0.0
+        version: link:../db
+      '@document-translator/queue':
+        specifier: workspace:^1.0.0
+        version: link:../queue
+      '@swc/jest':
+        specifier: 0.2.39
+        version: 0.2.39(@swc/core@1.16.30(@swc/helpers@0.5.24))
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      jest:
+        specifier: ^30.5.2
+        version: 30.5.2(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.16.30(@swc/helpers@0.5.24))(@types/node@26.6.11)(typescript@6.0.3))
+
   packages/logger:
     dependencies:
       '@opentelemetry/api':
@@ -8044,6 +8075,33 @@ packages:
   onetime@6.0.0:
     resolution: {integrity: sha512-1FlR+gjXK7X+AsAHso35MnyN5KqGwJRi/31ft6x0M194ht7S+rWAvd7PHss9xSKMzE0asv1pyIHaJYq+BbacAQ==}
     engines: {node: '>=12'}
+
+  openai@7.72.0:
+    resolution: {integrity: sha512-/izgOUJSZyWCQSiQ5rQRVDC2MUUm7cb7+nONaInzetMQ6/XObIXceVcbNUNFqsdCY4rMYqfkpffrfgo8sZv1jg==}
+    engines: {node: '>=22.0.0'}
+    peerDependencies:
+      '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+      '@smithy/hash-node': '>=4.3.0 <5'
+      '@smithy/signature-v4': '>=5.4.0 <6'
+      google-auth-library: '>=9.15.1 <12'
+      undici: '>=5 <9'
+      ws: ^8.21.0
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-node':
+        optional: true
+      '@smithy/hash-node':
+        optional: true
+      '@smithy/signature-v4':
+        optional: true
+      google-auth-library:
+        optional: true
+      undici:
+        optional: true
+      ws:
+        optional: true
+      zod:
+        optional: true
 
   opener@1.5.2:
     resolution: {integrity: sha512-ur5UIdyw5Y7yEj9wLzhqXiy6GZ3Mwx0yGI+5sMn2r0N0v3cKJvUmFH5yPP+WXh9e0xfyzyJX95D8l088DNFj7A==}
@@ -17883,6 +17941,11 @@ snapshots:
   onetime@6.0.0:
     dependencies:
       mimic-fn: 4.0.0
+
+  openai@7.72.0(undici@8.14.1)(zod@4.6.7):
+    optionalDependencies:
+      undici: 8.14.1
+      zod: 4.6.7
 
   opener@1.5.2: {}
 
