@@ -1,4 +1,4 @@
-import { FIXED_HANDLER_KINDS, type Deadlines } from './derive';
+import { exactSeconds, FIXED_HANDLER_KINDS, type Deadlines } from './derive';
 
 /** One checked relation: the left side must be `<` (shorter than) or `<=` (no longer than) the right side. */
 export interface Relation {
@@ -37,9 +37,9 @@ function relation(
 ): Relation {
   return {
     id,
-    left: { name: leftName, value: leftValue },
+    left: { name: leftName, value: exactSeconds(leftValue) },
     op,
-    right: { name: rightName, value: rightValue },
+    right: { name: rightName, value: exactSeconds(rightValue) },
   };
 }
 
