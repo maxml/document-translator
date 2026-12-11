@@ -14,6 +14,6 @@ export class AuthErrorFilter implements ExceptionFilter {
     if (code === 'rate_limited' && exception.retryAfterSeconds !== undefined) {
       response.header('Retry-After', String(exception.retryAfterSeconds));
     }
-    response.status(AUTH_ERROR_STATUS[code]).send({ code, message: authErrorMessage(code) });
+    response.status(AUTH_ERROR_STATUS[code].status).send({ code, message: authErrorMessage(code) });
   }
 }

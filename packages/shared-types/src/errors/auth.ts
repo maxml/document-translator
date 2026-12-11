@@ -13,19 +13,23 @@ export const AUTH_ERROR_CODES = [
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
 
-export const AUTH_ERROR_STATUS: Record<AuthErrorCode, number> = {
-  unauthenticated: 401,
-  invalid_credentials: 401,
-  account_blocked: 403,
-  admin_role_required: 403,
-  rate_limited: 429,
-  email_taken: 409,
-  invalid_input: 400,
-  origin_not_allowed: 403,
+export const AUTH_ERROR_STATUS: Record<AuthErrorCode, { status: number }> = {
+  unauthenticated: { status: 401 },
+  invalid_credentials: { status: 401 },
+  account_blocked: { status: 403 },
+  admin_role_required: { status: 403 },
+  rate_limited: { status: 429 },
+  email_taken: { status: 409 },
+  invalid_input: { status: 400 },
+  origin_not_allowed: { status: 403 },
 };
 
-const MESSAGES: Record<AuthErrorCode, string> = messages;
+const MESSAGES: Record<AuthErrorCode, { message: string; next_step: string }> = messages;
 
 export function authErrorMessage(code: AuthErrorCode): string {
-  return MESSAGES[code];
+  return MESSAGES[code].message;
+}
+
+export function authErrorNextStep(code: AuthErrorCode): string {
+  return MESSAGES[code].next_step;
 }
