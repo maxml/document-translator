@@ -24,8 +24,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# a. Clean this project only: containers, volumes and images carrying its label.
-compose down --volumes --remove-orphans --rmi all
+# a. Clean this project only: containers, volumes and the images this project built; shared pulled images stay.
+compose down --volumes --remove-orphans --rmi local
 ids="$(docker image ls -q --filter label=com.docker.compose.project="$PROJECT" | sort -u)"
 if [[ -n "$ids" ]]; then
   # shellcheck disable=SC2086
@@ -72,21 +72,29 @@ for id in $(compose images -q | sort -u); do
   image_bytes=$(( image_bytes + size ))
 done
 volume_bytes="$(docker system df -v --format '{{json .}}' | PROJECT_PREFIX="${PROJECT}_" node -e '
-  const units = { B: 1, kB: 1e3, MB: 1e6, GB: 1e9 };
+  const units = { B: 1, kB: 1e3, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 };
   let input = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (chunk) => { input += chunk; });
   process.stdin.on("end", () => {
+    let data;
+    try {
+      data = JSON.parse(input);
+    } catch {
+      data = { Volumes: [] };
+      for (const line of input.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+          if (Array.isArray(parsed.Volumes)) data.Volumes.push(...parsed.Volumes);
+        } catch {}
+      }
+    }
+    const volumes = Array.isArray(data && data.Volumes) ? data.Volumes : [];
     let bytes = 0;
-    for (const line of input.split("\n")) {
-      let row = null;
-      try { row = JSON.parse(line); } catch { continue; }
-      const keys = Object.keys(row);
-      const nameKey = keys.find((key) => key.toLowerCase() === "volume name");
-      const sizeKey = keys.find((key) => key.toLowerCase() === "size");
-      if (!nameKey || !sizeKey) continue;
-      if (!String(row[nameKey]).startsWith(process.env.PROJECT_PREFIX)) continue;
-      const match = /^([\d.]+)\s*(B|kB|MB|GB)$/.exec(String(row[sizeKey]).trim());
+    for (const volume of volumes) {
+      if (!String(volume.Name || "").startsWith(process.env.PROJECT_PREFIX)) continue;
+      const match = /^([\d.]+)\s*(B|kB|KB|MB|GB|TB)$/.exec(String(volume.Size).trim());
       if (match) bytes += Number(match[1]) * units[match[2]];
     }
     console.log(Math.round(bytes));

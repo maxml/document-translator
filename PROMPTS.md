@@ -72,6 +72,18 @@ TODO(placeholder): written at submission, from the record of the build: which te
 7. The documents themselves. The README, this file and DECISIONS.md were written ahead of the code and then given to a hostile reviewer with the raw probe outputs. It found 23 problems. The ones worth remembering: "18 of 18 interleavings" was 18 assertions over two interleavings; the YouTube refusals were reported without the retry that succeeded; the first acceptance criterion promised that every name and date is checked when the planned check covers numbers, units, links and identifiers; and the README's status note said only untrue sections carried a marker while whole sections of design were written in the present tense with none.
 8. "The options are about the same." After I refused to replace the adapter, the data layer and the test runner on thin evidence, the AI swung the other way and reported that the alternatives barely differ. I did not believe that either and asked for deeper probes. They found real differences the narrow ones had missed: a server with open progress streams hangs on shutdown on both HTTP adapters until the streams are completed first; Prisma's default transaction timeouts fail 15 to 20 of 50 concurrent transactions on a pool of 5, and its rename flow drops the column; the slow part of the test suite was the type-checking transformer, not the runner (74.6 s against 18.4 s for 650 tests). An earlier figure for image sizes did not match the built images. The choices stayed, each with a mitigation that is now an acceptance line with a test.
 
+### The first stale-worker run no longer counted
+
+The first run of a worker paused past its expiry reported 18 passing assertions with a guard around completion. I voided it as evidence for three reasons and had the probe rebuilt: its ledger was keyed on unit and event, while the ledger of this project keys on the call, the attempt number and the event, so a stale worker writes under its own attempt and no unique key refuses it; it guarded the completing write only, while a handler also writes before it completes; and it tested the guard as one piece. The rebuilt probe fences every write of the handler and removes the lock, the check and the affected-row count in combinations. Four of the five combinations went red and the count alone stayed green, which I record as a second fence and not as a part pinned by its own mutation.
+
+### The probe judged an end state that does not hold
+
+The first live run of the rebuilt probe was red with the fence on. The assertion that the item ends completed was wrong: after the stale worker's write the queue can return the item to retry, because the worker outlived its expiry. The assertion was replaced by one that counts settled rows, and the end state is printed as a fact.
+
+### The record drafts
+
+The two records were drafted by AI coders from briefs that quoted the committed output rows and the checker's rules, and each draft was read against the output. The corrections I made were mechanical and each came from the checker or from a quoted row: a required heading renamed so the checker finds it, output rows that had lost their key or gained a prefix inside the quote marks, and the name of the option put back on lines that listed a difference without it. A draft that rejected the event store only because it was not run was rewritten to give the difference that rejects it.
+
 ## Failures worth recording
 
 - The first version of the backlog carried a file that belonged to private tooling and had no business in a public repository. It was removed and the commit rewritten while the repository was still private.
