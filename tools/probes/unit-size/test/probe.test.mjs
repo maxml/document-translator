@@ -25,7 +25,8 @@ before(async () => {
       }
       let out = j.q;
       if (mode === "truncate") out = j.q.slice(0, 350);
-      if (mode === "midgap" && j.q.length > 250 && j.q.length <= 400) out = j.q.slice(0, 100);
+      if (mode === "reformat") out = j.q.replace(/(\d)\.(\d)/g, "$1,$2");
+      if (mode === "midgap"&& j.q.length > 250 && j.q.length <= 400) out = j.q.slice(0, 100);
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ translatedText: out }));
     });
@@ -44,6 +45,8 @@ test("a faithful engine passes at every length and every unit size, with ratio 1
   for (const row of r.sweep) {
     assert.equal(row.ratio, 1);
     assert.equal(row.numbersOk, true);
+    assert.equal(row.digitsOk, true);
+    assert.deepEqual(row.digitsMissing, []);
     assert.equal(row.pass, true);
     assert.equal(row.error, null);
   }
@@ -65,10 +68,25 @@ test("an engine that truncates fails the long inputs, the numbers check sees the
   assert.ok(by[500].ratio < 0.8);
   assert.equal(by[5000].numbersOk, false);
   assert.ok(by[5000].missing.length > 0);
+  assert.equal(by[5000].digitsOk, false);
+  assert.ok(by[5000].digitsMissing.length > 0);
   assert.deepEqual(r.largestPass, { "en-en": 300 });
   const u = Object.fromEntries(r.units.map((x) => [x.unit, x]));
   assert.equal(u[300].pass, true);
   assert.equal(u[500].pass, false);
+});
+
+test("a changed separator fails the strict numbers column but not the digits column, and the row still passes", async () => {
+  mode = "reformat";
+  const r = await runProbe({ ...base(), lengths: [5000], units: [] });
+  const row = r.sweep[0];
+  assert.equal(row.ratio, 1);
+  assert.equal(row.numbersOk, false);
+  assert.equal(row.digitsOk, true);
+  assert.deepEqual(row.digitsMissing, []);
+  assert.deepEqual(row.digitsAdded, []);
+  assert.equal(row.pass, true);
+  assert.match(r.report, /^en-en\s+5000\s+\d+\s+\d+\s+1\.000\s+ok\s+lost\s+pass\s*$/m);
 });
 
 test("largestPass stops at the first failure even when a longer input passes again", async () => {
@@ -108,8 +126,8 @@ test("the report is the same on a second run, names pair, length, ratio and the 
   const a = await runProbe(base());
   const b = await runProbe(base());
   assert.equal(a.report, b.report);
-  assert.match(a.report, /^en-en\s+500\s+\d+\s+\d+\s+0\.\d{3}\s+(ok|lost)\s+fail\s*$/m);
-  assert.match(a.report, /^en-en\s+300\s+\d+\s+\d+\s+1\.000\s+ok\s+pass\s*$/m);
+  assert.match(a.report, /^en-en\s+500\s+\d+\s+\d+\s+0\.\d{3}\s+(ok|lost)\s+(ok|lost)\s+fail\s*$/m);
+  assert.match(a.report, /^en-en\s+300\s+\d+\s+\d+\s+1\.000\s+ok\s+ok\s+pass\s*$/m);
   assert.match(a.report, /largest passing length/i);
   const text = a.sweep[1].inputText;
   assert.ok(typeof text === "string" && text.length > 0);

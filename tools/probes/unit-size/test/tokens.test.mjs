@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractTokens, compareTokens } from "../lib/tokens.mjs";
+import { extractTokens, extractDigitGroups, compareTokens } from "../lib/tokens.mjs";
 
 const keys = (text, lang) => extractTokens(text, lang).map((t) => t.key);
 const NB = " ";
@@ -44,6 +44,19 @@ test("the comparison is on multisets: a dropped repeat is a loss, order does not
   assert.deepEqual(r.missing, ["7"]);
   assert.deepEqual(r.added, []);
   assert.equal(compareTokens(src, extractTokens("9 7 7", "uk")).ok, true);
+});
+
+test("digit groups ignore separators and letters, so only lost or changed digits differ", () => {
+  const groups = (text) => extractDigitGroups(text).map((t) => t.key);
+  assert.deepEqual(groups("costs 3.5 and 1,500 and v2.4.1 and AB-4471"), ["35", "1500", "241", "4471"]);
+  assert.deepEqual(groups(`costs 3,5 and 1${NB}500 and 1 500 and page 12`), ["35", "1500", "1500", "12"]);
+  assert.deepEqual(groups("on page 9746 before 12 days"), ["9746", "12"]);
+  assert.equal(extractDigitGroups("x 7").every((t) => t.kind === "digits"), true);
+  const src = extractDigitGroups("costs 3.5 and 1,500 and newstest2013");
+  assert.equal(compareTokens(src, extractDigitGroups("коштує 3,5 і 1 500 і nowstest2013")).ok, true);
+  const lost = compareTokens(src, extractDigitGroups("коштує 3,5 і 1 500 і newstest"));
+  assert.equal(lost.ok, false);
+  assert.deepEqual(lost.missing, ["2013"]);
 });
 
 test("text without tokens compares ok, and an empty output loses every token", () => {
