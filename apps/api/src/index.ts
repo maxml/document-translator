@@ -4,6 +4,7 @@
 import { tracingHandle } from './instrument';
 import 'reflect-metadata';
 import { appServiceName, createLogger, defineMessages } from '@document-translator/logger';
+import { assertDeadlines, loadDeadlines, HANDLER_KINDS } from '@document-translator/config';
 import { loadConfig } from './config';
 import { getAuthService } from './auth';
 import { getDatabase, disconnectDatabase } from './db';
@@ -21,6 +22,10 @@ defineMessages(['listening', 'shutdown', 'fatal bootstrap error'] as const);
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
+  // Check deadline relations before accepting requests.
+  const deadlines = loadDeadlines(process.env);
+  assertDeadlines(deadlines, HANDLER_KINDS, { pages: 3 });
+  assertDeadlines(deadlines, HANDLER_KINDS, { pages: deadlines.base.PAGE_CEILING });
 
   const database = getDatabase();
   await database.connect();
