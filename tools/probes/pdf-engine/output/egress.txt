@@ -1,0 +1,23 @@
+internal_network_flag=true
+internal network_members=engine translator
+internal net_check: dns example.com: FAIL gaierror: [Errno -3] Temporary failure in name resolution
+internal net_check: dns huggingface.co: FAIL gaierror: [Errno -3] Temporary failure in name resolution
+internal net_check: dns lt: OK
+internal net_check: tcp 1.1.1.1:443: FAIL OSError: [Errno 101] Network is unreachable
+internal net_check: tcp 8.8.8.8:53: FAIL OSError: [Errno 101] Network is unreachable
+internal net_check: tcp lt:5000: OK
+open network_members=engine translator
+open net_check: dns example.com: OK
+open net_check: dns huggingface.co: OK
+open net_check: dns lt: OK
+open net_check: tcp 1.1.1.1:443: OK
+open net_check: tcp 8.8.8.8:53: OK
+open net_check: tcp lt:5000: OK
+internal: external_hosts=0 output=identical
+internal hosts=none
+internal failed_lookups=mobile.events.data.microsoft.com
+internal private_connections=19
+open: external_hosts=1 output=identical
+open hosts=mobile.events.data.microsoft.com
+open failed_lookups=none
+open private_connections=19

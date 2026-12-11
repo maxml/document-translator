@@ -1,0 +1,37 @@
+[run1]
+requests=19
+distinct_strings=16
+max_in_flight=8
+strings_requested_more_than_once=2
+most_requests_for_one_string=3
+argument_vectors=1
+translator_arguments=none
+extra_environment_names=COLUMNS,LC_CTYPE,LD_LIBRARY_PATH,PWD,TIKTOKEN_CACHE_DIR
+stdin=text only
+[run2]
+requests=19
+distinct_strings=16
+max_in_flight=8
+strings_requested_more_than_once=2
+most_requests_for_one_string=3
+argument_vectors=1
+translator_arguments=none
+extra_environment_names=COLUMNS,LC_CTYPE,LD_LIBRARY_PATH,PWD,TIKTOKEN_CACHE_DIR
+stdin=text only
+[two runs]
+same_string_set=yes
+distinct_strings_first=16
+distinct_strings_second=16
+only_in_first=0
+only_in_second=0
+[translator-timeout]
+default_timeout_seconds=59
+attempts_per_string=3
+engine_exit_code=0
+output_pdf_after_timeout=present
+output_text_after_timeout=source text kept
+setting=--clitranslator-timeout
+raised_run_answered=1
+raised_run_attempts=1
+largest_value_accepted=300
+value_301_message=Input should be less than or equal to 300 [type=less_than_equal, input_value=301, input_type=int]
