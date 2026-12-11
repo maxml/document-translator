@@ -1,0 +1,35 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../generated"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+// The connection url comes from prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+model Ledger {
+  id        BigInt   @id @default(autoincrement())
+  jobId     String   @map("job_id") @db.Uuid
+  subject   String
+  stage     String
+  attempt   Int
+  event     String
+  detail    Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([jobId, subject, stage, attempt, event], map: "ledger_call_event_key")
+  @@map("ledger")
+}
+
+model Memo {
+  requestHash String   @id @map("request_hash")
+  stage       String
+  result      Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("memo")
+}
