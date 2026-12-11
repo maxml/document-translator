@@ -6,8 +6,12 @@ export type MarkerRead =
 const MARKER_KEYS = ['id', 'limit', 'reader'];
 const PLANS_MODULE = '@document-translator/plans';
 const PLANS_SRC_PREFIX = 'packages/plans/src/';
-const MARKER_IDENTIFIER = /(?<![\w$])planLimitEnforcer(?![\w$])/;
-const MARKER_DECLARATION = /(?<![\w$])export\s+const\s+planLimitEnforcer\s*=\s*\{/;
+// The name is kept in a string so that this file is not itself taken for a marked file by the scan.
+const MARKER_NAME = 'planLimitEnforcer';
+const MARKER_IDENTIFIER = new RegExp(String.raw`(?<![\w$])${MARKER_NAME}(?![\w$])`);
+const MARKER_DECLARATION = new RegExp(
+  String.raw`(?<![\w$])export\s+const\s+${MARKER_NAME}\s*=\s*\{`,
+);
 const AS_CONST = /^\s*as\s+const(?![\w$])/;
 const NAMED_IMPORT =
   /(?<![\w$])import\s+(?!type(?![\w$]))(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*(['"])/g;
