@@ -189,6 +189,8 @@ describe('the storage slice and the README state no replication and name the dri
 
   test('the root compose file includes the volumes fragment and no other fragment declares these volumes', () => {
     expect(read('docker-compose.yml')).toContain('compose/volumes.yml');
+    const declared = Object.keys((parse(read('compose/volumes.yml')) || {}).volumes || {}).sort();
+    expect(declared).toEqual(['produced_files', 'uploaded_files']);
     const dir = path.join(repoRoot, 'compose');
     const others = fs
       .readdirSync(dir)
