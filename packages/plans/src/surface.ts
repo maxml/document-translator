@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { mentionsLimitErrorBuilder, readMarker, readerIsCalled } from './marker';
 
 export type ExpectedEnforcer = {
   id: string;
@@ -23,8 +24,6 @@ export type SurfaceResult = {
 };
 
 const LIMIT_ERROR_CODES = ['pdf_size_limit', 'text_size_limit', 'pdf_pages_limit', 'translations_at_once_limit'];
-const MARKER_PATTERN =
-  /(?<![\w$])export\s+const\s+planLimitEnforcer\s*=\s*\{\s*id\s*:\s*'([^']+)'\s*,\s*limit\s*:\s*'[^']+'\s*,\s*reader\s*:\s*'([^']+)'\s*\}\s*as\s+const\s*;?/;
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'testing']);
 const CONFIG_SLICE_FILES = [
   'packages/config/src/slices/intake.ts',
@@ -255,11 +254,6 @@ function relativeFile(root: string, file: string): string {
   return path.relative(root, file).split(path.sep).join('/');
 }
 
-function hasReaderCall(code: string, reader: string): boolean {
-  const escaped = reader.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\w$])${escaped}\\s*\\(`).test(code);
-}
-
 function sliceExportsCap(code: string): boolean {
   const names = new Set<string>();
   for (const pattern of [DECLARATION_NAME_PATTERN, KEY_NAME_PATTERN]) {
@@ -317,31 +311,32 @@ export async function checkPlanLimitSurface(options: {
     if (source === undefined || !source.includes('planLimitEnforcer')) {
       continue;
     }
-    const match = MARKER_PATTERN.exec(source);
-    if (match === null) {
-      continue;
-    }
     const { code, strings } = blank(source);
-    if (code.slice(match.index, match.index + 6) !== 'export') {
-      continue;
-    }
-    const id = match[1];
-    const reader = match[2];
-    if (id === undefined || reader === undefined) {
+    const marker = readMarker(source, code);
+    if (marker.kind === 'absent') {
       continue;
     }
     const file = relativeFile(root, absoluteFile);
+    if (marker.kind === 'unreadable') {
+      result.failures.push({ code: 'marker_unreadable', file });
+      continue;
+    }
+    const id = marker.id;
+    const reader = marker.reader;
     result.found.push({ id, file });
     markedIds.add(id);
 
-    if (!hasReaderCall(code, reader)) {
+    if (!readerIsCalled(source, code, reader, file)) {
       result.failures.push({ code: 'reader_not_called', id, file });
     }
     const expectedForId = expected.find((item) => item.id === id);
     if (expectedForId !== undefined && expectedForId.reader !== reader) {
       result.failures.push({ code: 'wrong_reader', id, file });
     }
-    if (strings.some((text) => LIMIT_ERROR_CODES.some((errorCode) => text.includes(errorCode)))) {
+    if (
+      strings.some((text) => LIMIT_ERROR_CODES.some((errorCode) => text.includes(errorCode))) ||
+      mentionsLimitErrorBuilder(code)
+    ) {
       result.failures.push({ code: 'limit_error_not_from_limit_refusal', id, file });
     }
   }
