@@ -1,10 +1,16 @@
-import { Global, Module, type DynamicModule } from '@nestjs/common';
+import { Global, Module, type DynamicModule, type Type } from '@nestjs/common';
 import { AUTH, DATABASE } from './app.tokens';
-import { AuthHttpModule } from './auth/auth.module';
 import type { AuthService } from './auth';
 import type { AppDatabase } from './db';
-import { HealthModule } from './health/health.module';
-import { UsersModule } from './accounts/users.module';
+import { featureModules } from './generated/modules';
+
+// Every module file the generator discovers (<feature>/<feature>.module.ts) reaches the running api
+// through the barrel, so adding a feature module needs no edit here.
+const featureModuleClasses: Type<unknown>[] = featureModules.flatMap((entry) =>
+  (Object.values(entry.module) as unknown[]).filter(
+    (value): value is Type<unknown> => typeof value === 'function',
+  ),
+);
 
 export interface AppModuleDeps {
   database: AppDatabase;
@@ -37,9 +43,7 @@ export function createAppModule(deps: AppModuleDeps): DynamicModule {
     module: AppModule,
     imports: [
       AppDependenciesModule.register(deps.database, deps.auth),
-      HealthModule,
-      AuthHttpModule,
-      UsersModule,
+      ...featureModuleClasses,
     ],
   };
 }
