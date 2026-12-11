@@ -1,5 +1,4 @@
 import {
-  FAST,
   enqueueUnit,
   itemRow,
   seedUnitJob,
@@ -22,8 +21,6 @@ describe('A1 kill', () => {
   });
 
   test('an item held by a killed worker is fetched again within the stated bound', async () => {
-    // Fast deadlines must be visible to the helpers and the children.
-    Object.assign(process.env, FAST);
     env = await setupWorkerEnv();
     const { QUEUE_EXPIRY_S, QUEUE_SUPERVISION_INTERVAL_S } = env.deadlines.base;
     const bound = (QUEUE_EXPIRY_S + QUEUE_SUPERVISION_INTERVAL_S) * 1000;
