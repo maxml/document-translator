@@ -26,6 +26,7 @@ function isAllowedHost(host: string): boolean {
 
 function targetFor(args: readonly unknown[]): Target | undefined {
   const [first, second] = args;
+  if (Array.isArray(first)) return targetFor(first);
   if (typeof first === 'object' && first !== null) {
     const options = first as { path?: unknown; host?: unknown; port?: unknown };
     if (typeof options.path === 'string') return undefined;
