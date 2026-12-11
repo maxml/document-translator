@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-03
-depends_on: [DT-024, DT-059]
-owns: [packages/pdf/src/bridge/**, services/pdf-engine/bridge/**, apps/worker/src/pdf-bridge/**, docs/decisions/DT-038.md, docs/prompts/DT-038.md]
+depends_on: [DT-024, DT-059, DT-094]
+owns: [docs/contracts/pdf-translator-bridge.md, packages/pdf/src/bridge/**, services/pdf-engine/bridge/**, apps/worker/src/pdf-bridge/**, docs/decisions/DT-038.md, docs/prompts/DT-038.md]
 must_not_touch: [packages/pdf/src/runner/**, packages/engine/**]
 ---
 ## Goal
@@ -36,7 +36,7 @@ The engine waits synchronously for each answer and ends a translator command tha
 
 A1. When the PDF engine asks for a translation, the system shall serve it through the stage functions of DT-024 and do the work of a block once: when a flagged string is requested three times at the same moment and once more later, the system shall make one engine call and one agent run, write one `reserved` and one `settled` event per engine call and per model call under the block id as subject, give all four requests the same answer, and record the block's `text_source`. → test: apps/worker/src/pdf-bridge/bridge.int.spec.ts::a flagged string requested three times at once and once later gives one engine call, one agent run, one ledger pair per call and four equal answers
 
-A2. The system shall return, for every bridged string, the same `{vN}` placeholders with the same counts as the request contained, on a fixture with bold text, formulas and table cells and on the placeholder-bearing strings recorded by the probe, and shall build no placeholder substitution of its own. → test: packages/pdf/src/bridge/placeholders.int.spec.ts::placeholders in equal placeholders out for every string of the fixture and of the recorded probe strings
+A2. The system shall return, for every bridged string, the same `{vN}` placeholders with the same counts as the request contained, on a fixture with bold text, formulas and table cells and on the placeholder-bearing strings recorded by the probe, and shall build no placeholder substitution of its own. → test: packages/pdf/src/bridge/placeholders.int.spec.ts::placeholders in equal placeholders out for every string of the fixture and of the recorded probe strings; and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `pdf-translator-bridge` present, from this ticket's fragment `docs/contracts/pdf-translator-bridge.md` (the format of DT-094 A4), whose conformance test is this one
 
 A3. If the answer for a bridged string is refused by the engine adapter's response check or fails the acceptance check of DT-058, then the system shall answer the engine with the source text, store the block with the flag `kept_source`, and write no memo entry, and the numbers in the cells of the fixture table shall come back equal under that check. → test: packages/pdf/src/bridge/refused-answer.int.spec.ts::a garbage answer and a lost number each keep the source text, flag the block and leave the memo empty
 

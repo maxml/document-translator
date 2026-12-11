@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-001, DT-015, DT-095]
-owns: [services/translate-engine/**, compose/translate-engine.yml, packages/engine/**, packages/config/src/slices/engine.ts, packages/shared-types/src/errors/engine.ts, packages/shared-types/src/errors/engine.messages.json, docs/decisions/DT-028.md, docs/prompts/DT-028.md]
+depends_on: [DT-001, DT-015, DT-094, DT-095]
+owns: [docs/contracts/translation-engine.md, services/translate-engine/**, compose/translate-engine.yml, packages/engine/**, packages/config/src/slices/engine.ts, packages/shared-types/src/errors/engine.ts, packages/shared-types/src/errors/engine.messages.json, docs/decisions/DT-028.md, docs/prompts/DT-028.md]
 must_not_touch: [packages/memo/**, packages/units/**]
 ---
 ## Goal
@@ -30,9 +30,9 @@ The user has a source language field and detection is the fallback (DECISIONS.md
 
 A1. The system shall reference the engine's base image by digest in `compose/translate-engine.yml` and `services/translate-engine/Dockerfile`, add the language models at build time, and fail the build when a model file's checksum differs from the recorded one. → command: `services/translate-engine/verify.sh` exits 0, and exits non-zero after one byte of the recorded checksum file is changed
 
-A2. When the engine container is started on a network with no route out, the system shall report it healthy, translate a fixture sentence, and its container health check shall call only the container itself. → command: `services/translate-engine/offline-start.sh` exits 0
+A2. When the engine container is started on a network with no route out, the system shall report it healthy, translate a fixture sentence, and its container health check shall call only the container itself. → command: `services/translate-engine/offline-start.sh` exits 0, and `node tools/submodules/compose-check.mjs` exits 0 with `compose/translate-engine.yml` declaring its `healthcheck` and a `health.probe` label with the engine's health address (the grammar of DT-001 A6)
 
-A3. When the adapter is given `{ text, format, source, target, requestId }` with format `text` or `html`, the system shall return `{ text, engineId, engineVersion, billedChars }`, where `engineVersion` carries the image digest and the model version read from the running engine; when the same input is sent repeatedly to the real engine built from the same digest and models the outputs shall be equal in that run; and the package shall export a fake engine that implements the same interface, records every call and can be scripted to fail. → test: packages/engine/src/adapter.int.spec.ts::a translation returns the engine version, and the same digest, models and input gave the same output in this run
+A3. When the adapter is given `{ text, format, source, target, requestId }` with format `text` or `html`, the system shall return `{ text, engineId, engineVersion, billedChars }`, where `engineVersion` carries the image digest and the model version read from the running engine; when the same input is sent repeatedly to the real engine built from the same digest and models the outputs shall be equal in that run; and the package shall export a fake engine that implements the same interface, records every call and can be scripted to fail. → test: packages/engine/src/adapter.int.spec.ts::a translation returns the engine version, and the same digest, models and input gave the same output in this run; and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `translation-engine` present, from this ticket's fragment `docs/contracts/translation-engine.md` (the format of DT-094 A4), whose conformance test is this one
 
 A4. If the engine answers with a network failure, a 5xx or a 429, then the system shall retry once and then fail with `engine_unavailable`, and if the call times out, the request is invalid or the output is unusable, then the system shall fail with that class from the closed error set and make no retry. → test: packages/engine/src/errors.spec.ts::each engine failure maps to one class and only unavailable is retried once
 

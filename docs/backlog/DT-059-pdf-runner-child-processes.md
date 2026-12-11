@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-03
-depends_on: [DT-017, DT-030, DT-057]
-owns: [packages/pdf/src/runner/**, services/pdf-engine/supervisor/**, packages/db/prisma/schema/runs.prisma, packages/db/prisma/migrations/*_runs/**, apps/worker/src/pdf-runner/**, tools/e2e/pdf-runner/**, docs/decisions/DT-059.md, docs/prompts/DT-059.md]
+depends_on: [DT-017, DT-030, DT-057, DT-094]
+owns: [docs/contracts/run-protocol.md, packages/pdf/src/runner/**, services/pdf-engine/supervisor/**, packages/db/prisma/schema/runs.prisma, packages/db/prisma/migrations/*_runs/**, apps/worker/src/pdf-runner/**, tools/e2e/pdf-runner/**, docs/decisions/DT-059.md, docs/prompts/DT-059.md]
 must_not_touch: [.gitmodules]
 ---
 ## Goal
@@ -32,7 +32,7 @@ A PDF run is long. Its wall-clock deadline is a function of the page count in th
 
 ## Acceptance
 
-A1. When a run is requested, the system shall commit a `runs` row with a random token in the state `requested` before the spawn request is sent, the supervisor shall refuse a spawn request without a token and pass the token to the child it starts, and the pid and start time shall be stored on that row when the supervisor answers, so that at no moment a child exists whose token has no committed row. → test: packages/pdf/src/runner/record.int.spec.ts::a worker killed at every step between the row and the answer leaves a row for every child
+A1. When a run is requested, the system shall commit a `runs` row with a random token in the state `requested` before the spawn request is sent, the supervisor shall refuse a spawn request without a token and pass the token to the child it starts, and the pid and start time shall be stored on that row when the supervisor answers, so that at no moment a child exists whose token has no committed row. → test: packages/pdf/src/runner/record.int.spec.ts::a worker killed at every step between the row and the answer leaves a row for every child; and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `run-protocol` present, from this ticket's fragment `docs/contracts/run-protocol.md` (the format of DT-094 A4), whose conformance test is this one
 
 A2. When a child has not finished at the wall-clock deadline read from the deadlines module, the system shall end it through its token, killing only if the pid the supervisor holds for that token still has the recorded start time, mark the run as timed out and free the slot, and if the pid now belongs to another process, then the system shall kill nothing and mark the run as lost. → test: packages/pdf/src/runner/deadline.int.spec.ts::a hung child is killed by its record and a reused pid is left alone
 

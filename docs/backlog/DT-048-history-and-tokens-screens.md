@@ -30,7 +30,7 @@ The screens follow the layout set by DT-041: one directory per feature under `ap
 
 ## Acceptance
 
-A1. When a user opens the history screen, the system shall list one page of that account's jobs newest first with source name or video id, languages, state and time, show the total number of jobs, the range shown and controls for the next and the previous page and the page size, offer the download for a `succeeded` job, and show the specific error message for a `failed` job; the next control shall be inactive on the last page and the previous one on the first. → test: apps/web/src/history/history.e2e.spec.ts::137 seeded jobs are walked page by page with each job shown once, the last page shows 133 to 137 of 137 with next inactive, and a failed job shows its specific message
+A1. When a user opens the history screen, the system shall list one page of that account's jobs newest first with source name or video id, languages, state and time, show the total number of jobs, the range shown and controls for the next and the previous page and the page size, offer the download for a `succeeded` job, and show the specific error message for a `failed` job; the next control shall be inactive on the last page and the previous one on the first. → test: apps/web/src/history/history.e2e.spec.ts::with a page size of 20, 137 seeded jobs are walked page by page while one job is added between two pages, each of the 137 is shown once, the seventh and last page shows 121 to 137 of 138 with next inactive, and a failed job shows its specific message
 
 A2. When a user creates a token on the tokens screen, the system shall show the plaintext once with a copy control, state that the token connects an editor to the MCP server, show how to connect with the configuration for Claude Code and Cursor with the server address filled in and the three verification steps, equal in text to the section of `docs/mcp.md` the README shows, and after a reload show only the token's name, prefix, expiry and last use. → test: apps/web/src/tokens/tokens.e2e.spec.ts::the plaintext is shown once, and the configuration and the three steps equal the tagged section of docs/mcp.md
 
@@ -44,13 +44,13 @@ A5. If the session's account is blocked or signed out while one of these screens
 
 End-to-end tests run in a browser against the API with the engine fake, at desktop width. A2 compares the rendered configuration and steps with the tagged blocks of `docs/mcp.md`, the same blocks the README check of DT-070 compares, so the page, the README and the recipe cannot drift apart.
 
-A1 seeds 137 jobs and adds one while the walk is between two pages; the walk still shows each of the 137 once.
+A1 seeds 137 jobs, walks them at the default page size of 20 and adds one job while the walk is between two pages. The walk still shows each of the 137 once, in seven pages. The added job is newer than the page the walk is on, so the cursor never reaches it: the range counts the jobs of the walk, 121 to 137 on the last page, and the total is the 138 the account now has.
 
 Token plaintext is held in memory only.
 
 Mutation for A1: load every job and cut the list in the browser; the test goes red on the number of jobs the list request returned.
 
-Mutation for A2: keep the plaintext in component state across navigation; the tokens test goes red after the reload step.
+Mutation for A2: persist the plaintext to `sessionStorage` and read it back when the screen loads; the tokens test goes red after the reload step, where the plaintext is shown a second time.
 
 Mutation for A5: write the created token to browser storage; the session test goes red.
 
@@ -60,5 +60,5 @@ Any API change (DT-040, DT-049). The glossary screen and the glossary choice on 
 
 ## Open questions
 
-- Whether history shows the replacements list of the glossary per job. Default: yes, on the job's detail view, since DT-096 puts it in the status resource.
+- Whether history shows the replacements list of the glossary per job. Default: the history list links to the job's result screen, which already shows the glossary, its version and the replacements (DT-041 A4, from the route of DT-096 A6); the list itself repeats none of it.
 - Page sizes of history. Default: 20 per page, with 50 and 100 offered, inside the range the list route allows (DT-040 A8).

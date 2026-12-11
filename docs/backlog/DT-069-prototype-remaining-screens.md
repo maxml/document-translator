@@ -7,7 +7,7 @@ size: M
 risk: low
 epic: EP-00
 depends_on: [DT-004]
-owns: [docs/design/prototype/history/**, docs/design/prototype/tokens/**, docs/design/prototype/glossary/**, docs/design/prototype/chat/**, docs/design/prototype/admin/**, docs/design/screens.json, docs/decisions/DT-069.md, docs/prompts/DT-069.md]
+owns: [docs/design/prototype/history/**, docs/design/prototype/tokens/**, docs/design/prototype/glossary/**, docs/design/prototype/chat/**, docs/design/prototype/admin/**, docs/design/prototype/remaining-check.mjs, docs/design/prototype/remaining-check.spec.mjs, docs/design/prototype/remaining-fixtures/**, docs/design/screens.json, docs/decisions/DT-069.md, docs/prompts/DT-069.md]
 must_not_touch: [apps/**, packages/**]
 ---
 ## Goal
@@ -26,19 +26,27 @@ The tokens page says what a token is for: it connects an editor to the MCP serve
 
 The pages follow the rules of DT-004: static HTML, token variables only, every state shown, desktop width, and no part in the application.
 
+Two files of DT-004 are involved, and the rule for each is different. The inventory `docs/design/screens.json` passes to this ticket: DT-004 creates it, this ticket depends on DT-004 and takes the file over to add its entries, and no ticket after this one edits it (the backlog index lists the takeover). The check script of DT-004 and its test file stay DT-004's and are not edited here: this ticket runs that script with the modes it already has, and what it needs beyond them lives in its own script, `docs/design/prototype/remaining-check.mjs`, with its own test file and fixtures.
+
+The tokens page of the prototype is a donor, drawn before the recipe exists: `docs/mcp.md` is written by DT-066, several waves later, and may change after this ticket is done. This ticket therefore keeps the draft of the snippet and the three steps beside the page, `docs/design/prototype/tokens/mcp-draft.md`, and checks the page against that draft only. That the shipped texts are equal is checked where they ship: the built tokens screen against `docs/mcp.md` (DT-048 A2) and the README against the same file (DT-070).
+
 ## Acceptance
 
 A1. When a screen or state in the inventory names this ticket in `prototype`, the system shall have a page for it that opens from the file system, with the states: history empty, the first page of many with the page controls and the count, the last page, and a failed job opened; tokens with none, with a new token shown once and with a revoked token; the account's glossary empty, with terms and with a refused file, and the system glossary read only; the glossary choice on the new translation form with the system glossary selected by default; chat idle, with a turn running, with changed blocks listed and with the budget reached. → command: `node docs/design/prototype/check.mjs --links --prototype DT-069` exits 0 and `--states history,tokens,glossary,chat` exits 0
 
-A2. The system shall name in the inventory, for each of these screens, the ticket that builds it, and for the blocked accounts list, the lift of a block and the on-call view the value `api-only` with the route that serves it, and an entry with neither shall fail the check. → test: docs/design/prototype/check.spec.mjs::a screen with no builder and no api-only route fails
+A2. The system shall name in the inventory, for each of these screens, the ticket that builds it, and for the blocked accounts list, the lift of a block and the on-call view the value `api-only` with the route that serves it, and an entry with neither shall fail the check. → test: docs/design/prototype/remaining-check.spec.mjs::a fixture inventory with a screen that has no builder and no api-only route fails by the screen's name and the inventory of the tree passes
 
-A3. The system shall show on the tokens screen that a token is for the MCP server, with how to connect to it: the configuration snippet with the token placeholder and the three verification steps, equal in text to the section of `docs/mcp.md` they come from, and the plaintext token only in the state right after creation. → command: `node docs/design/prototype/check.mjs --states tokens --snippet` exits 0 after comparing the snippet and the steps with `docs/mcp.md` when that file exists and with the draft beside the page until then
+A3. The system shall show on the tokens screen that a token is for the MCP server, with how to connect to it: the configuration snippet with the token placeholder and the three verification steps, equal in text to the draft `docs/design/prototype/tokens/mcp-draft.md`, and the plaintext token only in the state right after creation. → command: `node docs/design/prototype/remaining-check.mjs --tokens-page` exits 0 after comparing the snippet and the steps of the page with the draft and finding the plaintext in the creation state alone, and exits non-zero on the fixture page that shows the plaintext in the list state
 
 A4. The system shall make every page of this ticket reachable from the navigation of the core prototype, style it only with the token variables and show Ukrainian sample text where document content is displayed. → command: `node docs/design/prototype/check.mjs --links --tokens` exits 0 over the whole prototype
 
 ## Test plan
 
-The check script of DT-004 is reused; this ticket adds fixtures for an entry with no builder and for a tokens page that shows the plaintext outside the creation state.
+The check script of DT-004 is run as it is, for links, states and tokens. This ticket's own script holds the two checks DT-004's does not have, with fixtures under `docs/design/prototype/remaining-fixtures/`: an inventory entry with no builder, and a tokens page that shows the plaintext outside the creation state.
+
+Mutation for A2: accept an entry whose `built_by` is empty; the fixture inventory passes and the test goes red.
+
+Mutation for A3: compare the steps only and skip the snippet; a page whose snippet differs from the draft passes and the command goes red on its fixture.
 
 The inventory entries written here are read by DT-048, DT-097 and DT-082 (their screens and states), by the inventory check of DT-076 A3 and by DT-098 (which screens to open).
 

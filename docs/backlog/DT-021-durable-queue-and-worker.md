@@ -40,7 +40,7 @@ The queue delivers at least once, so an item can arrive when an earlier attempt 
 
 The application role cannot change the schema (DT-020), and the queue library creates and migrates its own schema when it starts. So the schema is installed as a plain SQL Prisma migration, generated from the library's own construction plan for the pinned version and applied by the migration step of DT-020 as the `migrator` role, and the runtime starts the library with schema migration switched off. A test compares the migration with the plan of the installed version, so a version bump without a new migration fails. The run in `tools/probes/data-access/` did not cover the privileges the application role needs on the queue schema, so this ticket tests them.
 
-Worker handlers are discovered by a generated barrel: a handler is a directory `apps/worker/src/<name>/` whose `handler.ts` exports an item kind, a deadline and a handle function. The deadline is a value of the deadlines module (DT-095): a duration, or for a kind whose work grows with the document a function of the item's payload. A directory may also hold `startup.ts`, a hook that runs once before the worker fetches (convention from DT-007). `apps/worker/src/main.ts` runs every hook and registers every handler, and no later ticket edits it.
+Worker handlers are discovered by a generated barrel: a handler is a directory `apps/worker/src/<name>/` whose `handler.ts` exports an item kind, a deadline and a handle function. The deadline is a value of the deadlines module (DT-095): a duration, or for a kind whose work grows with the document a function of the item's payload. The handle function receives the `HeldAttempt` and an abort signal, and passes the signal on to every call that can wait (the engine, the provider, a child run), because the runtime raises it when the handler deadline has passed (DT-057 A3). The first thing a handler does is read the state of its job: for a job in a terminal state it completes its item without work, which is how the items of a cancelled job and of a job failed by its deadline (DT-057 A5) leave the queue. A directory may also hold `startup.ts`, a hook that runs once before the worker fetches (convention from DT-007). `apps/worker/src/main.ts` runs every hook and registers every handler, and no later ticket edits it.
 
 ## Acceptance
 
@@ -56,7 +56,7 @@ A5. If `fencedWrite` is called with a `HeldAttempt` whose item is no longer acti
 
 A6. When the queue schema has been installed by the migration step as `migrator` from the plain SQL migration, the system shall start the worker and the API connected as `app` with the library's schema migration switched off, and they shall enqueue, fetch and complete an item while every DDL statement from `app` is refused; if the migration differs from the construction plan of the installed library version, then the test shall fail and name the version. → test: packages/queue/src/schema.int.spec.ts::the application role runs the queue on a schema the migrator installed, and the migration equals the plan of the installed version
 
-A7. When a directory with `handler.ts` or `startup.ts` is added under `apps/worker/src/` and the barrel generator is run, the system shall register the handler and run the hook once before the first fetch, with no edit to `apps/worker/src/main.ts`, and if a hook fails then the system shall stop the worker and name the hook. → test: packages/queue/src/discovery.int.spec.ts::a fixture handler and hook are picked up and a failing hook stops the start
+A7. When a directory with `handler.ts` or `startup.ts` is added under `apps/worker/src/` and the barrel generator is run, the system shall register the handler and run the hook once before the first fetch, with no edit to `apps/worker/src/main.ts`, shall call the handle function with the `HeldAttempt` and an abort signal, shall complete without calling it the item of a job that is in a terminal state, and if a hook fails then the system shall stop the worker and name the hook. → test: packages/queue/src/discovery.int.spec.ts::a fixture handler and hook are picked up, the handler receives its held attempt and a signal, an item of a failed job is completed with the handler not called, and a failing hook stops the start
 
 ## Test plan
 
@@ -86,6 +86,8 @@ Mutation for A5: compare only the state and not the retry count; the fenced-writ
 
 Mutation for A6: let the runtime start the library with schema migration on; the schema test goes red on the refused DDL.
 
+Mutation for A7: call the handler whatever the state of its job; the case of the failed job goes red on the handler's call count.
+
 ## Must not
 
 Call the queue library outside `packages/queue`. Let a handler enqueue `finalize` itself. Keep a list of item kinds in this package. Export a way to obtain a `FencedTx` other than `fencedWrite` and the constructor of the testing entry. Import the testing entry from production code. Call the bare-id form of the library's complete. Widen the application role so the library can migrate its own schema. Catch a unique violation from the ledger and continue as if the reservation succeeded.
@@ -96,5 +98,5 @@ The ledger itself and the stage declarations with their policies (DT-018). Re-de
 
 ## Open questions
 
-- The number of rows one fenced transaction may write. Default: the base value of the deadlines module, 200, from which the transaction timeout is derived; DT-061 A4 measures the slowest batch of a document of the page ceiling and corrects the per-row allowance.
-- Whether a cancelled job removes its queued unit items. Default: the items stay, and each handler checks the job state first and completes without work when the job is cancelled; removal is worth adding if cancelled jobs are common enough to fill the queue.
+- The number of rows one fenced transaction may write. Default: the base value of the deadlines module, 200, from which the transaction timeout is derived; DT-061 A4 measures the slowest batch of a text file of the text file ceiling and corrects the per-row allowance.
+- Whether a cancelled job removes its queued unit items. Default: the items stay, and the worker completes without work the item of a job in a terminal state (A7); removal is worth adding if cancelled jobs are common enough to fill the queue.

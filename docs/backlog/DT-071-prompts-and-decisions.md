@@ -6,7 +6,7 @@ priority: P0
 size: M
 risk: high
 epic: EP-08
-depends_on: [DT-007, DT-047, DT-060, DT-061, DT-064]
+depends_on: [DT-007, DT-047, DT-060, DT-061, DT-064, DT-076]
 owns: [tools/docs-check/**, docs/decisions/DT-071*.md, docs/prompts/DT-071*.md]
 must_not_touch: [PROMPTS.md, DECISIONS.md, README.md, apps/**, packages/**, docs/evidence/**]
 ---
@@ -28,7 +28,9 @@ Requirements that put text into these files: the observability stack and the del
 
 Nine corrections were made before any code was written, when the backlog and the screen prototype were read. PROMPTS.md already records them in its section "Where I overruled the AI": replacing the workspace's HTTP adapter, data access library and test runner on narrow probes; the opposite claim that the options were almost the same; dependencies left below the latest release because nothing forced the upgrade; glossaries by topic with a "None" option; limits printed on the upload form; an administrator view with no roles and no service of its own; a history list without pagination; a prototype with no route into Storybook; and an improvement stage that could not be seen. That text is part of the first fragment and this ticket does not rewrite it. A6 checks that each of the nine is still present in the assembled file, so a later edit of the first fragment cannot drop one.
 
-The root files exist before any code. README.md, DECISIONS.md and PROMPTS.md were written ahead of the work, and a statement that is not true yet carries the marker `TODO(placeholder)`, which is the only placeholder form the generator accepts. Every ticket that owns part of one of these files updates the text that is there and removes the markers it makes true; no ticket creates the file. In DECISIONS.md the markers sit under the three numbers, the list of cuts and the three-more-weeks section, and this ticket's fragments replace each marked paragraph through the generator (DT-007 A6). The README's markers are removed by DT-070 and the tickets it names. A8 is the gate: at submission no marker is left in any of the three files. The checks of this ticket build the marker string at run time from two parts, so their sources hold no hit for the search of DT-099 A4.
+The root files exist before any code. README.md, DECISIONS.md and PROMPTS.md were written ahead of the work, and a statement that is not true yet carries the marker `TODO(placeholder)`, which is the only placeholder form the generator accepts. Every ticket that owns part of one of these files updates the text that is there and removes the markers it makes true; no ticket creates the file. In DECISIONS.md the markers sit under the three numbers, the list of cuts and the three-more-weeks section, and this ticket's fragments replace each marked paragraph through the generator (DT-007 A6). The README's markers are removed by DT-070 and the tickets it names. A8 is the gate: at submission no marker is left in any of the three files. The checks of this ticket build the marker string at run time from two parts, so their sources hold no hit for the search of DT-099 A4. The same holds for their fixtures: a test that needs a file with a marked paragraph writes it into a temporary directory when it runs, with the marker built the same way, and no file committed under `tools/docs-check/` contains the marker.
+
+`docs/design/screens.cut.json` belongs to DT-076, which this ticket depends on. This ticket reads it in A2 and never writes it; a cut is recorded there by the command of DT-076 A3, and the backlog index lists the file among the generated records that whoever runs the command commits.
 
 ## Acceptance
 
@@ -46,7 +48,7 @@ A6. The system shall record in the assembled PROMPTS.md what was delegated to AI
 
 A7. If a statement in either file names a file, a command or a setting, then the system shall verify that it exists in the repository as described, and a statement the code no longer follows shall fail the check and name the fragment it came from. → test: tools/docs-check/claims.spec.mjs::a claim about a removed file fails and names its fragment
 
-A8. If either assembled file or the README contains the marker `TODO(placeholder)`, or either assembled file differs from what the generator produces from the fragments, holds fewer than three rejected or corrected cases, or lacks a heading the brief requires, then the system shall fail the check. → command: `node tools/docs-check/complete.mjs` exits 0 after `grep -n "TODO(placeholder)" PROMPTS.md DECISIONS.md README.md` prints nothing and `node tools/gen/docs.mjs --check` exits 0
+A8. If either assembled file or the README contains the marker `TODO(placeholder)`, or either assembled file differs from what the generator produces from the fragments, holds fewer than three rejected or corrected cases, or lacks a heading the brief requires, then the system shall fail the check. → command: `node tools/docs-check/complete.mjs` exits 0 after `grep -n "TODO(placeholder)" PROMPTS.md DECISIONS.md README.md` prints nothing and `node tools/gen/docs.mjs --check` exits 0, and `git grep -n -F "TODO(placeholder)" -- tools/docs-check` prints nothing
 
 ## Test plan
 
@@ -64,11 +66,11 @@ Mutation for A2: mark a finished ticket as deferred in a copy of the index; the 
 
 Mutation for A3: remove the heading about the PDF engine from the fragment that holds it; the sections check goes red with eight headings.
 
-Mutation for A8: edit one word of the assembled DECISIONS.md by hand; the completeness check goes red on the generator comparison.
+Mutation for A8: edit one word of the assembled DECISIONS.md by hand; the completeness check goes red on the generator comparison. Second mutation: commit a fixture file with a marked paragraph under `tools/docs-check/`; the last grep of A8 prints it and the line goes red.
 
 ## Must not
 
-Write a number that was not measured. Present a cut as a feature. Edit PROMPTS.md or DECISIONS.md by hand. Name a product or service that is not part of this repository, another project, or how the work on this repository is organised.
+Write a number that was not measured. Present a cut as a feature. Edit PROMPTS.md or DECISIONS.md by hand. Name a product or service of the observability stack or the delivery pipeline that is not part of this repository. Give a private project or tool of the author by name, or describe one beyond the level the root files carry today, which is the standard DT-099 A6 judges by; the AI models used and how work was routed between them are what the brief asks PROMPTS.md for and are no such detail.
 
 ## Out of scope
 

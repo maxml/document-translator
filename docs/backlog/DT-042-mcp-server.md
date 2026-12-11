@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-05
-depends_on: [DT-019, DT-040, DT-045, DT-049]
-owns: [apps/api/src/mcp/**, docs/decisions/DT-042.md, docs/prompts/DT-042.md]
+depends_on: [DT-019, DT-040, DT-045, DT-049, DT-094]
+owns: [docs/contracts/mcp-tools.md, apps/api/src/mcp/**, docs/decisions/DT-042.md, docs/prompts/DT-042.md]
 must_not_touch: [packages/intake/**, apps/api/src/jobs/**, apps/api/src/uploads/**]
 ---
 ## Goal
@@ -28,7 +28,7 @@ A file reaches the server through the one upload route of the product (DT-040), 
 
 ## Acceptance
 
-A1. The system shall expose exactly three tools: one that starts a translation from a file or a YouTube link with a target language and an optional source language and returns a job id at once, one that returns the status or the result of a job, and one that lists recent jobs of the account; the start tool's input schema shall be generated from the intake request schema, and a large result shall be returned as a link so that every tool output stays under the configured output limit. → test: apps/api/src/mcp/tools.int.spec.ts::three tools are listed, start returns a job id without waiting, a field added to the request schema appears in the start tool and a large result is a link under the output limit
+A1. The system shall expose exactly three tools: one that starts a translation from a file or a YouTube link with a target language and an optional source language and returns a job id at once, one that returns the status or the result of a job, and one that lists recent jobs of the account; the start tool's input schema shall be generated from the intake request schema, a large result shall be returned as a link so that every tool output stays under the configured output limit, and if the token's account already has as many jobs in flight as its plan allows, then the start tool shall return the tool error `translations_at_once_limit` with the limit and its value and create no job. → test: apps/api/src/mcp/tools.int.spec.ts::three tools are listed, start returns a job id without waiting, a field added to the request schema appears in the start tool, a large result is a link under the output limit, and a third start for an account on the free plan with two jobs in flight returns translations_at_once_limit and the list tool still shows two; and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `mcp-tools` present, from this ticket's fragment `docs/contracts/mcp-tools.md` (the format of DT-094 A4), which links to the generated tool schemas
 
 A2. The system shall serve the tools with `@nestjs/mcp` and implement every tool by calling the intake package only. → command: `pnpm nx lint api` exits non-zero on the fixture `apps/api/src/mcp/__fixtures__/tool-imports-db.ts` and the architecture test `apps/api/src/mcp/architecture.spec.ts::mcp tools are registered through the nestjs mcp package and import only the intake package and shared types` passes
 
@@ -50,7 +50,7 @@ A6 reads the list of advertised versions from the server and requires one case p
 
 The file attack corpus is run through this door and through REST by DT-062, which asserts equal verdicts; A7 covers two cases here so that the boundary is tested before that suite exists.
 
-Mutation for A1: add a fourth tool file; the tool list assertion goes red.
+Mutation for A1: add a fourth tool file; the tool list assertion goes red. Second mutation: let the start tool answer a refused admission with the id of the newest job in flight; the third-start case goes red on the missing `translations_at_once_limit`.
 
 Mutation for A2: query the jobs table from a tool; the architecture test goes red. Second mutation: serve the endpoint with a hand-written JSON-RPC controller; the same test goes red on the missing package registration.
 

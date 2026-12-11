@@ -6,7 +6,7 @@ priority: P0
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-004, DT-037, DT-040, DT-044, DT-046, DT-074, DT-076, DT-080]
+depends_on: [DT-004, DT-037, DT-040, DT-044, DT-046, DT-074, DT-076, DT-080, DT-096]
 owns: [apps/web/**, packages/ui/src/screens/translator/**, docs/decisions/DT-041.md, docs/prompts/DT-041.md]
 must_not_touch: [apps/api/**, packages/ui/src/tokens/**]
 ---
@@ -20,13 +20,17 @@ The brief asks for a web interface that accepts a PDF and returns a translated o
 
 The frontend is Next.js (ADR 0006, recorded by DT-037).
 
-Every screen is drawn first as a prototype next to the design document (DT-004), with an inventory file `docs/design/screens.json` that names, for each screen, the ticket that builds it (`built_by`) and its status. This ticket builds the screens whose `built_by` is DT-041 and each matches its prototype in fields, states and order. The prototype is the donor of what a screen shows and no part of the application: nothing here imports from it.
+Every screen is drawn first as a prototype next to the design document (DT-004), with an inventory file `docs/design/screens.json` that names, for each screen, the ticket that builds it (`built_by`). This ticket builds the screens whose `built_by` is DT-041 and each matches its prototype in fields, states and order. The prototype is the donor of what a screen shows and no part of the application: nothing here imports from it.
 
 Every element comes from the interface package. A screen is a component under `packages/ui/src/screens/translator/` with a story for each of its inventory states, shown in the Storybook service (DT-076), and `apps/web` holds routes, data fetching and the wiring of screens to the API. The application defines no element of its own, and the check of DT-076 A2 fails the first one.
+
+This ticket takes `apps/web` over from DT-001, which created it as the generated shell. The shell's root layout with its `<html>` and `<body>`, its stylesheet and its styling configuration are replaced here: the root layout returns `RootDocument` and imports the stylesheet of the package. Until this ticket lands the element check of DT-076 reports the tree as pending; from the commit that adds `docs/decisions/DT-041.md` it judges the tree in CI, so A6 must pass before that file is added.
 
 The input is a file or a YouTube link. On the form the source language field is on the left and the target language field on the right. The source language is optional: when it is left empty the service detects the language, and the interface shows what was chosen (DECISIONS.md, "The user names the source language, detection is the fallback"). The form shows no limit of the account; limits are on the Settings screen (DT-079), and a limit the user hits is named in its error message. The header of the screen carries the upgrade button, a component of the interface package that is present and inert in this version (DT-079 A2).
 
 The improvement stage is visible. While it runs, the job screen shows it as a stage of its own with the number of flagged blocks and how many are handled (the event of DT-080 A6), and the result lists each improved block with the engine's translation, the improved translation and the reason it was flagged, read from `GET /jobs/:id/improvements`.
+
+The glossary is visible too. Every translation runs with a glossary (DT-096), and the result names the glossary and the version the job ran with and lists the words it replaced, each as the word that was and the word it became, read from `GET /jobs/:id/glossary` (DT-096 A6). A job with no replacement shows the glossary and the version and says that nothing was replaced.
 
 The interface talks only to the REST API (DT-040) and the event stream (DT-044). It holds no translation logic.
 
@@ -46,7 +50,7 @@ A2. When a translation is running, the system shall show state, units done and t
 
 A3. If the API answers with a problem, then the system shall show the message and the next step that belong to that error code, for every code in the catalogue, and no code shall render a generic message. → test: apps/web/src/job/error-messages.spec.ts::every catalogue code has its own message and next step
 
-A4. When a job succeeds, the system shall offer the translated file for download and show the source language used and whether it was given or detected, the blocks that kept their source text or were not improved, each with its occurrence count when the status resource carries one, the number of blocks improved by the model, for each improved block the engine's translation, the improved translation and the reason it was flagged, read in pages from the improvements route (DT-080 A6), and the low-confidence flag and the weak language pair warning when the status resource carries them. → test: apps/web/e2e/result.spec.ts::the result shows the download, the language origin, the flagged blocks, the improved count, each improved block with its before, after and reason, and both warnings
+A4. When a job succeeds, the system shall offer the translated file for download and show the source language used and whether it was given or detected, the blocks that kept their source text or were not improved, each with its occurrence count when the status resource carries one, the number of blocks improved by the model, for each improved block the engine's translation, the improved translation and the reason it was flagged, read in pages from the improvements route (DT-080 A6), the glossary and the version the job ran with and every replacement as the word that was and the word it became, read from the job's glossary route (DT-096 A6), and the low-confidence flag and the weak language pair warning when the status resource carries them. → test: apps/web/e2e/result.spec.ts::the result shows the download, the language origin, the flagged blocks, the improved count, each improved block with its before, after and reason, the system glossary with its version and the replacement the fixture's planted term produces, and both warnings
 
 A5. Where a Markdown preview is shown, the system shall render it with raw HTML off, no plugins and a link scheme allowlist of http, https and mailto, through one preview component. → test: apps/web/src/job/preview.spec.ts::the hostile Markdown corpus renders zero active elements, zero handlers and zero links outside the allowlist
 
@@ -58,7 +62,7 @@ A8. The system shall place each feature in `apps/web/src/<feature>/` with routes
 
 ## Test plan
 
-Component tests run with the API mocked at the HTTP boundary, on the test runner the web application was generated with, whose name is in `AGENTS.md` (DT-001 A8); a test is named here by its file and its test name, and `pnpm nx test web` runs them, so no line depends on a flag of one runner. Browser tests run with Playwright against the compose stack with the engine stand-in of DT-074 and the fake model provider, at desktop width. The result test uses the fixture with a planted flagged block that DT-080 exports, so the improvement stage runs and leaves a record for the result to show.
+Component tests run with the API mocked at the HTTP boundary, on the test runner the web application was generated with, whose name is in `AGENTS.md` (DT-001 A8); a test is named here by its file and its test name, and `pnpm nx test web` runs them, so no line depends on a flag of one runner. Browser tests run with Playwright against the compose stack with the engine stand-in of DT-074 and the fake model provider, at desktop width. The result test uses the fixture with a planted flagged block that DT-080 exports, so the improvement stage runs and leaves a record for the result to show. The same fixture holds one form of the seeded system glossary in a wrong case, which the stand-in passes through unchanged, so the correction leaves one replacement for the result to list.
 
 A1 reads `docs/design/screens.json`, takes the screens whose `built_by` is this ticket, and fails when one of them has no built counterpart or is not declared in a discovered `apps/web/src/<feature>/screens.ts`. Whether a screen is built is therefore computed from those files and never written into the inventory, so interface tickets that work at the same time share no file; `pnpm nx run web:screens --json` prints the built list, and DT-098 reads it. Screens built by other tickets and entries marked as having no screen are not this ticket's to satisfy, and the test prints how many it skipped and why.
 
@@ -80,7 +84,7 @@ Mutation for A2, the event fields: drop the stage and part from the progress com
 
 Mutation for A3: map two codes to one shared message; the catalogue walk goes red.
 
-Mutation for A4: show the improved translation in both columns of an improved block; the result test goes red on the engine's translation.
+Mutation for A4: show the improved translation in both columns of an improved block; the result test goes red on the engine's translation. Second mutation: drop the replacements list from the result screen; the result test goes red on the planted term.
 
 Mutation for A6: render a `<button>` in a page file of the application; the element check goes red and names the file.
 

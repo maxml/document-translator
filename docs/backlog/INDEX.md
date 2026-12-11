@@ -18,25 +18,57 @@ In acceptance items "the system" means the repository and the running stack toge
 
 ## Assumptions and conventions every ticket relies on
 
-The paths in the tickets (`apps/api`, `apps/worker`, `apps/web`, `apps/admin`, `packages/*`) assume the layout of the workspace as DT-001 leaves it; if that layout differs, the paths in `owns` are corrected in one pass before any other ticket starts. The repository holds no reference to where the workspace began: no dependency, remote, path or generator names it (DT-001 A8). A document may mention the workspace this project began from, or another setup of the author, when the sentence carries no name of it and no detail of how it works; a sentence that names or describes it is a finding of the final audit (DT-099 A6). The workspace was generated with its queue option off, so the stack has no Redis and no BullMQ, and it arrives at Prisma 7.x, NestJS 12, Next.js 16 and TypeScript 6.0.x; DT-001 A4 checks both before anything else is built.
+The paths in the tickets (`apps/api`, `apps/worker`, `apps/web`, `apps/admin`, `packages/*`) assume the layout of the workspace as DT-001 leaves it; if that layout differs, the paths in `owns` are corrected in one pass before any other ticket starts. The repository holds no reference to where the workspace began: no dependency, remote, path or generator names it (DT-001 A8). A document may mention the workspace this project began from, or other work of the author, at the level the root documents carry today. A finding of the final audit is a private project or tool given by name (the names are an input file of the audit and are printed nowhere in the repository) or operational detail beyond that level; the AI models used and how work was routed between them are what the brief asks PROMPTS.md for and are never a finding (DT-099 A6). The workspace was generated with its queue option off, so the stack has no Redis and no BullMQ, and it arrives at Prisma 7.x, NestJS 12, Next.js 16 and TypeScript 6.0.x; DT-001 A4 checks both before anything else is built.
 
-Everything in the repository is written in English: code, comments, interface text, messages, documents and tickets. Ukrainian appears only as the content of sample documents, in fixtures and on screens that show a document, and a check fails on Cyrillic anywhere else (DT-001 A8).
+Everything in the repository is written in English: code, comments, interface text, messages, documents and tickets. Ukrainian appears only as the content of sample documents, in fixtures and on screens that show a document, and a check fails on Cyrillic anywhere else (DT-001 A8). Where sample text may live is a set of path conventions (directories named `fixtures`, `samples` or `seed`, story files, test files, the prototype and this backlog) plus a `sample-paths.json` a package may add in its own directory, so no later ticket edits a list of DT-001.
 
-The research behind the decisions is in the repository: each report with its sources under `docs/research/`, each run under `tools/probes/` with a rerun command, and one generated list of both (DT-002 A4).
+The research behind the decisions is in the repository: each report with its sources under `docs/research/`, each review round under `docs/review/`, each run under `tools/probes/` with a rerun command, and one generated list of them (DT-002 A4). All of it enters through one gate that DT-002 owns: no machine path, no name from the private deny list, no `node_modules` or other generated output, English only (a Ukrainian original is translated, never copied), and a rerun command per probe. The final audit runs the same gate over the full history of every ref, since publishing the repository publishes its history (DT-099 A5).
 
 The stack the tickets name: NestJS on the Fastify adapter with `@fastify/multipart`, Prisma, PostgreSQL, pg-boss joined through its Prisma adapter, Jest for the API, the worker and the packages, Next.js, and TypeScript 6.0.x. The web application keeps the test runner the generated workspace gives it; its name is written into `AGENTS.md` by DT-001 and added here once the workspace exists, and until then tickets name a web test by its file and test name and run it with `pnpm nx test web`. Every dependency is at its latest stable release, and a pin behind the registry carries a written reason, a date and the condition that ends it (DT-006 A5); the TypeScript pin is one.
 
-One ticket owns one package or one folder. Files that several tickets would otherwise edit are generated and are never edited by hand: the lock file, `.env.example`, the barrels, the ADR index, and `PROMPTS.md` and `DECISIONS.md`, which are assembled from per-ticket fragments. DT-007 sets this up. The barrels discover, by path convention: API modules and API start-up checks, worker handlers and worker start-up hooks, format adapters, upload inspectors, MCP tools, error catalogue files, intake extension points (source kinds, request fields, output renditions), post-engine steps, web navigation entries, job page panels and fields of the new translation form, and the screens of the interface package. A ticket adds a directory that follows the convention and runs the generator.
+One ticket owns one package or one folder, with one stated exception, the takeover (README of this backlog): a ticket that sets up a tree owns what it creates until a ticket that depends on it names a narrower path in its `owns`. Two tickets that do not depend on each other never own the same path. The takeovers below are every pair of tickets whose `owns` overlap, computed from the front matter; in each pair one ticket depends on the other.
+
+| Path | Created by | Taken over by |
+| --- | --- | --- |
+| `README.md` | DT-001 | DT-070 |
+| `apps/api/src/<feature>/**`, `apps/worker/src/<name>/**`, `apps/api/openapi.json` | DT-001 | the ticket whose `owns` names the directory or the file |
+| `apps/worker/src/main.ts`, `apps/api/src/main.ts` | DT-001 | DT-021 for the worker, DT-055 for the API |
+| `apps/web/**` | DT-001 | DT-076 for the Storybook configuration and sample stories it removes, then DT-041 for the tree, and from DT-041 each interface ticket for its own feature directories and tests (DT-048, DT-075, DT-079, DT-082, DT-097, and the deferred DT-084 and DT-085) |
+| `apps/admin/**` | DT-001 | DT-077, and from DT-077 the deferred sections DT-087 to DT-092 |
+| `compose/<service>.yml` | DT-001 | the ticket of the service: DT-017 (volumes), DT-020 (migrate), DT-028, DT-030, DT-032, DT-050 (quarantine volumes), DT-052, DT-054, DT-057 (worker), DT-074 (the stand-in override), DT-076 (storybook), DT-077 (admin), and the deferred DT-034 |
+| `packages/config/src/slices/<name>.ts`, `packages/config/src/deadlines/**` | DT-001 | the ticket of the slice; DT-095 for the deadlines |
+| `packages/shared-types/src/errors/<domain>.*`, `packages/shared-types/src/source.ts`, `request.ts` | DT-001 | the ticket of the domain; DT-045 for the two request files |
+| `packages/logger/**`, `packages/telemetry/**` | DT-001 | DT-063 |
+| `packages/auth/**` | DT-001 | DT-043, and from DT-043: DT-049 (`src/tokens`), DT-053 (`src/block`) |
+| `packages/db/prisma/schema/<domain>.prisma`, `packages/db/prisma/migrations/*_<domain>/**` | DT-020 | the ticket of the domain |
+| `tools/gen/barrels.config.<area>.json` | DT-007 | the ticket of the area |
+| `docs/design/screens.json`, `docs/design/prototype/{history,tokens,glossary,chat,admin}/**`, `docs/design/prototype/remaining-*` | DT-004 | DT-069 |
+| `packages/queue/src/liveness/**` | DT-021 | DT-057 |
+| `packages/llm/src/agents-provider/**`, `packages/llm/src/outcome-unknown/**` | DT-022 | DT-068 |
+| `packages/pdf/src/{bridge,runner}/**`, `services/pdf-engine/{bridge,supervisor}/**` | DT-030 | DT-038 (bridge), DT-059 (runner, supervisor) |
+| `packages/formats/src/adapters/<id>/**` | DT-036 | DT-031 (subtitles), DT-039 (pdf), DT-032 (the transcript profile of the Markdown adapter) |
+| `packages/intake/src/{release,renditions,sources,request-fields}/…` | DT-045 | DT-050 (release), DT-031 (the two subtitle renditions), DT-032 (the `youtube` source), DT-096 (the glossary field) |
+| `apps/api/src/uploads/**` | DT-040 | DT-055 |
+| `apps/worker/src/pdf/{recovery,progress}/**` | DT-039 | DT-065 |
+| `packages/ui/**` | DT-046 | DT-076 (`.storybook`, `Dockerfile`, `src/document`, `src/screens/README.md`), DT-041 (`src/screens/translator`) and from it the interface tickets for their screens, DT-077 (`src/screens/admin`) and from it the deferred sections, and the deferred DT-093 (`src/layout`) |
+| `packages/quarantine/src/{recovery,audit}/**` | DT-050 | DT-067 |
+| `packages/improve/src/{fence,output-checks}/**` | DT-080 | DT-051 |
+| `packages/glossary/src/own/**`, `packages/glossary/src/field-values/own.ts` | DT-096 | DT-026, and the deferred DT-084 for `src/additions` and `src/copy` |
+| `packages/transcripts/src/official-api/**`, `packages/plans/src/subscription/**`, `tools/ui/mobile/**` | DT-032, DT-078, DT-076 | the deferred DT-033, DT-086, DT-093 |
+
+Files that several tickets would otherwise edit are generated and are never edited by hand: the lock file, `.env.example`, the barrels, the ADR index, `docs/design/messages.json`, `PROMPTS.md` and `DECISIONS.md`, which are assembled from per-ticket fragments, and `CONTRACTS.md`, `OVERVIEW.md` and `memory/techStack.md`, which DT-094 generates (`CONTRACTS.md` from one fragment per boundary, `docs/contracts/<boundary>.md`, owned by the ticket that builds the boundary). `docs/design/screens.cut.json` is a generated record too: only the command of DT-076 A3 writes it. A ticket that changes an input runs the generator and commits the output, whoever owns the generator. DT-007 sets the barrels up. They discover, by path convention: API modules and API start-up checks, worker handlers and worker start-up hooks, format adapters, upload inspectors, MCP tools, error catalogue files, intake extension points (source kinds, request fields, output renditions), post-engine steps, the values of the glossary field, web navigation entries, job page panels and fields of the new translation form, and the screens of the interface package. A ticket adds a directory that follows the convention and runs the generator.
+
+A check joins CI in the ticket where the files it judges can comply. A check that also judges files of a later ticket reports them as pending until that ticket's decision fragment `docs/decisions/DT-NNN.md` exists, and fails from the commit that adds it; no check requires a ticket to edit a file it does not own. Four checks use the rule: the README sections and the contract entries (DT-094 A4, A5), the element check over the two application trees (DT-076 A2), and the plan limit enforcers (DT-078 A2).
 
 Every interface element and every screen lives in one package, `packages/ui`, which owns Storybook; Storybook runs as a compose service of its own. `apps/web` and `apps/admin` define no element, every state in the screen inventory has a story, and both rules are checks that run in CI (DT-076 A2, A3, A6). DT-076 is the one owner of the inventory check, and a screen that is cut leaves it only through the cut list that ticket owns. The static prototype is a donor of what a screen shows, and nothing imports from it. Screens are built for desktop width; a mobile layout is DT-093.
 
-Limits are values of the account's plan, read through one function at intake only and stored with the accepted job, so a later change of plan never touches a job already accepted (DT-078 A2, A3). The plan holds the number of translations in flight per account, enforced at intake on both doors (DT-078 A7); uploads at once is a separate protective limit of the HTTP edge (DT-055 A4). No screen lists limits before the user hits one, except the Settings screen (DT-079).
+Limits are values of the account's plan, read through one function at intake only and stored with the accepted job, so a later change of plan never touches a job already accepted (DT-078 A2, A3). The plan holds the number of translations in flight per account, 2 on the free plan, enforced inside the transaction that creates the job (DT-078 A7 for the function, DT-045 A6 at intake, and one case at each door where the door exists: DT-040 A1, DT-042 A1, DT-032 A4); uploads at once is a separate protective limit of the HTTP edge (DT-055 A4). A test that needs more jobs in flight than the free plan allows seeds its own plan with a stated limit and records it (DT-061 A1, DT-065 A5). No screen lists limits before the user hits one, except the Settings screen (DT-079).
 
-A translation always runs with a glossary. A glossary line is `form` or `source = form`; the key is the source when given and the form otherwise, and the post-correction matches forms only (DT-096). The system glossary ships in the first list; the account's own glossary (DT-026) and the screen with the choice (DT-097) follow in the decided order.
+A translation always runs with a glossary. A glossary line is `form` or `source = form`; the key is the source when given and the form otherwise, and the post-correction matches forms only (DT-096). The shipped seed is not empty and one committed sample ends with a replacement on the real engine (DT-096 A2, A6, repeated on the fresh clone by DT-098 A2). The order is correction, improvement, correction: an edit of the improvement stage passes through the glossary again before it is accepted, so the agent cannot undo a correction (DT-080 A3, DT-096 A8). A client reads the glossary of a job, its version and the replacements from a route of DT-096, and the result screen shows them (DT-041 A4). The system glossary ships in the first list; the account's own glossary (DT-026) and the screen with the choice (DT-097) follow in the decided order.
 
 The two applications have separate sessions. A session carries an audience, `user` or `admin`, with a cookie name per audience, and a route accepts only the audience it declares, so a session of the user application is refused on administrator routes even for an administrator (DT-043 A8).
 
-Every compose service declares a `healthcheck` and a `health.probe` label in its own fragment, written by the ticket that owns the fragment; DT-063 A8 builds the one list from them, fails on a service without them, and the administrator overview reads that list (DT-077 A4).
+Every compose service declares a `healthcheck` and a `health.probe` label in its own fragment, written by the ticket that owns the fragment. The grammar of the label (an HTTP address, `check:<name>` or `one-shot`) is defined and checked from the first wave by DT-001 A6, and each owner passes that check in an acceptance line of its own ticket; a fragment with volumes and no service has nothing to label. DT-063 A8 builds the one list from the labels, and the administrator overview reads that list (DT-077 A4).
 
 Each project document has one role (rules for agents, project brief, system patterns, technology list, architecture, contracts, decision records, runbook, index), and a check keeps the roles apart (DT-094).
 
@@ -48,7 +80,7 @@ Five rules hold for every worker handler, and each sits on one object that the h
 - A child process belongs to the attempt that requested it. Its run row records that attempt, a run whose attempt is no longer the active one is ended by its token even while a newer delivery of the same item is alive (DT-059 A3), and the PDF bridge serves a call only for the token of the run of the active attempt (DT-038 A4, DT-039 A8).
 - The kinds of queue item are a registry: a handler directory exports its kind and the worker barrel registers it (DT-021 A3). No ticket edits the queue package to add a kind.
 - What happens to a call that was reserved and never settled is decided by the call's stage, declared where the call is made: engine stages resend, paid stages apply the outcome-unknown rule. A stage without a policy cannot reserve (DT-018 A2).
-- Every deadline and lease lives in one module, owned by an early ticket everything can depend on (DT-095), and one start-up check validates all relations between them (DT-095 A2, called at start-up by DT-057 A6). The timeout of a fenced transaction is derived from the work inside it, no handler puts unbounded work into one transaction (`prepare` writes in bounded batches, DT-024 A1), and pool wait and transaction timeout errors are mapped where unique violations are, as retryable without a failure attempt (DT-020 A4, DT-057 A4). Packages take their deadline as an argument. The shipped values are a table in DT-095: base values with their source, and derived values computed from them, among them the PDF run, handler and job deadlines as functions of the page count and the improvement budget of a PDF bridge call, which is what the engine's translator timeout of 300 seconds leaves.
+- Every deadline and lease lives in one module, owned by an early ticket everything can depend on (DT-095), and one start-up check validates all relations between them (DT-095 A2, called at start-up by DT-057 A6). The timeout of a fenced transaction is derived from the work inside it, no handler puts unbounded work into one transaction (`prepare` writes in bounded batches, DT-024 A1), and pool wait and transaction timeout errors are mapped where unique violations are, as retryable without a failure attempt (DT-020 A4, DT-057 A4). Every deadline is enforced as well as declared: a handler past its handler deadline is ended with `handler_deadline_exceeded` (DT-057 A3), and a job past the deadline stored on its row is failed by a reaper with `job_deadline_exceeded` (DT-057 A5). The handler deadline of `prepare` grows with the size of the document, and the load run compares the measured time with it (DT-095 A1, DT-061 A4). Packages take their deadline as an argument. The shipped values are a table in DT-095: base values with their source, and derived values computed from them, among them the PDF run, handler and job deadlines as functions of the page count and the improvement budget of a PDF bridge call, which is what the engine's translator timeout of 300 seconds leaves.
 
 Every engine call and every model call has exactly one `reserved` and one `settled` event; a unit or block served from the memo or from another caller's in-flight call writes no ledger rows and records where its text came from (DT-024 A2, DT-029 A5).
 
@@ -74,7 +106,7 @@ The repository starts with one command, shared files are generated, the decision
 | [DT-046](DT-046-brand-tokens.md) | Define the Stark design tokens and a typeface that covers Cyrillic | proposed | P1 | M | DT-001 | brief |
 | [DT-004](DT-004-screen-prototype.md) | Build a clickable prototype of the core screens next to the design document | proposed | P0 | M | DT-007, DT-046 | brief |
 | [DT-069](DT-069-prototype-remaining-screens.md) | Prototype the remaining screens and assign each to the ticket that builds it | proposed | P2 | M | DT-004 | if time |
-| [DT-076](DT-076-interface-package-and-storybook-service.md) | Serve every interface element from one package with Storybook as its own service | proposed | P0 | M | DT-004, DT-008, DT-046 | project |
+| [DT-076](DT-076-interface-package-and-storybook-service.md) | Serve every interface element from one package with Storybook as its own service | proposed | P0 | M | DT-004, DT-008, DT-046, DT-094 | project |
 | [DT-094](DT-094-project-documentation-skeleton.md) | Give every project document one role and check that the roles stay apart | proposed | P0 | M | DT-001, DT-002 | project |
 
 DT-076 is marked `project` because the brief asks for no component library service; DT-041 depends on it, so it is in the first list of the cut line all the same. DT-094 is a requirement of this project and is in the first list: the README ticket and the final procedure depend on it. The record tickets marked `brief` are so because a `brief` ticket depends on the record they write. DT-003 is `if time` because the README can show the architecture as text and one Mermaid diagram. DT-069 is `if time` because it serves DT-048, DT-097 and DT-082.
@@ -108,18 +140,18 @@ The thinnest path that is real end to end: a Markdown file goes in through the w
 | [DT-017](DT-017-file-store-on-volumes.md) | Store files behind one interface on named volumes | proposed | P1 | M | DT-001, DT-016 | brief |
 | [DT-027](DT-027-internal-document-structure.md) | Define the one internal document structure every format converts into | proposed | P0 | M | DT-001, DT-020 | brief |
 | [DT-036](DT-036-format-port-and-markdown-adapter.md) | Add the format port and the Markdown adapter as the second format | proposed | P0 | M | DT-027, DT-007 | brief |
-| [DT-028](DT-028-translation-engine-container-and-adapter.md) | Run the translation engine as a pinned container behind an adapter | proposed | P0 | M | DT-001, DT-015, DT-095 | brief |
+| [DT-028](DT-028-translation-engine-container-and-adapter.md) | Run the translation engine as a pinned container behind an adapter | proposed | P0 | M | DT-001, DT-015, DT-094, DT-095 | brief |
 | [DT-074](DT-074-engine-stand-in-container.md) | Provide an engine stand-in container for end-to-end runs | proposed | P0 | S | DT-028 | brief |
 | [DT-029](DT-029-memoized-engine-requests.md) | Memoize engine requests so the same request is never sent twice | proposed | P0 | M | DT-018, DT-020, DT-021, DT-028 | brief |
 | [DT-023](DT-023-translation-units.md) | Split a document into translation units with a hard size limit | proposed | P0 | S | DT-027, DT-012 | brief |
 | [DT-058](DT-058-accepted-translation-check.md) | Accept a translation only when its numbers and identifiers survive | proposed | P0 | M | DT-027, DT-012 | brief |
 | [DT-043](DT-043-accounts-role-and-blocked-at.md) | Carry accounts over with role and blocked-at | proposed | P0 | M | DT-020 | brief |
-| [DT-045](DT-045-one-intake-function.md) | Put one intake function under both doors | proposed | P0 | M | DT-017, DT-021, DT-036, DT-043, DT-078 | brief |
+| [DT-045](DT-045-one-intake-function.md) | Put one intake function under both doors | proposed | P0 | M | DT-017, DT-021, DT-036, DT-043, DT-078, DT-094 | brief |
 | [DT-078](DT-078-account-plan-and-limits.md) | Give every account a plan and read its limits from the plan | proposed | P0 | M | DT-043, DT-095 | brief |
 | [DT-024](DT-024-translation-stage.md) | Translate a document unit by unit with a numbers-and-identifiers check | proposed | P0 | M | DT-017, DT-023, DT-029, DT-045, DT-057, DT-058 | brief |
-| [DT-040](DT-040-rest-api-for-jobs.md) | Expose the REST API for jobs with idempotency and problem details | proposed | P0 | M | DT-045 | brief |
-| [DT-044](DT-044-progress-stream-with-replay.md) | Stream job progress with replay from the last event | proposed | P1 | M | DT-040, DT-005 | brief |
-| [DT-041](DT-041-web-interface.md) | Build the web interface for upload or link, progress, specific errors and download | proposed | P0 | M | DT-004, DT-037, DT-040, DT-044, DT-046, DT-074, DT-076, DT-080 | brief |
+| [DT-040](DT-040-rest-api-for-jobs.md) | Expose the REST API for jobs with idempotency and problem details | proposed | P0 | M | DT-045, DT-094 | brief |
+| [DT-044](DT-044-progress-stream-with-replay.md) | Stream job progress with replay from the last event | proposed | P1 | M | DT-040, DT-005, DT-094 | brief |
+| [DT-041](DT-041-web-interface.md) | Build the web interface for upload or link, progress, specific errors and download | proposed | P0 | M | DT-004, DT-037, DT-040, DT-044, DT-046, DT-074, DT-076, DT-080, DT-096 | brief |
 | [DT-079](DT-079-settings-screen-and-upgrade-button.md) | Show the account's plan and limits on a Settings screen with an upgrade button | proposed | P1 | M | DT-041, DT-076, DT-078 | project |
 | [DT-047](DT-047-walking-skeleton-kill-and-resume.md) | Prove the walking skeleton by killing the worker mid-job and resuming without paying twice | proposed | P0 | M | DT-024, DT-040, DT-074 | brief |
 | [DT-073](DT-073-whole-stack-kill-and-replay.md) | Prove a whole-stack kill with stream replay and nothing left behind | proposed | P0 | S | DT-044, DT-047 | brief |
@@ -134,8 +166,8 @@ DT-095 is marked `brief` because the queue, the engine adapters and the worker r
 | ID | Title | Status | Priority | Size | Depends on | Needed for |
 | --- | --- | --- | --- | --- | --- | --- |
 | [DT-030](DT-030-pdf-engine-runner.md) | Run the PDF engine as a locked-down long-lived service | proposed | P0 | M | DT-001, DT-014, DT-095 | brief |
-| [DT-059](DT-059-pdf-runner-child-processes.md) | Run PDF engine jobs as recorded child processes with a deadline | proposed | P0 | M | DT-017, DT-030, DT-057 | brief |
-| [DT-038](DT-038-pdf-translator-bridge.md) | Bridge the PDF engine's translator calls to our pipeline | proposed | P0 | M | DT-024, DT-059 | brief |
+| [DT-059](DT-059-pdf-runner-child-processes.md) | Run PDF engine jobs as recorded child processes with a deadline | proposed | P0 | M | DT-017, DT-030, DT-057, DT-094 | brief |
+| [DT-038](DT-038-pdf-translator-bridge.md) | Bridge the PDF engine's translator calls to our pipeline | proposed | P0 | M | DT-024, DT-059, DT-094 | brief |
 | [DT-039](DT-039-pdf-end-to-end.md) | Translate a PDF end to end with the improvement stage in the path | proposed | P0 | M | DT-036, DT-038, DT-045, DT-080 | brief |
 | [DT-065](DT-065-pdf-recovery-and-large-documents.md) | Recover a PDF job after a kill and bound large documents | proposed | P0 | M | DT-039, DT-054 | brief |
 | [DT-075](DT-075-pdf-through-the-browser.md) | Upload a PDF through the browser and download the translated PDF | proposed | P0 | S | DT-039, DT-041 | brief |
@@ -155,24 +187,24 @@ DT-031 is `brief` because the third product acceptance criterion (DT-072 A3) res
 | [DT-068](DT-068-agents-sdk-through-gateway.md) | Run the Agents SDK through the gateway with a policy for unknown outcomes | proposed | P0 | M | DT-019, DT-022, DT-057 | brief |
 | [DT-080](DT-080-improvement-agent.md) | Improve the machine translation with an agent that calls tools | proposed | P0 | M | DT-024, DT-068 | brief |
 | [DT-051](DT-051-document-text-as-data.md) | Treat document text as data in every model call | proposed | P1 | M | DT-080 | if time |
-| [DT-096](DT-096-system-glossary.md) | Run every translation with the system glossary | proposed | P0 | M | DT-020, DT-024, DT-029, DT-038 | project |
-| [DT-026](DT-026-user-glossary.md) | Let an account keep its own glossary and choose it for a translation | proposed | P1 | M | DT-040, DT-042, DT-096 | project |
+| [DT-096](DT-096-system-glossary.md) | Run every translation with the system glossary | proposed | P0 | M | DT-020, DT-024, DT-029, DT-038, DT-040, DT-045, DT-080 | project |
+| [DT-026](DT-026-user-glossary.md) | Let an account keep its own glossary and choose it for a translation | proposed | P1 | M | DT-031, DT-040, DT-042, DT-096 | project |
 | [DT-097](DT-097-glossary-screen-and-choice.md) | Add the glossary screen and the glossary choice to the web interface | proposed | P2 | S | DT-026, DT-041, DT-076 | project |
 | [DT-084](DT-084-add-terms-and-copy-a-glossary.md) | Let a user add terms to an existing glossary and change a value only in a copy of their own (deferred) | proposed | P3 | M | DT-026, DT-097 | deferred |
 | [DT-081](DT-081-chat-backend.md) | Add a chat that edits a finished translation through tools | proposed | P2 | M | DT-040, DT-080 | project |
 | [DT-082](DT-082-chat-panel.md) | Add the chat panel to the web interface | proposed | P2 | S | DT-041, DT-081 | project |
 | [DT-025](DT-025-hosted-fallback-engine.md) | Add a hosted fallback translation engine behind the same adapter (deferred) | proposed | P3 | S | DT-028 | deferred |
 
-DT-096 is in the first list because this project requires that a translation always runs with a glossary, and the system glossary with its seed makes that true in the version that ships; the account's own glossary and the choice are behind the cut. DT-051 is `if time` because the closed tool list and the numbers-and-identifiers check of DT-080 already bound what a hostile document can do; it is the first `if time` ticket to keep, since the brief lists input sanitization.
+DT-096 is in the first list by a ruling of this project and for no other reason: no requirement of the brief and no other ticket's build asked for it when it was placed. The ruling is that a translation always runs with a glossary, and the system glossary with its seed makes that true in the version that ships; DT-098 A2 checks it on the fresh clone, and the result screen (DT-041 A4) now reads its route. The account's own glossary and the choice are behind the cut. DT-051 is `if time` because the closed tool list and the numbers-and-identifiers check of DT-080 already bound what a hostile document can do; it is the first `if time` ticket to keep, since the brief lists input sanitization.
 
 ## EP-05 MCP door
 
 | ID | Title | Status | Priority | Size | Depends on | Needed for |
 | --- | --- | --- | --- | --- | --- | --- |
 | [DT-049](DT-049-personal-access-tokens.md) | Issue personal access tokens for the MCP door | proposed | P0 | M | DT-040, DT-043 | brief |
-| [DT-042](DT-042-mcp-server.md) | Ship the MCP server on the same core as the REST API | proposed | P0 | M | DT-019, DT-040, DT-045, DT-049 | brief |
+| [DT-042](DT-042-mcp-server.md) | Ship the MCP server on the same core as the REST API | proposed | P0 | M | DT-019, DT-040, DT-045, DT-049, DT-094 | brief |
 | [DT-066](DT-066-mcp-recipe-and-live-run.md) | Document the MCP recipe and prove it from a current editor client | proposed | P0 | M | DT-042 | brief |
-| [DT-048](DT-048-history-tokens-glossary-screens.md) | Add history and tokens screens to the web interface | proposed | P2 | M | DT-041, DT-049, DT-066, DT-076 | if time |
+| [DT-048](DT-048-history-and-tokens-screens.md) | Add history and tokens screens to the web interface | proposed | P2 | M | DT-041, DT-049, DT-066, DT-076 | if time |
 
 DT-048 is `if time` because every action on its screens is available through the API, and DT-066 A2 creates a token with one command. It no longer depends on a glossary ticket; the glossary screen and the choice are DT-097.
 
@@ -211,14 +243,14 @@ DT-062 is marked `brief` because its A2 is the strongest proof of the layering t
 
 | ID | Title | Status | Priority | Size | Depends on | Needed for |
 | --- | --- | --- | --- | --- | --- | --- |
-| [DT-071](DT-071-prompts-and-decisions.md) | Complete PROMPTS.md and DECISIONS.md with measured numbers and stated cuts | proposed | P0 | M | DT-007, DT-047, DT-060, DT-061, DT-064 | brief |
+| [DT-071](DT-071-prompts-and-decisions.md) | Complete PROMPTS.md and DECISIONS.md with measured numbers and stated cuts | proposed | P0 | M | DT-007, DT-047, DT-060, DT-061, DT-064, DT-076 | brief |
 | [DT-070](DT-070-readme.md) | Write the README so a reviewer can run, verify and question the service from it alone | proposed | P0 | M | see the ticket | brief |
 | [DT-098](DT-098-brief-test-procedure-on-fresh-clone.md) | Run the brief's test procedure on a fresh clone | proposed | P0 | M | every ticket of the first list of the cut line; see the ticket | brief |
 | [DT-099](DT-099-final-compliance-audit.md) | Audit the finished repository against the assessment and publish it | proposed | P0 | M | DT-098 | brief |
 
 ## Order of work
 
-The longest chain in the dependency graph has 14 tickets: DT-001, DT-020, DT-018, DT-021, DT-029, DT-024, DT-038, DT-039, DT-065, DT-061, DT-071, DT-070, DT-098, DT-099. Chains of the same length run through DT-045 or DT-057 in place of DT-029, and through DT-043, DT-078 and DT-045 in place of DT-018, DT-021 and DT-029, since the intake now reads its limits from the account's plan. The kill-the-worker proof, DT-047, is reachable after six of them (wave 7), the whole-stack proof DT-073 in wave 8, a PDF through the browser (DT-075) and the MCP recipe (DT-066) in wave 9.
+The longest chain in the dependency graph has 14 tickets: DT-001, DT-020, DT-018, DT-021, DT-029, DT-024, DT-038, DT-039, DT-065, DT-061, DT-071, DT-070, DT-098, DT-099. Chains of the same length run through DT-045 or DT-057 in place of DT-029, and through DT-043, DT-078 and DT-045 in place of DT-018, DT-021 and DT-029, since the intake now reads its limits from the account's plan. The kill-the-worker proof, DT-047, is reachable after six of them (wave 7), the whole-stack proof DT-073 in wave 8, the MCP recipe (DT-066) in wave 9, and a PDF through the browser (DT-075) in wave 10, one wave after the web interface, which now waits for the system glossary whose replacements it shows.
 
 A wave is the earliest position a ticket can take. Tickets in one wave do not depend on each other and own disjoint paths. The waves count the "Runs after, when they ship" tickets as predecessors, which is why DT-063 is in wave 8 and not 7 (it runs after DT-052) and DT-077, which depends on it, in wave 9.
 
@@ -231,9 +263,9 @@ A wave is the earliest position a ticket can take. Tickets in one wave do not de
 | 5 | DT-022, DT-029, DT-045, DT-057 |
 | 6 | DT-024, DT-040, DT-050, DT-059, DT-068 |
 | 7 | DT-031, DT-032, DT-038, DT-044, DT-047, DT-049, DT-052, DT-054, DT-055, DT-064, DT-067, DT-080 |
-| 8 | DT-039, DT-041, DT-042, DT-051, DT-053, DT-060, DT-063, DT-073, DT-081, DT-096 |
-| 9 | DT-026, DT-062, DT-065, DT-066, DT-075, DT-077, DT-079, DT-082 |
-| 10 | DT-048, DT-061, DT-072, DT-097 |
+| 8 | DT-039, DT-042, DT-051, DT-053, DT-060, DT-063, DT-073, DT-081, DT-096 |
+| 9 | DT-026, DT-041, DT-062, DT-065, DT-066, DT-077 |
+| 10 | DT-048, DT-061, DT-072, DT-075, DT-079, DT-082, DT-097 |
 | 11 | DT-071 |
 | 12 | DT-070 |
 | 13 | DT-098 |
@@ -243,7 +275,7 @@ A wave is the earliest position a ticket can take. Tickets in one wave do not de
 
 The deadline does not hold 83 tickets. Everything the brief requires is built first. Three lists, with what each cut costs against the brief. The first list is computed by a script from the files: it starts from the ticket that owns each row of the requirement table below, adds DT-067, DT-098 and DT-099, and follows `depends_on` until nothing new is added. It is closed: no ticket in it depends on a ticket outside it. A ticket that is cut is listed in DECISIONS.md by DT-071 A2, and the four tickets that describe or exercise it take the cut form their Context states.
 
-First list, 65 tickets. "Brief" names the rows of the requirement table the ticket owns. "Needed by" names one ticket of this list that depends on it; such a ticket is here because of how this project chose to meet the brief, and the brief's wording alone does not ask for it.
+First list, 65 tickets. "Brief" names the rows of the requirement table the ticket owns. "Needed by" names one ticket of this list that depends on it; such a ticket is here because of how this project chose to meet the brief, and the brief's wording alone does not ask for it. "Project ruling" marks the one ticket that is here by decision and not by the brief or a dependency.
 
 | Ticket | Why it is in the first list |
 | --- | --- |
@@ -309,7 +341,7 @@ First list, 65 tickets. "Brief" names the rows of the requirement table the tick
 | DT-080 | Brief: HR-3, Q-3 |
 | DT-094 | Needed by DT-070; a requirement of this project that ships in the first version |
 | DT-095 | Needed by DT-021 |
-| DT-096 | Needed by DT-098; this project requires that a translation always runs with a glossary |
+| DT-096 | Project ruling: a translation always runs with a glossary; checked on the shipped product by DT-098 A2 |
 | DT-098 | Brief: How We Test, every step |
 | DT-099 | Brief: Before Submitting |
 
@@ -360,7 +392,9 @@ For each moment a `docker compose kill` can land, the acceptance line that owns 
 | Memo claim in flight | The same item delivered again takes the claim at once; another waiter becomes the caller when the lease lapses; a late store under the lapsed claim is refused, and a late release leaves the new holder's claim | DT-029 A6 |
 | Client on the event stream, API killed | Reconnect with the last event id replays from the database with no gap and ends with the terminal event | DT-044 A2, A3, A4, DT-073 A2 |
 | Worker paused, item taken by another | The stale worker's ledger events, turns, bridged blocks, memo entries, unit results, job events, upload verdicts, transcripts, run row changes and completion are refused with `stale_attempt`, between turns, between bridged strings and before completion, whether the other worker has completed or is still running. Outside the fence, each under its own guard: a memo claim or release (it cannot remove a newer claim), a run row closed by a reaper (conditional on token and attempt), and an output object (written under the stale attempt's own key, which no row names) | DT-021 A5, DT-057 A2, A8, DT-068 A6, DT-080 A7, DT-038 A8, DT-029 A6, DT-024 A7, DT-059 A3 |
-| Long handler still alive | Its item is not delivered a second time; every deadline relation is checked at start on the shipped table | DT-057 A3, A6, DT-095 A2, DT-065 A2 |
+| Long handler still alive | Its item is not delivered a second time while it is inside its handler deadline; every deadline relation is checked at start on the shipped table | DT-057 A3, A6, DT-095 A2, DT-065 A2 |
+| Handler stuck with a live heartbeat | At its handler deadline the handler is cancelled, and a handler that ignores the cancel takes its worker process down; a failure `handler_deadline_exceeded` is counted, so the item ends dead at the failure maximum and cannot be held forever | DT-057 A3, A4 |
+| Job past its deadline, whatever its items do | The reaper fails it within one supervision interval through the transition function with `job_deadline_exceeded`; items delivered afterwards complete without work | DT-057 A5, DT-020 A3, DT-045 A6, DT-054 A2 |
 | Kill late in a 200-page PDF | The run restarts from the first page and pays the layout time again; the job deadline holds one restart at any moment, proved by a kill at 75 percent, and the measured total is in the README | DT-065 A5, DT-070 A5 |
 | Repeated kills during one job | Kills, expiries and stops consume no failure attempt; a delivery cap ends an item that never completes | DT-057 A4, A5, DT-047 A3, DT-065 A3 |
 | Graceful stop | The item in hand is finished or released inside the grace period | DT-057 A7, DT-047 A4 |
@@ -369,6 +403,8 @@ For each moment a `docker compose kill` can land, the acceptance line that owns 
 ## Requirement to ticket
 
 Every requirement of the brief has one owning ticket with the acceptance items that prove it, and supporting tickets where another ticket carries part of the proof. Two are met with a stated trade-off, and DT-071 A3 writes each into DECISIONS.md under its own heading: "translates the content using an LLM" (a machine translation engine translates and the model improves the result, on the PDF path too) and the `openai-agents` package (the JavaScript Agents SDK is used). One is answered only in part: the brief's question about making the service fast "before and after" has a measured comparison in DT-061 A2 and a count of engine calls saved in DT-047 A1, and no timing of the memo's benefit.
+
+Three passages of the brief have no row of their own, each for a stated reason. "Agency" (section 1) describes how the author is expected to work, with judgment and without being told every step; no acceptance line can prove it, and what it leaves behind is read in DECISIONS.md and PROMPTS.md, whose completeness DT-071 A2, A3 and A6 check. The step "Read the code, then talk it through" is a conversation after submission and is no ticket matter; what prepares it is that every decision has a record with its reason (DT-002 A1, A2) and every cut is stated (DT-071 A2). "Tests that pin down behaviour worth protecting" (What Impresses Us) is the same requirement as EV-2f and is owned there: DT-008 A1 runs the suite, and the mutation lines of every ticket are what show that a test pins behaviour.
 
 | Ref | Requirement of the brief | Owner | Supported by |
 | --- | --- | --- | --- |
@@ -389,7 +425,7 @@ Every requirement of the brief has one owning ticket with the acceptance items t
 | KEY-1 | Know what the service costs per document; manage development cost | DT-064 A1, A2 | DT-018 A7, DT-060 A3 |
 | EV-2a | Data model and API design: the core objects and what a client can do with them | DT-020 A1, A2, A3 | DT-040 A1, A4, A7 |
 | EV-2b | Layering: the web app and the MCP server are two front doors onto one core | DT-045 A1 | DT-040 A6, DT-042 A2, DT-062 A2 |
-| EV-2c | Concurrency: two users and one 200-page document arriving at the same time | DT-061 A2 | DT-065 A5 |
+| EV-2c | Concurrency: two users and one 200-page document arriving at the same time | DT-061 A2 | DT-061 A1 (the accounts, their plan and zero limit refusals), DT-065 A5, DT-078 A7 |
 | EV-2d | Idempotency and retries: a retried unit of work must not double-bill or corrupt output | DT-018 A1, A5, A6 | DT-021 A2, A5, DT-057 A2, A8, DT-024 A2, A3, DT-045 A4, DT-068 A3, A4, A6, DT-029 A5, A6 |
 | EV-2e1 | Failure handling: corrupt PDF | DT-054 A1 | DT-059 A4 |
 | EV-2e2 | Failure handling: scanned PDF | DT-054 A3 | none |

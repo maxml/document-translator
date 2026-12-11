@@ -6,8 +6,8 @@ priority: P1
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-040, DT-005]
-owns: [apps/api/src/progress/**, docs/decisions/DT-044.md, docs/prompts/DT-044.md]
+depends_on: [DT-040, DT-005, DT-094]
+owns: [docs/contracts/job-events.md, apps/api/src/progress/**, docs/decisions/DT-044.md, docs/prompts/DT-044.md]
 must_not_touch: [apps/api/src/jobs/**]
 ---
 ## Goal
@@ -28,7 +28,7 @@ The module is registered through the generated barrel as `apps/api/src/progress/
 
 ## Acceptance
 
-A1. When `GET /jobs/:id/events` is opened on the API as it ships, on the Fastify adapter, the system shall send every `job_events` row of that job in sequence order, with the sequence number as the event id and the payload a client can describe without another request (state, units done and total, stage, and for an event of the improvement stage the number of flagged blocks and how many are handled, as DT-080 A6 writes them). → test: apps/api/src/progress/stream.int.spec.ts::the stream delivers the stored events in order with their sequence numbers
+A1. When `GET /jobs/:id/events` is opened on the API as it ships, on the Fastify adapter, the system shall send every `job_events` row of that job in sequence order, with the sequence number as the event id and the payload a client can describe without another request (state, units done and total, stage, and for an event of the improvement stage the number of flagged blocks and how many are handled, as DT-080 A6 writes them). → test: apps/api/src/progress/stream.int.spec.ts::the stream delivers the stored events in order with their sequence numbers; and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `job-events` present, from this ticket's fragment `docs/contracts/job-events.md` (the format of DT-094 A4), whose conformance test is this one
 
 A2. When a client reconnects with `Last-Event-ID: n`, the system shall send every event with a sequence number above n once, and the events received across both connections shall equal the stored rows with no gap and no duplicate. → test: apps/api/src/progress/replay.int.spec.ts::a connection dropped mid-job resumes with no gap and no duplicate
 

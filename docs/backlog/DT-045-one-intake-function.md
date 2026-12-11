@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-017, DT-021, DT-036, DT-043, DT-078]
-owns: [packages/intake/**, packages/shared-types/src/source.ts, packages/shared-types/src/request.ts, packages/shared-types/src/errors/intake.ts, packages/shared-types/src/errors/intake.messages.json, packages/shared-types/src/errors/index.spec.ts, packages/config/src/slices/intake.ts, packages/db/prisma/schema/uploads.prisma, packages/db/prisma/migrations/*_uploads/**, tools/gen/barrels.config.intake.json, docs/decisions/DT-045.md, docs/prompts/DT-045.md]
+depends_on: [DT-017, DT-021, DT-036, DT-043, DT-078, DT-094]
+owns: [docs/contracts/intake-request.md, packages/intake/**, packages/shared-types/src/source.ts, packages/shared-types/src/request.ts, packages/shared-types/src/errors/intake.ts, packages/shared-types/src/errors/intake.messages.json, packages/shared-types/src/errors/index.spec.ts, packages/config/src/slices/intake.ts, packages/db/prisma/schema/uploads.prisma, packages/db/prisma/migrations/*_uploads/**, tools/gen/barrels.config.intake.json, docs/decisions/DT-045.md, docs/prompts/DT-045.md]
 must_not_touch: [apps/web/**]
 ---
 ## Goal
@@ -27,7 +27,7 @@ The request is `{ source, targetLanguage, sourceLanguage? }` plus the fields tha
 Several later tickets need to change what the intake accepts or returns. To keep each of them inside its own files, this ticket creates four extension points, each discovered by a generated barrel:
 
 - source kinds in `packages/intake/src/sources/<kind>/`: this ticket adds `upload`; DT-032 adds `youtube`. Until that directory exists, a request with the YouTube variant is refused with `unsupported_type`, because no handler claims the kind.
-- request fields in `packages/intake/src/request-fields/<name>.ts`: each adds a field to the request schema with its validation; DT-096 adds the glossary field, and DT-026 its second value.
+- request fields in `packages/intake/src/request-fields/<name>.ts`: each adds a field to the request schema with its validation; DT-096 adds the glossary field and is the only owner of that file; DT-026 adds the second value through the registry of values DT-096 provides, without editing it.
 - output renditions in `packages/intake/src/renditions/<name>.ts`: `getOutput` resolves its `as` argument here; DT-031 adds `srt` and `vtt`.
 - the release gate in `packages/intake/src/release/`: the only place that constructs a `ReleasedFile`. This ticket ships the default gate (size cap, empty-file check, type detection through the format registry). DT-050 depends on this ticket and takes over that directory with the quarantine state machine, and no caller changes.
 
@@ -45,13 +45,13 @@ A3. When a request is submitted, the system shall require a target language on t
 
 A4. When `submitTranslation` is called twice with the same key and the same request, the system shall return the same job; if the same key arrives with a different request, then the system shall refuse it with `idempotency_conflict`; and two concurrent calls with one key shall create one job. → test: packages/intake/src/idempotency.int.spec.ts::two concurrent submissions with one key create one job
 
-A5. The system shall construct a `ReleasedFile` only inside the release gate, after the size limit of the uploading account's plan (read through `limitsFor`, DT-078 A2), the empty-file check and type detection pass, with each failure carrying its own code (`file_too_large`, `empty_file`, `unsupported_type` with the accepted types named), and shall write the upload row in `receiving` before any byte is stored and move it to `released` or `rejected` after the gate decides. → test: packages/intake/src/release/released-file.int.spec.ts::a released file cannot be constructed outside the gate and every upload leaves a row in a final state
+A5. The system shall construct a `ReleasedFile` only inside the release gate, after the size limit of the uploading account's plan (read through `limitsFor`; the gate and `submitTranslation` each export the marker `planLimitEnforcer` and build a limit refusal through `limitRefusal`, DT-078 A2, A6), the empty-file check and type detection pass, with each failure carrying its own code (`file_too_large`, `empty_file`, `unsupported_type` with the accepted types named), and shall write the upload row in `receiving` before any byte is stored and move it to `released` or `rejected` after the gate decides. → test: packages/intake/src/release/released-file.int.spec.ts::a released file cannot be constructed outside the gate and every upload leaves a row in a final state
 
-A6. When a job is submitted, the system shall, in one transaction, call `admitJob` of the plans package (DT-078 A7), which refuses the job with `translations_at_once_limit` when the account's jobs in flight are at its plan's limit, write the job row with the limits it was accepted under, and enqueue its `prepare` item, and `getStatus`, `getOutput`, `listJobs` and `cancelJob` shall return that job, and the upload reader shall return its upload row, to the owning account after a process restart and answer not found to any other account. → test: packages/intake/src/read-side.int.spec.ts::a submitted job and its upload are read back by their account after a restart and by nobody else
+A6. When a job is submitted, the system shall, in one transaction, call `admitJob` of the plans package (DT-078 A7), which refuses the job with `translations_at_once_limit` when the account's jobs in flight are at its plan's limit, write the job row with the limits it was accepted under and with `deadline_at` set from the job deadline of the deadlines module (DT-095: for a PDF the deadline for the page limit the job was accepted under, which DT-054 A2 lowers once the page count is known, otherwise the deadline of a job that is no PDF), and enqueue its `prepare` item, and `getStatus`, `getOutput`, `listJobs` and `cancelJob` shall return that job, and the upload reader shall return its upload row, to the owning account after a process restart and answer not found to any other account. → test: packages/intake/src/read-side.int.spec.ts::a submitted job and its upload are read back by their account after a restart and by nobody else, the job row carries its accepted limits and its deadline, a third submission of an account on the free plan with two jobs in flight is refused with translations_at_once_limit and leaves no row and no item, and five racing submissions with none in flight create two jobs
 
 A7. The system shall keep every error code unique across the domain files of the catalogue, each with an HTTP status and a user message. → test: packages/shared-types/src/errors/index.spec.ts::every error code is unique and has a status and a message
 
-A8. When a directory or file that follows the convention is added under `sources`, `request-fields` or `renditions` and the barrel generator is run, the system shall accept the new source kind, validate and store the new request field, and serve the new rendition through `getOutput`, with no edit to any other file of this package. → test: packages/intake/src/extensions.spec.ts::a fixture source, field and rendition added in a temporary copy work after the generator runs and no other file changed
+A8. When a directory or file that follows the convention is added under `sources`, `request-fields` or `renditions` and the barrel generator is run, the system shall accept the new source kind, validate and store the new request field, and serve the new rendition through `getOutput`, with no edit to any other file of this package. → test: packages/intake/src/extensions.spec.ts::a fixture source, field and rendition added in a temporary copy work after the generator runs and no other file changed; and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `intake-request` present, from this ticket's fragment `docs/contracts/intake-request.md` (the format of DT-094 A4), which links to the request schema
 
 ## Test plan
 
@@ -61,7 +61,7 @@ A1 is an import-graph test over `apps/api/src`. It is the choke point for the la
 
 A2 has a compile-time part (type tests that must fail to compile) and a runtime part (the schema used by both doors). The other-account case reads the `uploads` row.
 
-A5 and A6 are the reader tests for the upload row, the job row and the queue entry this ticket writes. A6 also asserts that a rollback after the row insert leaves neither a row nor a queue entry.
+A5 and A6 are the reader tests for the upload row, the job row and the queue entry this ticket writes. A6 also asserts that a rollback after the row insert leaves neither a row nor a queue entry. The limit on translations in flight is tested here at the function both doors call; each door repeats one case in the ticket where the door exists (DT-040 A1 for the REST route, DT-042 A1 for the MCP start tool, DT-032 A4 for a link).
 
 A7 walks every file under `packages/shared-types/src/errors/` through the generated barrel, so a ticket that adds a domain file is covered without editing the test.
 
@@ -75,7 +75,7 @@ Mutation for A4: drop the unique constraint on account and idempotency key; the 
 
 Mutation for A5: export the `ReleasedFile` constructor; the construction test goes red. Second mutation: write bytes before the row; the row-first assertion goes red.
 
-Mutation for A6: enqueue outside the transaction; the rollback assertion goes red with an orphan queue entry. Second mutation: call `admitJob` before the transaction opens; the racing case of DT-078 A7, run here through both doors, goes red with a third job.
+Mutation for A6: enqueue outside the transaction; the rollback assertion goes red with an orphan queue entry. Second mutation: call `admitJob` before the transaction opens; the racing case of A6 goes red with a third job. Third mutation: write the job row without `deadline_at`; the insert is refused by the constraint of DT-020 A2 and the read-side test goes red.
 
 Mutation for A8: register the fixture rendition by hand in a shared list; the file comparison goes red.
 

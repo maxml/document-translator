@@ -6,8 +6,8 @@ priority: P0
 size: M
 risk: high
 epic: EP-02
-depends_on: [DT-045]
-owns: [apps/api/src/jobs/**, apps/api/src/uploads/**, apps/api/src/problem/**, apps/api/openapi.json, docs/decisions/DT-040.md, docs/prompts/DT-040.md]
+depends_on: [DT-045, DT-094]
+owns: [docs/contracts/rest-api.md, apps/api/src/jobs/**, apps/api/src/uploads/**, apps/api/src/problem/**, apps/api/openapi.json, docs/decisions/DT-040.md, docs/prompts/DT-040.md]
 must_not_touch: [packages/intake/**]
 ---
 ## Goal
@@ -36,7 +36,7 @@ The modules are registered through the generated barrel as `apps/api/src/jobs/jo
 
 ## Acceptance
 
-A1. When a file is posted to `POST /uploads`, the system shall stream it into `receiveUpload` without buffering the whole body in memory, and when `POST /jobs` is called with a request for that upload it shall answer 202 with a `Location` header that points to the status resource. → test: apps/api/src/jobs/create.int.spec.ts::a job is created with 202 and a status location
+A1. When a file is posted to `POST /uploads`, the system shall stream it into `receiveUpload` without buffering the whole body in memory, and when `POST /jobs` is called with a request for that upload it shall answer 202 with a `Location` header that points to the status resource; if the account already has as many jobs in flight as its plan allows (2 on the free plan), then `POST /jobs` shall answer with the problem `translations_at_once_limit`, which names the limit and its value, and create no job. → test: apps/api/src/jobs/create.int.spec.ts::a job is created with 202 and a status location, and a third job of an account on the free plan with two in flight is refused with translations_at_once_limit and the job list still holds two
 
 A2. If `POST /jobs` arrives without an `Idempotency-Key` header, then the system shall refuse it with a problem that names the header; when the same key and body arrive again, the system shall return the first response from the `@nestjs/idempotency` interceptor, so that `submitTranslation` is called once for the two requests. → test: apps/api/src/jobs/idempotency.int.spec.ts::two identical creates call submitTranslation once and return the same response
 
@@ -48,7 +48,7 @@ A5. When `GET /jobs/:id/output` is called by the job's account, the system shall
 
 A6. The system shall keep the controllers free of business logic: modules under `apps/api/src/jobs` and `apps/api/src/uploads` shall import only the intake package, shared types, the framework and `@nestjs/idempotency`, and the create route shall carry the interceptor of that package. → test: apps/api/src/jobs/architecture.spec.ts::controllers import only intake and shared types and the create route uses the idempotency package
 
-A7. The system shall generate `apps/api/openapi.json` from the routes, and a route or schema change without regenerating it shall fail the drift check. → command: `pnpm nx run api:openapi --check` exits 0
+A7. The system shall generate `apps/api/openapi.json` from the routes, and a route or schema change without regenerating it shall fail the drift check. → command: `pnpm nx run api:openapi --check` exits 0, and `node tools/docs/contracts.mjs --check` exits 0 with the boundary `rest-api` present, from this ticket's fragment `docs/contracts/rest-api.md` (the format of DT-094 A4), which links to `apps/api/openapi.json` and copies none of it
 
 A8. When `DELETE /jobs/:id` is called and when `GET /jobs` is called, the system shall cancel through `cancelJob` and list through `listJobs` for the calling account only, with the optional `sourceLanguage` field accepted on create and passed through unchanged; the list shall be paginated, newest first, with a page size the caller may choose up to a stated maximum, the total count and a cursor to the next page, so that walking the pages returns every job of the account once and none twice while new jobs arrive. → test: apps/api/src/jobs/list-cancel.int.spec.ts::list and cancel act on the caller's jobs, an empty source language is passed as absent, and 137 seeded jobs are returned once each across the pages while a job is added between two page requests
 
@@ -71,6 +71,9 @@ Mutation for A3: return a fixed message for one code; the catalogue walk goes re
 Mutation for A5: drop the account argument in the output route; the other-account test goes red.
 
 Mutation for A8: page by offset in place of the cursor; the paging test goes red with one job returned twice after the insert between two pages.
+
+Mutation for A1: let the create controller catch the refusal of the limit and answer 202 with the newest job in flight; the third-job case goes red on the status and the code.
+
 Mutation for A6: import the database client in a controller; the architecture test goes red. Second mutation: replace the package's interceptor with a hand-written one; the same test goes red.
 
 ## Must not
@@ -79,7 +82,7 @@ Validate, limit or authorize in a controller: those rules live in the intake pac
 
 ## Out of scope
 
-Limits at the HTTP edge for oversized, endless and slow bodies (DT-055). The event stream (DT-044). The subtitle renditions themselves (DT-031). Glossary routes (DT-026). Administrator routes (DT-053). Computing `improved_blocks` and `low_confidence` (DT-080 and DT-024).
+Limits at the HTTP edge for oversized, endless and slow bodies (DT-055). The event stream (DT-044). The subtitle renditions themselves (DT-031). Glossary routes (DT-096, DT-026). Administrator routes (DT-053). Computing `improved_blocks` and `low_confidence` (DT-080 and DT-024).
 
 ## Open questions
 

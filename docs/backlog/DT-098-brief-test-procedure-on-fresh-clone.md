@@ -28,7 +28,7 @@ The procedure is run from a fresh clone and never from a working copy, so a file
 
 A1. When the repository is cloned into an empty directory with the README's clone command and `docker compose up --build` is run with no `.env` edit beyond the provider key, the system shall start, and a second clone made without submodules shall start in the same way. → command: `docs/audit/procedure/run.sh start` exits 0 and saves the transcripts of both clones under `docs/audit/procedure/start/`
 
-A2. When a PDF is uploaded through the web interface in a browser, the system shall return a translated PDF that opens, and when a Markdown file is uploaded in the same way, the system shall return a translated Markdown file. → command: `docs/audit/procedure/run.sh formats` exits 0 and saves a screenshot of each result and both output files under `docs/audit/procedure/formats/`
+A2. When a PDF is uploaded through the web interface in a browser, the system shall return a translated PDF that opens, and when the Markdown sample of the system glossary (`packages/glossary/samples/terms.md`, DT-096 A6) is uploaded in the same way, the system shall return a translated Markdown file, and the result screen and `GET /jobs/:id/glossary` shall name the glossary `system` with its version and list at least one replacement whose form is in the seed. → command: `docs/audit/procedure/run.sh formats` exits 0, saves a screenshot of each result and both output files under `docs/audit/procedure/formats/`, and prints the glossary, its version and the count of replacements of the Markdown job, which is at least 1
 
 A3. When the MCP server is configured in a clean profile of Claude Code and in Cursor from the README alone, starting with the token step, the system shall translate a document end to end through MCP with the web interface closed. → command: `docs/audit/procedure/run.sh mcp` exits 0 after the transcript of each editor session is saved under `docs/audit/procedure/mcp/` and each contains a job id in the state `succeeded`
 
@@ -51,6 +51,8 @@ A3 uses the editor releases current on the day of the run and records their vers
 A8 reads the inventory of DT-004 and DT-069 and the built list printed by `pnpm nx run web:screens --json` (DT-041), skips entries marked as having no screen, and reports as a finding any inventory screen with a builder ticket that is scheduled and no built declaration. A7 runs the suite with the network guard on, so a test that reaches the provider fails.
 
 Mutation for A1: add a build step that reads a file from a submodule in the temporary copy; the start step goes red on the clone made without submodules.
+
+Mutation for A2: remove the glossary step from the registered post-engine steps in the temporary copy; the formats step goes red on a count of zero replacements.
 
 Mutation for A4: use the ledger mutation patch of DT-047 on the temporary copy; the restart step goes red on a repeated call.
 

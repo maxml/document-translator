@@ -26,7 +26,7 @@ The audience (DECISIONS.md, "Who this is for") publishes in several languages, a
 
 ## Acceptance
 
-A1. The system shall define colour, type, radius and spacing tokens in one file in `packages/ui` and export them as CSS variables and as a preset the web application consumes. → test: packages/ui/src/tokens.spec.ts::every token is exported as a CSS variable
+A1. The system shall define colour, type, radius and spacing tokens in one file in `packages/ui` and export them as CSS variables in the one stylesheet of the package, which an application imports in its root layout; the styling configuration, if the workspace uses a utility framework, shall live in the package and read the same tokens, so that no application holds a preset, a configuration or a stylesheet of its own (the rule DT-076 A2 checks). → test: packages/ui/src/tokens.spec.ts::every token is exported as a CSS variable of the package stylesheet and the package's styling configuration holds no value that is not a token
 
 A2. If a text and background pair used by a component has a contrast ratio under 4.5 to 1 for body text or 3 to 1 for large text, then the system shall fail the contrast check and name the pair. → command: `pnpm nx run ui:check-contrast` exits 0
 
