@@ -13,6 +13,10 @@ services:
       NODE_ENV: development
       PORT: '4000'
       CORS_ORIGIN: 'http://localhost:${WEB_PORT:-3000},http://localhost:${ADMIN_PORT:-3100}'
+      USER_APP_ORIGIN: 'http://localhost:${WEB_PORT:-3000}'
+      ADMIN_APP_ORIGIN: 'http://localhost:${ADMIN_PORT:-3100}'
+      FIRST_ADMIN_EMAIL: '${FIRST_ADMIN_EMAIL:-}'
+      FIRST_ADMIN_PASSWORD: '${FIRST_ADMIN_PASSWORD:-}'
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:

@@ -1,0 +1,10 @@
+{
+  "unauthenticated": "Sign in is required.",
+  "invalid_credentials": "The email or the password is wrong.",
+  "account_blocked": "This account is blocked.",
+  "admin_role_required": "The administrator role is required.",
+  "rate_limited": "Too many attempts. Try again later.",
+  "email_taken": "This email is already registered.",
+  "invalid_input": "The request is not valid.",
+  "origin_not_allowed": "This origin is not allowed."
+}
