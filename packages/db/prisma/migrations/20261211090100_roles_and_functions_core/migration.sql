@@ -1,34 +1,45 @@
--- Privileges for app and the two core functions (append_job_event, transition_job).
+-- Privileges for the application role and the two core functions (append_job_event, transition_job).
 
--- PART 1: privileges of app (read/write rows, no schema changes)
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-REVOKE ALL ON SCHEMA public FROM app;
-GRANT USAGE ON SCHEMA public TO app;
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app;
+-- PART 1: privileges of the application role (read/write rows, no schema changes)
+DO $$
+DECLARE
+  v_app text := public.dt_app_role();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_app) THEN
+    RAISE EXCEPTION 'application role "%" does not exist', v_app
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
 
--- jobs: no DELETE; state and event_seq are never written directly by app
-GRANT SELECT ON public.jobs TO app;
-GRANT INSERT (
-  id, account_id, idempotency_key, state, error_code, upload_content_hash,
-  youtube_video_id, youtube_caption_kind, source_language,
-  source_language_origin, target_language, improved_blocks, low_confidence,
-  low_confidence_count, deadline_at, created_at
-) ON public.jobs TO app;
-GRANT UPDATE (
-  account_id, idempotency_key, error_code, upload_content_hash,
-  youtube_video_id, youtube_caption_kind, source_language,
-  source_language_origin, target_language, improved_blocks, low_confidence,
-  low_confidence_count, deadline_at
-) ON public.jobs TO app;
+  EXECUTE 'REVOKE ALL ON SCHEMA public FROM PUBLIC';
+  EXECUTE format('REVOKE ALL ON SCHEMA public FROM %I', v_app);
+  EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', v_app);
+  EXECUTE 'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC';
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', v_app);
 
--- plain data tables
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.documents TO app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.blocks TO app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.units TO app;
+  -- jobs: no DELETE; state and event_seq are never written directly by the application role
+  EXECUTE format('GRANT SELECT ON public.jobs TO %I', v_app);
+  EXECUTE format('GRANT INSERT (
+    id, account_id, idempotency_key, state, error_code, upload_content_hash,
+    youtube_video_id, youtube_caption_kind, source_language,
+    source_language_origin, target_language, improved_blocks, low_confidence,
+    low_confidence_count, deadline_at, created_at
+  ) ON public.jobs TO %I', v_app);
+  EXECUTE format('GRANT UPDATE (
+    account_id, idempotency_key, error_code, upload_content_hash,
+    youtube_video_id, youtube_caption_kind, source_language,
+    source_language_origin, target_language, improved_blocks, low_confidence,
+    low_confidence_count, deadline_at
+  ) ON public.jobs TO %I', v_app);
 
--- job_events: read only; rows are appended by the functions below
-GRANT SELECT ON public.job_events TO app;
+  -- plain data tables
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.documents TO %I', v_app);
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.blocks TO %I', v_app);
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.units TO %I', v_app);
+
+  -- job_events: read only; rows are appended by the functions below
+  EXECUTE format('GRANT SELECT ON public.job_events TO %I', v_app);
+END;
+$$;
 
 -- PART 2a: append_job_event
 CREATE FUNCTION public.append_job_event(
@@ -43,12 +54,25 @@ AS $$
 DECLARE
   v_seq integer;
 BEGIN
+  IF p_kind IS NULL OR btrim(p_kind) = '' THEN
+    RAISE EXCEPTION 'event kind is required' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind = 'state_changed' THEN
+    RAISE EXCEPTION 'kind state_changed is written only by transition_job'
+      USING ERRCODE = '42501';
+  END IF;
+
   -- The row lock serialises appenders of one job until the transaction ends
   UPDATE public.jobs
      SET event_seq = event_seq + 1
    WHERE id = p_job_id
+     AND state NOT IN ('succeeded', 'failed', 'cancelled')
    RETURNING event_seq INTO v_seq;
   IF NOT FOUND THEN
+    IF EXISTS (SELECT 1 FROM public.jobs WHERE id = p_job_id) THEN
+      RAISE EXCEPTION 'job %: no event after a terminal state', p_job_id
+        USING ERRCODE = '55000';
+    END IF;
     RAISE EXCEPTION 'job % not found', p_job_id USING ERRCODE = 'P0002';
   END IF;
   INSERT INTO public.job_events (job_id, seq, kind, payload)
@@ -57,7 +81,6 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.append_job_event(uuid, text, jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.append_job_event(uuid, text, jsonb) TO app;
 
 -- PART 2b: transition_job
 CREATE FUNCTION public.transition_job(
@@ -97,8 +120,8 @@ BEGIN
       USING ERRCODE = '55000';
   END IF;
 
-  IF p_to = 'failed' AND p_error_code IS NULL THEN
-    RAISE EXCEPTION 'job %: error_code is required when failing', p_job_id
+  IF p_to = 'failed' AND (p_error_code IS NULL OR btrim(p_error_code) = '') THEN
+    RAISE EXCEPTION 'job %: error_code is required (non-empty) when failing', p_job_id
       USING ERRCODE = '22023';
   END IF;
   IF p_to <> 'failed' AND p_error_code IS NOT NULL THEN
@@ -119,4 +142,18 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.transition_job(uuid, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.transition_job(uuid, text, text) TO app;
+
+-- PART 3: function grants for the application role
+DO $$
+DECLARE
+  v_app text := public.dt_app_role();
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_app) THEN
+    RAISE EXCEPTION 'application role "%" does not exist', v_app
+      USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
+  EXECUTE format('GRANT EXECUTE ON FUNCTION public.append_job_event(uuid, text, jsonb) TO %I', v_app);
+  EXECUTE format('GRANT EXECUTE ON FUNCTION public.transition_job(uuid, text, text) TO %I', v_app);
+END;
+$$;

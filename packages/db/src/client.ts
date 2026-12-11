@@ -93,8 +93,9 @@ export function createDbClient(options: DbClientOptions): DbClient {
   const pool = new VoidSafePool({
     connectionString: options.url,
     max: options.poolSize ?? DB_POOL_SIZE,
-    // Startup parameter: every connection runs with the session time zone.
-    options: `-c TimeZone=${DB_SESSION_TIME_ZONE}`,
+    // Startup parameters beat a role-level or database-level setting: every connection runs with the
+    // session time zone and the search path this package relies on, whatever ALTER ROLE says.
+    options: `-c TimeZone=${DB_SESSION_TIME_ZONE} -c search_path=public`,
   });
   // An idle connection killed by the server must not crash the process;
   // the pool drops it and opens a new one.
