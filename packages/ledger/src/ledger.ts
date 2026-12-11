@@ -80,6 +80,10 @@ export async function reserve(tx: FencedTx, input: ReserveInput): Promise<{ atte
   const turnIndex = count('turnIndex', input.turnIndex ?? 0);
   const estimate = count('estimatedCostMicros', input.estimatedCostMicros);
   const cap = count('capMicros', input.capMicros);
+  const level = (await tx.$queryRaw`SELECT current_setting('transaction_isolation') AS level`) as Array<{ level: string }>;
+  if (level[0]?.level !== 'read committed') {
+    throw new LedgerError('isolation_not_supported', 'reserve needs a READ COMMITTED transaction so that the cap sees every committed reservation');
+  }
   const locked = (await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${jobId}::uuid FOR NO KEY UPDATE`) as unknown[];
   if (locked.length === 0) throw new LedgerError('job_not_found', `job ${jobId} does not exist`);
   const committed = await committedCost(tx, jobId);
@@ -95,18 +99,19 @@ export async function reserve(tx: FencedTx, input: ReserveInput): Promise<{ atte
   return { attempt };
 }
 
-function priceCost(price: ModelPrice, tokensIn: number, tokensOut: number): number {
+function priceCost(price: ModelPrice, tokensIn: number | undefined, tokensOut: number | undefined): number | null {
   const { inputMicrosPerMillion: pin, outputMicrosPerMillion: pout } = price;
   if (!isCount(pin) || !isCount(pout)) throw invalid('model price must use safe integers >= 0');
-  const sum = BigInt(tokensIn) * BigInt(pin) + BigInt(tokensOut) * BigInt(pout);
+  if (tokensIn === undefined && tokensOut === undefined) return null;
+  const sum = BigInt(tokensIn ?? 0) * BigInt(pin) + BigInt(tokensOut ?? 0) * BigInt(pout);
   const cost = (sum + 999999n) / 1000000n;
   if (cost > BigInt(Number.MAX_SAFE_INTEGER)) throw invalid('computed cost is too large');
   return Number(cost);
 }
 
-function settleCost(input: SettleInput, tokensIn: number, tokensOut: number, prices: Record<string, ModelPrice>): number | null {
+function settleCost(input: SettleInput, tokensIn: number | undefined, tokensOut: number | undefined, prices: Record<string, ModelPrice>): number | null {
   if (input.model === undefined) {
-    return input.status === 'error' && tokensIn === 0 && tokensOut === 0 ? 0 : null;
+    return input.status === 'error' && (tokensIn ?? 0) === 0 && (tokensOut ?? 0) === 0 ? 0 : null;
   }
   const price = Object.prototype.hasOwnProperty.call(prices, input.model) ? prices[input.model] : undefined;
   return price === undefined ? null : priceCost(price, tokensIn, tokensOut);
@@ -122,8 +127,10 @@ export async function settle(
   if (input.status !== 'success' && input.status !== 'error') throw invalid("status must be 'success' or 'error'");
   if (!Number.isSafeInteger(input.attempt) || input.attempt < 1) throw invalid('attempt must be a safe integer >= 1');
   const turnIndex = count('turnIndex', input.turnIndex ?? 0);
-  const tokensIn = count('tokensIn', input.tokensIn ?? 0);
-  const tokensOut = count('tokensOut', input.tokensOut ?? 0);
+  const rawIn = input.tokensIn == null ? undefined : count('tokensIn', input.tokensIn);
+  const rawOut = input.tokensOut == null ? undefined : count('tokensOut', input.tokensOut);
+  const tokensIn = rawIn ?? 0;
+  const tokensOut = rawOut ?? 0;
   if (input.model !== undefined && typeof input.model !== 'string') throw invalid('model must be a string');
   if (input.errorCode !== undefined && typeof input.errorCode !== 'string') throw invalid('errorCode must be a string');
   const reserved = (await tx.$queryRaw`
@@ -131,7 +138,7 @@ export async function settle(
     WHERE job_id = ${jobId}::uuid AND subject_id = ${subjectId}::text AND turn_index = ${turnIndex}::int
       AND stage = ${input.stage}::text AND attempt = ${input.attempt}::int AND event = 'reserved'`) as unknown[];
   if (reserved.length === 0) throw new LedgerError('not_reserved', `no reservation for attempt ${input.attempt}`);
-  const cost = settleCost(input, tokensIn, tokensOut, options.prices);
+  const cost = settleCost(input, rawIn, rawOut, options.prices);
   await tx.$executeRaw`
     INSERT INTO ledger_events (job_id, subject_id, turn_index, stage, attempt, event, status, error_code,
                                model, estimated_cost_micros, tokens_in, tokens_out, cost_micros)
