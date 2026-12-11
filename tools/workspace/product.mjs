@@ -98,7 +98,7 @@ try {
       continue;
     }
     if (!inPackages) continue;
-    const match = line.match(/^  (?:'([^']+)'|([^:]+)):\s*$/);
+    const match = line.match(/^  (?:'([^']+)'|([^:\s]+)):(?:\s|$)/);
     if (!match) continue;
     const key = (match[1] || match[2]).trim();
     const at = key.lastIndexOf('@');

@@ -72,8 +72,7 @@ test('the repository itself passes', () => {
 
 test('the fixture passes: non-Latin text lives only under registered paths', () => {
   withRepo(() => {}, (dir) => {
-    const res = run(dir);
-    expect(res.status).toBe(0);
+    expect(run(dir).text).toBe('product: all rules hold\n');
   });
 });
 
@@ -92,7 +91,7 @@ test('a fixture file with a Ukrainian sentence passes when a fragment lists it, 
     f['fixtures/sample.txt'] = `${UK}\n`;
     f['docs/sample-paths/DT-002.json'] = JSON.stringify({ paths: ['fixtures/sample.txt'] });
   }, (dir) => {
-    expect(run(dir).status).toBe(0);
+    expect(run(dir).text).toBe('product: all rules hold\n');
   });
   withRepo((f) => {
     f['fixtures/sample.txt'] = `${UK}\n`;
@@ -115,7 +114,7 @@ test('a binary file with non-Latin bytes is not read as text', () => {
   withRepo((f) => {
     f['apps/web/logo.bin'] = `abc\u0000${UK}\u0000`;
   }, (dir) => {
-    expect(run(dir).status).toBe(0);
+    expect(run(dir).text).toBe('product: all rules hold\n');
   });
 });
 
@@ -185,6 +184,6 @@ test('every tools/*/product-check.mjs is run, and a failing one fails the check 
   withRepo((f) => {
     f['tools/extra/product-check.mjs'] = 'process.exit(0);\n';
   }, (dir) => {
-    expect(run(dir).status).toBe(0);
+    expect(run(dir).text).toBe('product: all rules hold\n');
   });
 });
