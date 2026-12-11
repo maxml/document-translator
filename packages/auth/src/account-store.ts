@@ -85,7 +85,6 @@ function isFirstAdminEmailTaken(error: unknown): boolean {
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    error.code === 'P0001' &&
     'message' in error &&
     error.message === 'first_admin_email_taken'
   );
