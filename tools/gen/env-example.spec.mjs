@@ -18,7 +18,7 @@ function declaredVariables() {
     import { readdirSync } from 'node:fs';
     const dir = process.cwd() + '/packages/config/src/slices/';
     const out = [];
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && f !== 'slice.ts' && f !== 'index.ts')) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && f !== 'slice.ts' && f !== 'index.ts' && !/\.(test|spec)\.ts$/.test(f))) {
       const mod = await jiti.import(dir + file);
       for (const slice of Object.values(mod)) {
         if (!slice || typeof slice !== 'object') continue;
