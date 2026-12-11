@@ -88,6 +88,18 @@ test("every committed sweep row the probe classes as too short is below the reco
   assert.deepEqual(missed, [], `rows too short by the probe's own rule that the floor ${ratioFloor} lets through`);
 });
 
+// Finding 4: the edges record 0019 derives its maximum from move with the seed
+// (reviewer live runs: seed 1 gives uk-en 300 and en-de 400, seed 2 gives en-uk 400
+// and de-en 900, against 400 and 1000 and 700 and 1000 on the committed seed). The
+// committed result does not say which seed and inputs produced it, so a reader of
+// the record cannot tell one seed's edge from a measured property of the pair.
+test("the committed probe result names the seed and inputs it was produced with", () => {
+  const stored = JSON.parse(readFileSync(join(here, "..", "samples", "run.json"), "utf8"));
+  assert.equal(typeof stored.seed, "number", "run.json has no seed");
+  assert.ok(Array.isArray(stored.lengths) && Array.isArray(stored.units), "run.json has no lengths or units");
+  assert.match(report, /seed/, "report.txt does not name its seed");
+});
+
 // Finding 3: a unit row that fails only because the engine added digit groups is
 // printed with a digits cell of 0/N, so the screen shows a fail with no cause.
 let server;
