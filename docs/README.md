@@ -46,7 +46,7 @@ When two sources disagree, neither wins by rank; the disagreement is written dow
 
 | Question | Source | Where |
 | --- | --- | --- |
-| What the system does now | The code and its tests | [the code](../apps/api/package.json) |
+| What the system does now | The code and its tests | [the code and its tests](../apps) |
 | What a boundary is expected to do | The contract | [CONTRACTS.md](../CONTRACTS.md) |
 | Why something was decided | The decision record | [decision records](adr/README.md) |
 | Where to go for a topic | This index | [documentation index](README.md) |

@@ -38,7 +38,7 @@ function contractTree(changes = {}) {
   const files = {
     'docs/contracts/rest-api.md': REST_FRAGMENT,
     'specs/rest.md': REST_SPEC,
-    'apps/api/rest.spec.ts': 'test text\n'
+    'apps/api/rest.spec.ts': "test('routes match', () => {});\n"
   };
   for (const [path, text] of Object.entries(changes)) {
     if (text === null) {
@@ -156,7 +156,7 @@ test('a contract fragment with a missing field, a dead specification link, a cop
   );
   expectContractFailure(
     { 'docs/contracts/rest-api.md': `${REST_FRAGMENT}\nline two\nline three\nline four\nline five\nline six\n` },
-    'copies 5 consecutive lines of its specification'
+    'copies 5 lines of its specification'
   );
   const duplicate = REST_FRAGMENT.replace('- Ticket: DT-040', '- Ticket: DT-042');
   expectContractFailure(

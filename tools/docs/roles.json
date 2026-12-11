@@ -1,4 +1,5 @@
 {
+  "lineWidth": 120,
   "memoryFiles": ["memory/projectBrief.md", "memory/systemPatterns.md", "memory/techStack.md", "memory/architecture/README.md"],
   "architectureFile": "memory/architecture/README.md",
   "architectureHeadings": ["What this system is", "Components and boundaries", "Seams and modules", "Life of a job", "Invariants", "Where to go for detail"],
@@ -13,5 +14,5 @@
   "rulesFiles": ["AGENTS.md"],
   "routing": { "heading": "Where to look", "indexLink": "docs/README.md", "copiedRowLimit": 2 },
   "readme": { "file": "README.md", "ticket": "DT-070", "maxSectionLines": 25, "sections": [{ "heading": "architecture", "requiredLink": "memory/architecture/README.md" }, { "heading": "decisions", "requiredLink": "docs/adr/README.md" }] },
-  "ignore": { "git": ".gitignore", "ai": ".aiignore", "secretHeading": "secret", "buildHeading": "build output" }
+  "ignore": { "git": ".gitignore", "ai": ".aiignore", "secretHeadings": ["secret", "token", "credential"],"buildHeading": "build output" }
 }

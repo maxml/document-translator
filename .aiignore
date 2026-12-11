@@ -4,6 +4,7 @@
 !.env.example
 .npmrc
 .mcp.json
+.cursor/
 .claude/settings.local.json
 
 # Dependencies and build output that AI tools must not read.

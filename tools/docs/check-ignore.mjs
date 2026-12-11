@@ -1,69 +1,65 @@
 import { join } from 'node:path';
 import { readText } from './lib.mjs';
 
+function normalize(pattern) {
+  let result = pattern.replace(/^\//, '');
+  while (result.startsWith('**/')) result = result.slice(3);
+  return result.replace(/\/$/, '').toLowerCase();
+}
+
 function parseGroups(text) {
   const groups = [];
-  let heading = [];
+  let comments = [];
   let patterns = [];
+  let previous = '';
   const flush = () => {
-    if (heading.length || patterns.length) {
-      groups.push({ heading: heading.join(' ').toLowerCase(), patterns });
-    }
-    heading = [];
+    if (comments.length === 0 && patterns.length === 0) return;
+    const heading = comments.length > 0 ? comments.join(' ').toLowerCase() : previous;
+    groups.push({ heading, patterns });
+    previous = heading;
+    comments = [];
     patterns = [];
   };
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) {
-      flush();
-      continue;
-    }
-    if (line.startsWith('#')) {
-      heading.push(line.toLowerCase());
-    } else if (!line.startsWith('!')) {
-      patterns.push(line.trim());
-    }
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '') flush();
+    else if (line.startsWith('#')) comments.push(line.replace(/^#+\s*/, ''));
+    else if (!line.startsWith('!')) patterns.push(line);
   }
   flush();
   return groups;
 }
 
-function normalizePattern(pattern) {
-  let normalized = pattern;
-  if (normalized.startsWith('/')) normalized = normalized.slice(1);
-  while (normalized.startsWith('**/')) normalized = normalized.slice(3);
-  if (normalized.endsWith('/')) normalized = normalized.slice(0, -1);
-  return normalized;
+function patternsOf(groups, phrases) {
+  return groups
+    .filter((group) => phrases.some((phrase) => group.heading.includes(phrase)))
+    .flatMap((group) => group.patterns);
+}
+
+function known(groups) {
+  return new Set(groups.flatMap((group) => group.patterns).map(normalize));
 }
 
 export function checkIgnore(root, roles) {
+  const { git, ai, secretHeadings, buildHeading } = roles.ignore;
   const errors = [];
-  const ignore = roles.ignore;
-  const gitText = readText(join(root, ignore.git));
-  const aiText = readText(join(root, ignore.ai));
-  if (gitText === null) errors.push(`${ignore.git}: missing`);
-  if (aiText === null) errors.push(`${ignore.ai}: missing`);
-  if (gitText === null || aiText === null) return { errors, notes: [] };
-
-  const gitGroups = parseGroups(gitText);
-  const aiGroups = parseGroups(aiText);
-  const secret = ignore.secretHeading.toLowerCase();
-  const build = ignore.buildHeading.toLowerCase();
-  const aiPatterns = new Set(aiGroups.flatMap((group) => group.patterns).map((pattern) => normalizePattern(pattern).toLowerCase()));
-  const gitPatterns = new Set(gitGroups.flatMap((group) => group.patterns).map((pattern) => normalizePattern(pattern).toLowerCase()));
-  for (const group of gitGroups) {
-    if (!group.heading.includes(secret) && !group.heading.includes(build)) continue;
-    for (const pattern of group.patterns) {
-      if (!aiPatterns.has(normalizePattern(pattern).toLowerCase())) {
-        errors.push(`${ignore.ai}: does not list ${pattern}, which ${ignore.git} lists as a secret or as build output`);
-      }
+  const texts = [git, ai].map((name) => readText(join(root, name)));
+  [git, ai].forEach((name, i) => {
+    if (texts[i] === null) errors.push(`${name}: missing`);
+  });
+  if (texts.some((text) => text === null)) return { errors, notes: [] };
+  const gitGroups = parseGroups(texts[0]);
+  const aiGroups = parseGroups(texts[1]);
+  const aiKnown = known(aiGroups);
+  const gitKnown = known(gitGroups);
+  for (const pattern of patternsOf(gitGroups, [...secretHeadings, buildHeading])) {
+    if (!aiKnown.has(normalize(pattern))) {
+      errors.push(`${ai}: does not list ${pattern}, which ${git} lists as a secret or as build output`);
     }
   }
-  for (const group of aiGroups) {
-    if (!group.heading.includes(secret)) continue;
-    for (const pattern of group.patterns) {
-      if (!gitPatterns.has(normalizePattern(pattern).toLowerCase())) {
-        errors.push(`${ignore.git}: does not list ${pattern}, which ${ignore.ai} lists as a secret path`);
-      }
+  for (const pattern of patternsOf(aiGroups, secretHeadings)) {
+    if (!gitKnown.has(normalize(pattern))) {
+      errors.push(`${git}: does not list ${pattern}, which ${ai} lists as a secret path`);
     }
   }
   return { errors, notes: [] };
