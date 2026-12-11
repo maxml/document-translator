@@ -127,14 +127,18 @@ This check is implemented and measured in ticket DT-017 and was not run in this 
 
 ## Questions asked and results
 
-| Question | Option | Result |
-| --- | --- | --- |
-| Q1 File survives a killed container (probe volume, section A) | A named Docker volume behind a storage interface | `written: 33554432 bytes, sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `container killed with SIGKILL, state: exited, exit code 137`; `container started again, state: running`; `read back after restart: sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `sha-256 read back equals the one written: yes` |
-| Q2 Non-root user on a fresh volume | A named Docker volume behind a storage interface | `fresh volume, write as user 10001: refused (exit 1)`; `volume prepared: /data owned by 10001:10001`; `user in container: uid 10001` |
-| Q3 Writer killed in the middle of a write through a temporary name | A named Docker volume behind a storage interface | `write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 145752064 bytes` |
-| Q4 Writer killed in the middle of a write straight to the final name (the mutant) | A named Docker volume behind a storage interface | `write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 138412032 bytes of 1073741824, complete: no` |
-| Q5 Write through a temporary name that is not killed | A named Docker volume behind a storage interface | `write through a temporary name, not killed: final name exists: yes, sha-256 equals the expected one: yes` |
-| Q6 Mutation verdict | A named Docker volume behind a storage interface | `mutant: the write straight to the final name left a partial file at the final name`; `guard: the write through a temporary name left nothing at the final name` |
+| Question | Option | Result | Output |
+| --- | --- | --- | --- |
+| Q1 File written to the volume (probe volume, section A) | A named Docker volume behind a storage interface | `written: 33554432 bytes, sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e` | volume/run-output.txt:12 |
+| Q1 Container killed and started again (probe volume, section A) | A named Docker volume behind a storage interface | `container killed with SIGKILL, state: exited, exit code 137`; `container started again, state: running` | volume/run-output.txt:13-14 |
+| Q1 File read back after the restart (probe volume, section A) | A named Docker volume behind a storage interface | `read back after restart: sha-256 5ef182b1329713c4c8244ed5eafd89c5aa62958d82037c0a20077337bfb4535e`; `sha-256 read back equals the one written: yes` | volume/run-output.txt:15-16 |
+| Q2 Non-root user on a fresh volume, write refused | A named Docker volume behind a storage interface | `fresh volume, write as user 10001: refused (exit 1)` | volume/run-output.txt:7 |
+| Q2 Non-root user on a fresh volume, volume prepared | A named Docker volume behind a storage interface | `volume prepared: /data owned by 10001:10001` | volume/run-output.txt:8 |
+| Q2 Non-root user on a fresh volume, user in the container | A named Docker volume behind a storage interface | `user in container: uid 10001` | volume/run-output.txt:10 |
+| Q3 Writer killed in the middle of a write through a temporary name | A named Docker volume behind a storage interface | `write through a temporary name, killed after at least 134217728 bytes: final name exists: no, temporary name left: yes, size 145752064 bytes` | volume/run-output.txt:19 |
+| Q4 Writer killed in the middle of a write straight to the final name (the mutant) | A named Docker volume behind a storage interface | `write straight to the final name, killed after at least 134217728 bytes: final name exists: yes, size 138412032 bytes of 1073741824, complete: no` | volume/run-output.txt:18 |
+| Q5 Write through a temporary name that is not killed | A named Docker volume behind a storage interface | `write through a temporary name, not killed: final name exists: yes, sha-256 equals the expected one: yes` | volume/run-output.txt:20 |
+| Q6 Mutation verdict | A named Docker volume behind a storage interface | `mutant: the write straight to the final name left a partial file at the final name`; `guard: the write through a temporary name left nothing at the final name` | volume/run-output.txt:22-23 |
 
 ## Not tested
 
