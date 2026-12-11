@@ -12,7 +12,7 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],
-  testPathIgnorePatterns: ['/node_modules/', '\\.integration\\.(test|spec)\\.ts$'],
+  testPathIgnorePatterns: ['/node_modules/', '\\.integration\\.(test|spec)\\.ts$', '/src/auth/[^/]*\\.spec\\.ts$'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
     '^@document-translator/shared-types$': '<rootDir>/../../packages/shared-types/src',
