@@ -1,0 +1,17 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+allowBuilds:
+  '@parcel/watcher': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  '@swc/core': true
+  cpu-features: false
+  esbuild: true
+  msgpackr-extract: false
+  msw: true
+  nx: true
+  prisma: true
+  protobufjs: false
+  ssh2: false
+  unrs-resolver: true

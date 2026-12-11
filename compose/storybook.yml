@@ -1,0 +1,2 @@
+# Empty on purpose: the Storybook service is filled by the ticket that moves the stories into a package.
+services: {}

@@ -1,0 +1,23 @@
+# The migration step: applies the migrations as the migrator role, then runs the seed loaders.
+# The API and the worker wait for this service to complete successfully.
+services:
+  migrate:
+    build:
+      context: ..
+      dockerfile: packages/db/Dockerfile
+    env_file:
+      - path: ../.env.example
+      - path: ../.env
+        required: false
+    command: ['sh', '-c', 'DATABASE_URL="postgres://$${MIGRATOR_DB_USER}:$${MIGRATOR_DB_PASSWORD}@$${DB_HOST}:$${DB_PORT}/$${POSTGRES_DB}" exec node bin/migrate.mjs']
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      health.probe: one-shot
+    healthcheck:
+      test: ['CMD', 'test', '-f', '/app/bin/migrate.mjs']
+      interval: 5s
+      timeout: 3s
+      retries: 3

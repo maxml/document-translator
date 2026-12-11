@@ -1,0 +1,7 @@
+{
+  "measured_at": "2026-12-11T10:36:34.516Z",
+  "machine": "12 cores, 31 GB, Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
+  "peak_memory_mb": 285,
+  "disk_mb": 1659,
+  "first_build_seconds": 547
+}

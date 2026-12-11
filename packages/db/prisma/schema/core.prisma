@@ -1,0 +1,82 @@
+// Translation job, one per account and idempotency key
+model Job {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId            String   @map("account_id") @db.Uuid
+  idempotencyKey       String   @map("idempotency_key")
+  state                String   @default("received")
+  errorCode            String?  @map("error_code")
+  uploadContentHash    String?  @map("upload_content_hash")
+  youtubeVideoId       String?  @map("youtube_video_id")
+  youtubeCaptionKind   String?  @map("youtube_caption_kind")
+  sourceLanguage       String?  @map("source_language")
+  sourceLanguageOrigin String?  @map("source_language_origin")
+  targetLanguage       String   @map("target_language")
+  improvedBlocks       Int      @default(0) @map("improved_blocks")
+  lowConfidence        Boolean  @default(false) @map("low_confidence")
+  lowConfidenceCount   Int      @default(0) @map("low_confidence_count")
+  deadlineAt           DateTime @map("deadline_at") @db.Timestamptz(6)
+  eventSeq             Int      @default(dbgenerated("0")) @map("event_seq")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  document             Document?
+  events               JobEvent[]
+
+  @@unique([accountId, idempotencyKey], map: "jobs_account_id_idempotency_key_key")
+  @@map("jobs")
+}
+
+// Parsed document of a job (at most one per job)
+model Document {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId         String   @unique(map: "documents_job_id_key") @map("job_id") @db.Uuid
+  unitsComplete Boolean  @default(false) @map("units_complete")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade, map: "documents_job_id_fkey")
+  blocks        Block[]
+  units         Unit[]
+
+  @@map("documents")
+}
+
+// Source text block, ordered by position
+model Block {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  position   Int
+  kind       String
+  sourceText String   @map("source_text")
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade, map: "blocks_document_id_fkey")
+
+  @@unique([documentId, position], map: "blocks_document_id_position_key")
+  @@map("blocks")
+}
+
+// Unit of translation work, ordered by position
+model Unit {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId    String   @map("document_id") @db.Uuid
+  position      Int
+  state         String   @default("pending")
+  failureCount  Int      @default(0) @map("failure_count")
+  deliveryCount Int      @default(0) @map("delivery_count")
+  deadReason    String?  @map("dead_reason")
+  textSource    String?  @map("text_source")
+  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade, map: "units_document_id_fkey")
+
+  @@unique([documentId, position], map: "units_document_id_position_key")
+  @@map("units")
+}
+
+// Ordered event log of a job
+model JobEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  seq       Int
+  kind      String
+  state     String?
+  payload   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade, map: "job_events_job_id_fkey")
+
+  @@unique([jobId, seq], map: "job_events_job_id_seq_key")
+  @@map("job_events")
+}

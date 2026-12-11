@@ -1,0 +1,7 @@
+{
+  "name": "@document-translator/logger",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/logger/src",
+  "projectType": "library",
+  "tags": ["type:lib", "scope:shared"]
+}

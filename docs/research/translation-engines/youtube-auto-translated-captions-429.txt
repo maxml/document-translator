@@ -1,0 +1,9 @@
+Saved output of the three refused requests for an auto-translated caption track, 2026-12-10.
+One public video with creator captions, one command-line downloader, the auto-translated German track requested three times, from a residential address.
+The original English track of the same video downloaded in every run.
+
+attempt 1, rc=1 after 7.0 s: ERROR: Unable to download video subtitles for 'de': HTTP Error 429: Too Many Requests
+attempt 2: ERROR: Unable to download video subtitles for 'de': HTTP Error 429: Too Many Requests
+attempt 3: ERROR: Unable to download video subtitles for 'de': HTTP Error 429: Too Many Requests
+
+Refused with HTTP 429: 3 of 3. No cause is claimed.

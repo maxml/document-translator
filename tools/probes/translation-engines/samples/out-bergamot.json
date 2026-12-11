@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "engine": "bergamot",
+  "engine_info": {
+    "beam_size": 1,
+    "bergamot": "0.4.5",
+    "models": "en-uk 2.2, en-de 2.1",
+    "python": "3.10.12"
+  },
+  "load_s": {
+    "uk": 3.549,
+    "de": 0.495
+  },
+  "results": [
+    {
+      "passage": "P1_prose",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        1.364,
+        0.684
+      ],
+      "output": "Коли ви завантажуєте відеотесмітку, служба розділяє її на короткі розділи та перекладає їх один за одним. Якщо запит не вдається, його просто судять пізніше, тому нічого не втрачається. Більшість творців запустіть один і той же канал на декількох мовах, і вони хочуть, щоб перекладений текст звучав природно.",
+      "output_second_call": "Коли ви завантажуєте відеотесмітку, служба розділяє її на короткі розділи та перекладає їх один за одним. Якщо запит не вдається, його просто судять пізніше, тому нічого не втрачається. Більшість творців запустіть один і той же канал на декількох мовах, і вони хочуть, щоб перекладений текст звучав природно.",
+      "error": null
+    },
+    {
+      "passage": "P1_prose",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        1.835,
+        0.218
+      ],
+      "output": "Wenn Sie ein Video-Transkript hochladen, teilt der Dienst es in kurze Abschnitte auf und übersetzt sie nacheinander. Wenn eine Anfrage fehlschlägt, wird sie später einfach erneut versucht, so dass nichts verloren geht. Die meisten Schöpfer betreiben den gleichen Kanal in mehreren Sprachen, und sie möchten, dass der übersetzte Text natürlich klingt.",
+      "output_second_call": "Wenn Sie ein Video-Transkript hochladen, teilt der Dienst es in kurze Abschnitte auf und übersetzt sie nacheinander. Wenn eine Anfrage fehlschlägt, wird sie später einfach erneut versucht, so dass nichts verloren geht. Die meisten Schöpfer betreiben den gleichen Kanal in mehreren Sprachen, und sie möchten, dass der übersetzte Text natürlich klingt.",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        2.765,
+        0.885
+      ],
+      "output": "## Початок роботи\n\nВідкрийте сторінку [налаштування] (https://example.com/settings?lang=en) і запустіть `npm install --збережіть translator-cli`, перш ніж продовжити.\n\n| Варіант | За замовчуванням | Значення |\n|----------|\n| `--таргет` | `uk` | Цільова мова |\n| `--retries` | 3 | Кількість спроб |\n",
+      "output_second_call": "## Початок роботи\n\nВідкрийте сторінку [налаштування] (https://example.com/settings?lang=en) і запустіть `npm install --збережіть translator-cli`, перш ніж продовжити.\n\n| Варіант | За замовчуванням | Значення |\n|----------|\n| `--таргет` | `uk` | Цільова мова |\n| `--retries` | 3 | Кількість спроб |\n",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        2.832,
+        1.446
+      ],
+      "output": "## Erste Schritte\n\nÖffnen Sie die [Einstellungen-Seite](https://example.com/settings?lang=en) und führen Sie `npm install --save translator-cli` aus, bevor Sie fortfahren.\n\n| Option | Standard | Bedeutung |\n|---|---|----|\n| `-target` | `uk` | Zielsprache |\n| `--retries` | 3 | Anzahl der Versuche |\n",
+      "output_second_call": "## Erste Schritte\n\nÖffnen Sie die [Einstellungen-Seite](https://example.com/settings?lang=en) und führen Sie `npm install --save translator-cli` aus, bevor Sie fortfahren.\n\n| Option | Standard | Bedeutung |\n|---|---|----|\n| `-target` | `uk` | Zielsprache |\n| `--retries` | 3 | Anzahl der Versuche |\n",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown_as_html",
+      "target": "uk",
+      "format": "html",
+      "latency_s": [
+        0.116,
+        0.243
+      ],
+      "output": "<h2>Початок роботи</h2><p>Відкрийте <a href=\"https://example.com/settings?lang=en\">сторінку налаштувань</a> і запустіть  <code>npm install --save translator-cli</code>перш ніж продовжити.</p><table><tr><th>Варіант</th><th>За замовчуванням</th><th>Значення</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Цільова мова</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Кількість спроб</td></tr></table>",
+      "output_second_call": "<h2>Початок роботи</h2><p>Відкрийте <a href=\"https://example.com/settings?lang=en\">сторінку налаштувань</a> і запустіть  <code>npm install --save translator-cli</code>перш ніж продовжити.</p><table><tr><th>Варіант</th><th>За замовчуванням</th><th>Значення</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Цільова мова</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Кількість спроб</td></tr></table>",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown_as_html",
+      "target": "de",
+      "format": "html",
+      "latency_s": [
+        0.208,
+        0.843
+      ],
+      "output": "<h2>Erste Schritte</h2><p>Öffnen Sie die <a href=\"https://example.com/settings?lang=en\">Einstellungsseite</a> und führen Sie sie aus  <code>npm install --save translator-cli</code>Bevor du weiterfortst.</p><table><tr><th>Option</th><th>Standard</th><th>Bedeutung</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Zielsprache</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Anzahl der Versuche</td></tr></table>",
+      "output_second_call": "<h2>Erste Schritte</h2><p>Öffnen Sie die <a href=\"https://example.com/settings?lang=en\">Einstellungsseite</a> und führen Sie sie aus  <code>npm install --save translator-cli</code>Bevor du weiterfortst.</p><table><tr><th>Option</th><th>Standard</th><th>Bedeutung</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Zielsprache</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Anzahl der Versuche</td></tr></table>",
+      "error": null
+    },
+    {
+      "passage": "P3_numbers",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        0.494,
+        0.46
+      ],
+      "output": "Raspberry Pi 5 поставляється з 8 ГБ оперативної пам'яті і процесором 2,4 ГГц, і коштує 80 доларів в США. Наш тест 12 березня 2026 року обробив 1,250 запитів за 3,5 секунди, використовуючи 512 МБ пам'яті. Встановіть його за допомогою Docker Compose або Visual Studio Code, а потім відкрийте Grafana на порту 3000.",
+      "output_second_call": "Raspberry Pi 5 поставляється з 8 ГБ оперативної пам'яті і процесором 2,4 ГГц, і коштує 80 доларів в США. Наш тест 12 березня 2026 року обробив 1,250 запитів за 3,5 секунди, використовуючи 512 МБ пам'яті. Встановіть його за допомогою Docker Compose або Visual Studio Code, а потім відкрийте Grafana на порту 3000.",
+      "error": null
+    },
+    {
+      "passage": "P3_numbers",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        0.263,
+        0.439
+      ],
+      "output": "Der Raspberry Pi 5 wird mit 8 GB RAM und einer 2,4 GHz CPU geliefert und kostet $80 in den USA. Unser Test am 12. März 2026 verarbeitete 1.250 Anfragen in 3,5 Sekunden mit 512 MB Arbeitsspeicher. Installieren Sie es mit Docker Compose oder Visual Studio Code und öffnen Sie dann Grafana auf Port 3000.",
+      "output_second_call": "Der Raspberry Pi 5 wird mit 8 GB RAM und einer 2,4 GHz CPU geliefert und kostet $80 in den USA. Unser Test am 12. März 2026 verarbeitete 1.250 Anfragen in 3,5 Sekunden mit 512 MB Arbeitsspeicher. Installieren Sie es mit Docker Compose oder Visual Studio Code und öffnen Sie dann Grafana auf Port 3000.",
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "engine": "libretranslate",
+  "engine_info": {
+    "image_digest": "sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2",
+    "image_id": "sha256:66671bf9ebf96d902d682c0fbe7765559b21ce27bafc7f041a15845217e5c2bc",
+    "languages": [
+      "de",
+      "en",
+      "uk"
+    ],
+    "languages_loaded": "en,uk,de",
+    "models_sha256": "ec24f61f45f8569bb7fff357a91093135fc12ac265499f5294c031d2dfcac8ea"
+  },
+  "load_s": {
+    "uk": 0.0,
+    "de": 0.0
+  },
+  "results": [
+    {
+      "passage": "P1_prose",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        2.062,
+        0.004
+      ],
+      "output": "При завантаженні відеозапису служба розбиває її на короткі розділи і переводить їх один після іншого. Якщо запит не вдається, він просто спробував пізніше, тому нічого не втратив. Більшість творців запускають той самий канал на декількох мовах, і вони хочуть перекласти текст, щоб звучати природно.",
+      "output_second_call": "При завантаженні відеозапису служба розбиває її на короткі розділи і переводить їх один після іншого. Якщо запит не вдається, він просто спробував пізніше, тому нічого не втратив. Більшість творців запускають той самий канал на декількох мовах, і вони хочуть перекласти текст, щоб звучати природно.",
+      "error": null
+    },
+    {
+      "passage": "P1_prose",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        1.603,
+        0.002
+      ],
+      "output": "Wenn Sie ein Video-Transkript hochladen, teilt der Dienst es in kurze Abschnitte auf und übersetzt sie nacheinander. Wenn eine Anfrage fehlschlägt, wird sie später einfach noch einmal versucht, so dass nichts verloren geht. Die meisten Ersteller betreiben denselben Kanal in mehreren Sprachen und möchten, dass der übersetzte Text natürlich klingt.",
+      "output_second_call": "Wenn Sie ein Video-Transkript hochladen, teilt der Dienst es in kurze Abschnitte auf und übersetzt sie nacheinander. Wenn eine Anfrage fehlschlägt, wird sie später einfach noch einmal versucht, so dass nichts verloren geht. Die meisten Ersteller betreiben denselben Kanal in mehreren Sprachen und möchten, dass der übersetzte Text natürlich klingt.",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        6.949,
+        0.002
+      ],
+      "output": "##Почати роботу\n\nВідкрийте сторінку [Налаштування](https://example.com/settings?lang=en) і запустіть `npm install --save translation-cli` перед тим як продовжити.\n\nJavaScript licenses API Веб-сайт Go1.13.8\nСтатус на сервери\n`-target ` ````uk ’ ’ ’ ’ ’- ’ ’- ’- ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’\n`-reretries`  |  |  |  |  |  |  |\n",
+      "output_second_call": "##Почати роботу\n\nВідкрийте сторінку [Налаштування](https://example.com/settings?lang=en) і запустіть `npm install --save translation-cli` перед тим як продовжити.\n\nJavaScript licenses API Веб-сайт Go1.13.8\nСтатус на сервери\n`-target ` ````uk ’ ’ ’ ’ ’- ’ ’- ’- ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’ ’\n`-reretries`  |  |  |  |  |  |  |\n",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        2.515,
+        1.847
+      ],
+      "output": "## Beginnen\n\nÖffnen Sie die [Einstellungen](https://example.com/settings?lang=en) und führen Sie `npm install --save translator-cli` aus, bevor Sie fortfahren.\n\n| Option | Standard | Bedeutung |\n|-----------\n| `--target` | `uk` | Zielsprache |\n| `---retries | 3 | Anzahl der Versuche |\n",
+      "output_second_call": "## Beginnen\n\nÖffnen Sie die [Einstellungen](https://example.com/settings?lang=en) und führen Sie `npm install --save translator-cli` aus, bevor Sie fortfahren.\n\n| Option | Standard | Bedeutung |\n|-----------\n| `--target` | `uk` | Zielsprache |\n| `---retries | 3 | Anzahl der Versuche |\n",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown_as_html",
+      "target": "uk",
+      "format": "html",
+      "latency_s": [
+        0.734,
+        0.917
+      ],
+      "output": "<h2>Початок</h2><p>Відкрийте <a href=\"https://example.com/settings?lang=en\">Сторінка налаштування</a> і запустити <code>npm install --save translator-cli</code> перед тим як продовжити.</p><table><tr><th>Додатково</th><th>Зареєструватися</th><th>Малювання</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Цільова мова</td></tr><tr><td><code>--retries</code></td><td>3 хв</td><td>Кількість спроб</td></tr></table>",
+      "output_second_call": "<h2>Початок</h2><p>Відкрийте <a href=\"https://example.com/settings?lang=en\">Сторінка налаштування</a> і запустити <code>npm install --save translator-cli</code> перед тим як продовжити.</p><table><tr><th>Додатково</th><th>Зареєструватися</th><th>Малювання</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Цільова мова</td></tr><tr><td><code>--retries</code></td><td>3 хв</td><td>Кількість спроб</td></tr></table>",
+      "error": null
+    },
+    {
+      "passage": "P2_markdown_as_html",
+      "target": "de",
+      "format": "html",
+      "latency_s": [
+        0.835,
+        1.103
+      ],
+      "output": "<h2>Beginnen Sie</h2><p>Offen <a href=\"https://example.com/settings?lang=en\">Einstellungsseite</a> und laufen <code>npm install --save translator-cli</code> Bevor du fortfährst.</p><table><tr><th>Option</th><th>Ausfall</th><th>Bedeutung</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Zielsprache</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Anzahl der Versuche</td></tr></table>",
+      "output_second_call": "<h2>Beginnen Sie</h2><p>Offen <a href=\"https://example.com/settings?lang=en\">Einstellungsseite</a> und laufen <code>npm install --save translator-cli</code> Bevor du fortfährst.</p><table><tr><th>Option</th><th>Ausfall</th><th>Bedeutung</th></tr><tr><td><code>--target</code></td><td><code>uk</code></td><td>Zielsprache</td></tr><tr><td><code>--retries</code></td><td>3</td><td>Anzahl der Versuche</td></tr></table>",
+      "error": null
+    },
+    {
+      "passage": "P3_numbers",
+      "target": "uk",
+      "format": "text",
+      "latency_s": [
+        1.082,
+        0.003
+      ],
+      "output": "Малини Пі 5 суден з 8 ГБ оперативної пам'яті і 2.4 ГГц процесор, і витрати $80 в США. Наш тест 12 березня 2026 обробляється 1,250 запитів в 3,5 секунди, використовуючи 512 Мб пам'яті. Встановіть його з Docker Compose або Visual Studio Code, потім відкрийте Grafana на порту 3000.",
+      "output_second_call": "Малини Пі 5 суден з 8 ГБ оперативної пам'яті і 2.4 ГГц процесор, і витрати $80 в США. Наш тест 12 березня 2026 обробляється 1,250 запитів в 3,5 секунди, використовуючи 512 Мб пам'яті. Встановіть його з Docker Compose або Visual Studio Code, потім відкрийте Grafana на порту 3000.",
+      "error": null
+    },
+    {
+      "passage": "P3_numbers",
+      "target": "de",
+      "format": "text",
+      "latency_s": [
+        1.27,
+        1.135
+      ],
+      "output": "Der Raspberry Pi 5 wird mit 8 GB RAM und einer 2,4 GHz CPU ausgeliefert und kostet in den USA 80 US-Dollar. Unser Test am 12. März 2026 verarbeitete 1.250 Anfragen in 3,5 Sekunden mit 512 MB Speicher. Installieren Sie es mit Docker Compose oder Visual Studio Code und öffnen Sie dann Grafana auf Port 3000.",
+      "output_second_call": "Der Raspberry Pi 5 wird mit 8 GB RAM und einer 2,4 GHz CPU ausgeliefert und kostet in den USA 80 US-Dollar. Unser Test am 12. März 2026 verarbeitete 1.250 Anfragen in 3,5 Sekunden mit 512 MB Speicher. Installieren Sie es mit Docker Compose oder Visual Studio Code und öffnen Sie dann Grafana auf Port 3000.",
+      "error": null
+    }
+  ]
+}
