@@ -76,7 +76,8 @@ function findLargestPass(sweep, pairs) {
 
 function verdictCells(row) {
   const ratio = row.ratio === null ? "n/a" : row.ratio.toFixed(3);
-  return [row.inputChars, row.outputChars, ratio, row.error ? "n/a" : `${row.digitsMissing.length}/${row.digitsTotal}`, row.numbersOk ? "ok" : "lost", row.pass ? "pass" : "fail"];
+  const added = row.digitsAdded.length > 0 ? `+${row.digitsAdded.length}` : "";
+  return [row.inputChars, row.outputChars, ratio, row.error ? "n/a" : `${row.digitsMissing.length}/${row.digitsTotal}${added}`, row.numbersOk ? "ok" : "lost", row.pass ? "pass" : "fail"];
 }
 
 function formatRow(row, leading) {
@@ -84,8 +85,11 @@ function formatRow(row, leading) {
   return row.error ? `${line}  error: ${row.error.replace(/\s+/g, " ")}` : line;
 }
 
-function formatReport(sweep, units, largestPass) {
+function formatReport(sweep, units, largestPass, inputs) {
   return [
+    `inputs: seed ${inputs.seed}, pairs ${inputs.pairs.join(",")}, sweep lengths ${inputs.lengths.join(",")}, unit sizes ${inputs.unitSizes.join(",")}, total ${inputs.totalChars}`,
+    "digits cell: lost/total, then +N when the output has N digit groups the input does not",
+    "",
     "sweep: one request per input, no punctuation",
     "pair length in out ratio digits-lost numbers verdict",
     ...sweep.map((r) => formatRow(r, [r.pair, r.length])),
@@ -123,7 +127,8 @@ export async function runProbe({ url, phrases, pairs, lengths, units, totalChars
     }
   }
   const largestPass = findLargestPass(sweep, pairs);
-  return { sweep, units: unitRows, largestPass, report: formatReport(sweep, unitRows, largestPass) };
+  const inputs = { seed, pairs, lengths, unitSizes: units, totalChars };
+  return { inputs, sweep, units: unitRows, largestPass, report: formatReport(sweep, unitRows, largestPass, inputs) };
 }
 
 function parseArgs(argv) {
@@ -155,9 +160,9 @@ async function main() {
     log: (line) => console.error(line),
   });
   console.log(result.report);
-  const { sweep, units, largestPass } = result;
+  const { inputs, sweep, units, largestPass } = result;
   mkdirSync(dirname(resolve(args.out)), { recursive: true });
-  writeFileSync(args.out, JSON.stringify({ sweep, units, largestPass }, null, 2) + "\n");
+  writeFileSync(args.out, JSON.stringify({ ...inputs, sweep, units, largestPass }, null, 2) + "\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
