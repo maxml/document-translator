@@ -1,13 +1,14 @@
-/** @type {import('jest').Config} */
+/** Database-backed tests of the API (testbay accepts only a file named jest.config.*). @type {import('jest').Config} */
 module.exports = {
-  transform: { '^.+\\.(t|j)sx?$': ['@swc/jest', require('../../packages/testing/swc-options.cjs')] },
+  rootDir: '..',
+  transform: { '^.+\\.(t|j)sx?$': ['@swc/jest', require('../../../packages/testing/swc-options.cjs')] },
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   testTimeout: 120000,
   clearMocks: true,
-  globalSetup: require('node:path').join(__dirname, '../../packages/db/bin/jest-global-setup.js'),
-  globalTeardown: require('node:path').join(__dirname, '../../packages/db/test/global-teardown.js'),
+  globalSetup: require('node:path').join(__dirname, '../../../packages/db/bin/jest-global-setup.js'),
+  globalTeardown: require('node:path').join(__dirname, '../../../packages/db/test/global-teardown.js'),
   testMatch: ['**/*.int.spec.ts', '**/auth/guard-coverage.spec.ts', '**/auth/route-table.spec.ts'],
   transformIgnorePatterns: [],
   moduleNameMapper: {
