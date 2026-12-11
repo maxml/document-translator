@@ -8,14 +8,20 @@ export const repoRoot = process.cwd();
 export const MARKER = ['TODO(', 'placeholder)'].join('');
 
 export function git(dir, ...args) {
-  const res = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, encoding: 'utf8' });
+  const res = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
   if (res.status !== 0) throw new Error(`git ${args.join(' ')}: ${res.stderr}`);
   return res.stdout;
 }
 
 /** Runs `node tools/gen/<script>` of this repository against another root. */
 export function gen(script, root, ...args) {
-  const res = spawnSync('node', [join(repoRoot, 'tools/gen', script), '--root', root, ...args], { cwd: repoRoot, encoding: 'utf8' });
+  const res = spawnSync('node', [join(repoRoot, 'tools/gen', script), '--root', root, ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
   return { status: res.status, out: res.stdout, err: res.stderr };
 }
 
@@ -45,7 +51,24 @@ export function cleanup(dir) {
 /** A temporary committed copy of the working files of this repository that the generators read. */
 export function copyOfRepo() {
   const dir = mkdtempSync(join(tmpdir(), 'gen-copy-'));
-  const list = git(repoRoot, 'ls-files', '-z', '-co', '--exclude-standard', '--', 'apps', 'packages', 'docs', 'tools/gen', 'PROMPTS.md', 'DECISIONS.md', '.env.example', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml');
+  const list = git(
+    repoRoot,
+    'ls-files',
+    '-z',
+    '-co',
+    '--exclude-standard',
+    '--',
+    'apps',
+    'packages',
+    'docs',
+    'tools/gen',
+    'PROMPTS.md',
+    'DECISIONS.md',
+    '.env.example',
+    'package.json',
+    'pnpm-workspace.yaml',
+    'pnpm-lock.yaml',
+  );
   for (const path of list.split('\0').filter(Boolean)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     try {
@@ -62,5 +85,9 @@ export function copyOfRepo() {
 
 /** Sorted paths that differ from the last commit, untracked files included, one per file. */
 export function changedPaths(dir) {
-  return git(dir, 'status', '--porcelain', '-uall').split('\n').filter(Boolean).map((l) => l.slice(3)).sort();
+  return git(dir, 'status', '--porcelain', '-uall')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.slice(3))
+    .sort();
 }

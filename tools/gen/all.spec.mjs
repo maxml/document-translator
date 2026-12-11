@@ -57,10 +57,14 @@ test('a code of a catalogue file without an entry in its fragment fails the chec
 test('the fixture tree passes once the missing entry is added and the table is generated', () => {
   const dir = fixtureCopy();
   try {
-    write(dir, `${ERRORS}/demo.messages.json`, JSON.stringify({
-      demo_first: { message: 'First.', next_step: 'Retry the first.' },
-      demo_second: { message: 'Second.', next_step: 'Retry the second.' },
-    }));
+    write(
+      dir,
+      `${ERRORS}/demo.messages.json`,
+      JSON.stringify({
+        demo_first: { message: 'First.', next_step: 'Retry the first.' },
+        demo_second: { message: 'Second.', next_step: 'Retry the second.' },
+      }),
+    );
     expect(gen('all.mjs', dir).status).toBe(0);
     const res = gen('all.mjs', dir, '--check');
     expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });
@@ -73,7 +77,11 @@ test('the fixture tree passes once the missing entry is added and the table is g
 test('a draft entry does not satisfy a code whose catalogue file exists', () => {
   const dir = fixtureCopy();
   try {
-    write(dir, 'docs/design/messages.draft.json', JSON.stringify({ demo_second: { message: 'Draft.', next_step: 'Wait.' } }));
+    write(
+      dir,
+      'docs/design/messages.draft.json',
+      JSON.stringify({ demo_second: { message: 'Draft.', next_step: 'Wait.' } }),
+    );
     const res = gen('all.mjs', dir, '--check');
     expect(res.status).not.toBe(0);
     expect(res.err).toContain('demo_second');
@@ -85,11 +93,15 @@ test('a draft entry does not satisfy a code whose catalogue file exists', () => 
 test('a fragment that names a code its catalogue file does not define fails the check', () => {
   const dir = fixtureCopy();
   try {
-    write(dir, `${ERRORS}/demo.messages.json`, JSON.stringify({
-      demo_first: { message: 'First.', next_step: 'Retry.' },
-      demo_second: { message: 'Second.', next_step: 'Retry.' },
-      demo_third: { message: 'Third.', next_step: 'Retry.' },
-    }));
+    write(
+      dir,
+      `${ERRORS}/demo.messages.json`,
+      JSON.stringify({
+        demo_first: { message: 'First.', next_step: 'Retry.' },
+        demo_second: { message: 'Second.', next_step: 'Retry.' },
+        demo_third: { message: 'Third.', next_step: 'Retry.' },
+      }),
+    );
     const res = gen('all.mjs', dir, '--check');
     expect(res.status).not.toBe(0);
     expect(res.err).toContain('demo_third');

@@ -22,18 +22,23 @@ function fixtureFiles() {
   for (const name of ['alpha', 'beta', 'gamma']) {
     for (const convention of CONVENTIONS) {
       const order = name.length * 10 + name.charCodeAt(0);
-      files[fixturePath(convention.pattern, `zz-${name}`)] = convention.ordered ? `export const order = ${order};\n` : 'export const value = 1;\n';
+      files[fixturePath(convention.pattern, `zz-${name}`)] = convention.ordered
+        ? `export const order = ${order};\n`
+        : 'export const value = 1;\n';
     }
   }
   files['docs/decisions/DT-201.md'] = 'section: Numbers\n\n### Two hundred one\n\nText.\n';
   files['docs/decisions/DT-200.md'] = 'section: Numbers\n\n### Two hundred\n\nText.\n';
   files['docs/prompts/DT-200.md'] = 'section: What I delegated\n\nDelegated.\n';
-  files['packages/shared-types/src/errors/zz-alpha.ts'] = 'export const alphaErrors = { alpha_one: { status: 400 }, alpha_two: { status: 404 } };\n';
+  files['packages/shared-types/src/errors/zz-alpha.ts'] =
+    'export const alphaErrors = { alpha_one: { status: 400 }, alpha_two: { status: 404 } };\n';
   files['packages/shared-types/src/errors/zz-alpha.messages.json'] = JSON.stringify({
     alpha_two: { message: 'Two.', next_step: 'Do two.' },
     alpha_one: { message: 'One.', next_step: 'Do one.' },
   });
-  files['docs/design/messages.draft.json'] = JSON.stringify({ draft_only: { message: 'Draft.', next_step: 'Wait.' } });
+  files['docs/design/messages.draft.json'] = JSON.stringify({
+    draft_only: { message: 'Draft.', next_step: 'Wait.' },
+  });
   return files;
 }
 
@@ -57,7 +62,9 @@ test('generation is stable across runs and file creation order', () => {
     // The run did produce the outputs this test compares.
     expect(first['docs/design/messages.json']).toContain('draft_only');
     expect(first['apps/api/src/generated/modules.ts']).toContain('zz-gamma');
-    expect(first['DECISIONS.md'].indexOf('Two hundred\n')).toBeLessThan(first['DECISIONS.md'].indexOf('Two hundred one'));
+    expect(first['DECISIONS.md'].indexOf('Two hundred\n')).toBeLessThan(
+      first['DECISIONS.md'].indexOf('Two hundred one'),
+    );
   } finally {
     cleanup(forward);
     cleanup(backward);

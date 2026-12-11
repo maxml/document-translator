@@ -2,7 +2,11 @@ import { test, expect } from '@jest/globals';
 import { cleanup, gen, tmpRepo } from './testkit.mjs';
 
 const REGISTRY = 'docs/sample-paths/DT-300.json';
-const tree = (registry) => ({ [REGISTRY]: typeof registry === 'string' ? registry : `${JSON.stringify(registry)}\n`, 'samples/uk.md': 'text\n', 'samples/more/a.md': 'text\n' });
+const tree = (registry) => ({
+  [REGISTRY]: typeof registry === 'string' ? registry : `${JSON.stringify(registry)}\n`,
+  'samples/uk.md': 'text\n',
+  'samples/more/a.md': 'text\n',
+});
 
 function run(files) {
   const dir = tmpRepo(files);
@@ -16,7 +20,14 @@ function run(files) {
 test.each([
   ['paths only', { paths: ['samples/uk.md'] }],
   ['ticket and paths', { ticket: 'DT-300', paths: ['samples/'] }],
-  ['ticket, description and paths', { ticket: 'DT-300', description: 'Where text of another language lives.', paths: ['samples/', 'samples/more/a.md'] }],
+  [
+    'ticket, description and paths',
+    {
+      ticket: 'DT-300',
+      description: 'Where text of another language lives.',
+      paths: ['samples/', 'samples/more/a.md'],
+    },
+  ],
 ])('the registry shape %s passes', (_name, registry) => {
   const res = run(tree(registry));
   expect({ status: res.status, err: res.err }).toEqual({ status: 0, err: '' });

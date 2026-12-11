@@ -68,16 +68,22 @@ test('a fragment lands in its declared section, in file name order within the se
   withProject({ 'docs/decisions/DT-020.md': f20, 'docs/decisions/DT-010.md': f10 }, (dir) => {
     const res = gen('docs.mjs', dir);
     expect(res.status).toBe(0);
-    const expected = BASE.replace('## What was cut', '### Ten\n\nBody ten.\n\n### Twenty\n\nBody twenty.\n\n## What was cut');
+    const expected = BASE.replace(
+      '## What was cut',
+      '### Ten\n\nBody ten.\n\n### Twenty\n\nBody twenty.\n\n## What was cut',
+    );
     expect(read(dir, 'DECISIONS.md')).toBe(expected);
   });
 });
 
 test('a fragment of the last section is appended at the end of the file', () => {
-  withProject({ 'docs/decisions/DT-010.md': 'section: With three more weeks\n\nOne more thing.\n' }, (dir) => {
-    expect(gen('docs.mjs', dir).status).toBe(0);
-    expect(read(dir, 'DECISIONS.md')).toBe(`${BASE}\nOne more thing.\n`);
-  });
+  withProject(
+    { 'docs/decisions/DT-010.md': 'section: With three more weeks\n\nOne more thing.\n' },
+    (dir) => {
+      expect(gen('docs.mjs', dir).status).toBe(0);
+      expect(read(dir, 'DECISIONS.md')).toBe(`${BASE}\nOne more thing.\n`);
+    },
+  );
 });
 
 test('a replacing fragment removes the marker and keeps every other byte of the section', () => {
@@ -86,29 +92,45 @@ test('a replacing fragment removes the marker and keeps every other byte of the 
   withProject({ 'docs/decisions/DT-010.md': replace, 'docs/decisions/DT-011.md': risks }, (dir) => {
     expect(gen('docs.mjs', dir).status).toBe(0);
     const out = read(dir, 'DECISIONS.md');
-    const expected = BASE
-      .replace(`Not measured yet. ${MARKER}: model cost per document.`, 'Cost: 0.04 dollars.')
-      .replace(`${MARKER}: the risks.`, 'The risks are these.');
+    const expected = BASE.replace(
+      `Not measured yet. ${MARKER}: model cost per document.`,
+      'Cost: 0.04 dollars.',
+    ).replace(`${MARKER}: the risks.`, 'The risks are these.');
     expect(out).toBe(expected);
     expect(count(out, MARKER)).toBe(count(BASE, MARKER) - 2);
   });
 });
 
 test('a section none fragment changes no root file', () => {
-  withProject({ 'docs/decisions/DT-010.md': 'section: none\n\nNothing to record here.\n' }, (dir) => {
-    const res = gen('docs.mjs', dir);
-    expect(res.status).toBe(0);
-    expect(read(dir, 'DECISIONS.md')).toBe(BASE);
-    expect(git(dir, 'status', '--porcelain', '--', 'DECISIONS.md')).toBe('');
-  });
+  withProject(
+    { 'docs/decisions/DT-010.md': 'section: none\n\nNothing to record here.\n' },
+    (dir) => {
+      const res = gen('docs.mjs', dir);
+      expect(res.status).toBe(0);
+      expect(read(dir, 'DECISIONS.md')).toBe(BASE);
+      expect(git(dir, 'status', '--porcelain', '--', 'DECISIONS.md')).toBe('');
+    },
+  );
 });
 
 test.each([
   ['a fragment with no section line', '### Only a heading\n\nText.\n', 'section'],
   ['a fragment with an unknown section', 'section: Nunbers\n\nText.\n', 'unknown section'],
-  ['a replacement where no marked paragraph exists', 'section: Trade-offs taken knowingly\nreplaces: A choice\n\nText.\n', 'marker'],
-  ['a replacement under a heading that does not exist', 'section: Numbers\nreplaces: No such heading\n\nText.\n', 'no such heading'],
-  ['a level two heading inside a fragment', 'section: Numbers\n\n## Another section\n\nText.\n', 'heading'],
+  [
+    'a replacement where no marked paragraph exists',
+    'section: Trade-offs taken knowingly\nreplaces: A choice\n\nText.\n',
+    'marker',
+  ],
+  [
+    'a replacement under a heading that does not exist',
+    'section: Numbers\nreplaces: No such heading\n\nText.\n',
+    'no such heading',
+  ],
+  [
+    'a level two heading inside a fragment',
+    'section: Numbers\n\n## Another section\n\nText.\n',
+    'heading',
+  ],
 ])('%s fails generation with the path and writes nothing', (_name, text, word) => {
   withProject({ 'docs/decisions/DT-030.md': text }, (dir) => {
     const res = gen('docs.mjs', dir);
@@ -176,7 +198,10 @@ test('the check mode names a root file that was edited by hand', () => {
 });
 
 test('no file under tools/gen holds the marker', () => {
-  const res = spawnSync('git', ['grep', '-n', '-F', '--untracked', MARKER, '--', 'tools/gen'], { cwd: repoRoot, encoding: 'utf8' });
+  const res = spawnSync('git', ['grep', '-n', '-F', '--untracked', MARKER, '--', 'tools/gen'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
   expect(res.stdout).toBe('');
   expect(res.status).toBe(1);
 });

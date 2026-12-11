@@ -20,7 +20,10 @@ function declaredVariables() {
     for (const slice of Object.values(mod)) for (const [name, v] of Object.entries(slice)) out.push([name, v.local ?? null, v.comment]);
     console.log(JSON.stringify(out));
   `;
-  const res = spawnSync('node', ['--input-type=module', '-e', script], { cwd: repoRoot, encoding: 'utf8' });
+  const res = spawnSync('node', ['--input-type=module', '-e', script], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
   if (res.status !== 0) throw new Error(res.stderr);
   return JSON.parse(res.stdout);
 }
@@ -68,7 +71,11 @@ test('a variable added to a slice makes the check fail until the file is regener
 test('a variable declared in two slices fails and names both files', () => {
   const dir = copyOfRepo();
   try {
-    write(dir, 'packages/config/src/slices/dup.ts', EXTRA_SLICE.replace('extraSlice', 'dupSlice').replace('EXTRA_WITHOUT_LOCAL', 'DB_HOST'));
+    write(
+      dir,
+      'packages/config/src/slices/dup.ts',
+      EXTRA_SLICE.replace('extraSlice', 'dupSlice').replace('EXTRA_WITHOUT_LOCAL', 'DB_HOST'),
+    );
     const res = gen('env-example.mjs', dir);
     expect(res.status).not.toBe(0);
     expect(res.err).toContain('DB_HOST');

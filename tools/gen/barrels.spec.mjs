@@ -1,6 +1,18 @@
 import { test, expect } from '@jest/globals';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { CONVENTIONS } from './conventions.mjs';
-import { changedPaths, cleanup, copyOfRepo, gen, git, read, tmpRepo, write } from './testkit.mjs';
+import {
+  changedPaths,
+  cleanup,
+  copyOfRepo,
+  gen,
+  git,
+  read,
+  repoRoot,
+  tmpRepo,
+  write,
+} from './testkit.mjs';
 
 // The conventions the ticket lists, written out once so that a convention cannot vanish from the table unseen.
 const LISTED = [
@@ -39,28 +51,59 @@ test('each convention registers a new entry without editing a shared file', () =
     expect(changedPaths(dir)).toEqual([]);
     for (const convention of CONVENTIONS) {
       const path = fixturePath(convention.pattern);
-      write(dir, path, convention.ordered ? 'export const order = 7;\n' : 'export const fixture = 1;\n');
+      write(
+        dir,
+        path,
+        convention.ordered ? 'export const order = 7;\n' : 'export const fixture = 1;\n',
+      );
       const res = gen('barrels.mjs', dir);
-      expect({ id: convention.id, status: res.status, err: res.err }).toEqual({ id: convention.id, status: 0, err: '' });
-      expect({ id: convention.id, changed: changedPaths(dir) }).toEqual({ id: convention.id, changed: [convention.output, path].sort() });
+      expect({ id: convention.id, status: res.status, err: res.err }).toEqual({
+        id: convention.id,
+        status: 0,
+        err: '',
+      });
+      expect({ id: convention.id, changed: changedPaths(dir) }).toEqual({
+        id: convention.id,
+        changed: [convention.output, path].sort(),
+      });
       const barrel = read(dir, convention.output);
       expect(barrel).toContain(`export const ${convention.name} = [`);
       expect(barrel).toContain(`path: '${path}'`);
       git(dir, 'add', '-A');
       git(dir, 'commit', '-q', '-m', convention.id);
     }
+    // The barrels are committed files that the format check reads: they must be formatted already.
+    const outputs = CONVENTIONS.map((c) => c.output);
+    const prettier = spawnSync(
+      process.execPath,
+      [
+        join(repoRoot, 'node_modules/prettier/bin/prettier.cjs'),
+        '--config',
+        join(repoRoot, '.prettierrc'),
+        '--check',
+        ...outputs,
+      ],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    expect({ status: prettier.status, out: prettier.stdout + prettier.stderr }).toMatchObject({
+      status: 0,
+    });
   } finally {
     cleanup(dir);
   }
 });
 
 test('the generated import of a barrel points at the added file', () => {
-  const dir = tmpRepo({ 'apps/api/src/billing/billing.module.ts': 'export class BillingModule {}\n' });
+  const dir = tmpRepo({
+    'apps/api/src/billing/billing.module.ts': 'export class BillingModule {}\n',
+  });
   try {
     expect(gen('barrels.mjs', dir).status).toBe(0);
     const text = read(dir, 'apps/api/src/generated/modules.ts');
     expect(text).toContain("import * as entry0 from '../billing/billing.module';");
-    expect(text).toContain("{ id: 'billing', path: 'apps/api/src/billing/billing.module.ts', module: entry0 }");
+    expect(text).toContain(
+      "  {\n    id: 'billing',\n    path: 'apps/api/src/billing/billing.module.ts',\n    module: entry0,\n  },\n",
+    );
   } finally {
     cleanup(dir);
   }
@@ -85,7 +128,12 @@ test('an area configuration file adds a convention and overrides the output of a
   const config = JSON.stringify({
     conventions: [
       { id: 'upload-inspectors', output: 'packages/custom/src/generated/inspectors.ts' },
-      { id: 'extra', pattern: 'packages/extra/src/{n}/entry.ts', output: 'packages/extra/src/generated/entries.ts', name: 'extraEntries' },
+      {
+        id: 'extra',
+        pattern: 'packages/extra/src/{n}/entry.ts',
+        output: 'packages/extra/src/generated/entries.ts',
+        name: 'extraEntries',
+      },
     ],
   });
   const dir = tmpRepo({
@@ -97,7 +145,9 @@ test('an area configuration file adds a convention and overrides the output of a
     expect(gen('barrels.mjs', dir).status).toBe(0);
     const inspectors = read(dir, 'packages/custom/src/generated/inspectors.ts');
     expect(inspectors).toContain("from '../../../alpha/src/inspector'");
-    expect(read(dir, 'packages/extra/src/generated/entries.ts')).toContain('export const extraEntries = [');
+    expect(read(dir, 'packages/extra/src/generated/entries.ts')).toContain(
+      'export const extraEntries = [',
+    );
     expect(changedPaths(dir).some((p) => p.includes('quarantine'))).toBe(false);
   } finally {
     cleanup(dir);
@@ -116,7 +166,9 @@ test('deleting the last entry empties the barrel and the check names a stale bar
     expect(stale.status).not.toBe(0);
     expect(stale.err).toContain('apps/worker/src/generated/handlers.ts');
     expect(gen('barrels.mjs', dir).status).toBe(0);
-    expect(read(dir, 'apps/worker/src/generated/handlers.ts')).toContain('export const workerHandlers = [] as const;');
+    expect(read(dir, 'apps/worker/src/generated/handlers.ts')).toContain(
+      'export const workerHandlers = [] as const;',
+    );
   } finally {
     cleanup(dir);
   }

@@ -5,7 +5,8 @@ const ERRORS = 'packages/shared-types/src/errors';
 const TABLE = 'docs/design/messages.json';
 const entry = (message) => ({ message, next_step: `${message} Next step.` });
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-const catalogue = (...codes) => `export const errors = {\n${codes.map((c) => `  ${c}: { status: 400 },`).join('\n')}\n};\n`;
+const catalogue = (...codes) =>
+  `export const errors = {\n${codes.map((c) => `  ${c}: { status: 400 },`).join('\n')}\n};\n`;
 
 function run(files, fn) {
   const dir = tmpRepo(files);
@@ -17,40 +18,65 @@ function run(files, fn) {
 }
 
 test('a fragment entry replaces the draft entry for the same code, and the origin is marked', () => {
-  run({
-    [`${ERRORS}/auth.ts`]: catalogue('auth_expired'),
-    [`${ERRORS}/auth.messages.json`]: json({ auth_expired: entry('From the fragment.') }),
-    'docs/design/messages.draft.json': json({ auth_expired: entry('From the draft.'), screen_only: entry('Draft only.') }),
-  }, (dir) => {
-    const res = gen('messages.mjs', dir);
-    expect(res.status).toBe(0);
-    const table = JSON.parse(read(dir, TABLE));
-    expect(table.codes.auth_expired).toEqual({ message: 'From the fragment.', next_step: 'From the fragment. Next step.', origin: 'fragment', source: `${ERRORS}/auth.messages.json` });
-    expect(table.codes.screen_only).toEqual({ message: 'Draft only.', next_step: 'Draft only. Next step.', origin: 'draft', source: 'docs/design/messages.draft.json' });
-    expect(Object.keys(table.codes)).toEqual(['auth_expired', 'screen_only']);
-  });
+  run(
+    {
+      [`${ERRORS}/auth.ts`]: catalogue('auth_expired'),
+      [`${ERRORS}/auth.messages.json`]: json({ auth_expired: entry('From the fragment.') }),
+      'docs/design/messages.draft.json': json({
+        auth_expired: entry('From the draft.'),
+        screen_only: entry('Draft only.'),
+      }),
+    },
+    (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect(res.status).toBe(0);
+      const table = JSON.parse(read(dir, TABLE));
+      expect(table.codes.auth_expired).toEqual({
+        message: 'From the fragment.',
+        next_step: 'From the fragment. Next step.',
+        origin: 'fragment',
+        source: `${ERRORS}/auth.messages.json`,
+      });
+      expect(table.codes.screen_only).toEqual({
+        message: 'Draft only.',
+        next_step: 'Draft only. Next step.',
+        origin: 'draft',
+        source: 'docs/design/messages.draft.json',
+      });
+      expect(Object.keys(table.codes)).toEqual(['auth_expired', 'screen_only']);
+    },
+  );
 });
 
 test('the output is byte stable and does not depend on the order of the entries in the inputs', () => {
   const a = { b_code: entry('B.'), a_code: entry('A.') };
   const b = { a_code: entry('A.'), b_code: entry('B.') };
-  const files = (messages) => ({ [`${ERRORS}/x.ts`]: catalogue('a_code', 'b_code'), [`${ERRORS}/x.messages.json`]: json(messages) });
+  const files = (messages) => ({
+    [`${ERRORS}/x.ts`]: catalogue('a_code', 'b_code'),
+    [`${ERRORS}/x.messages.json`]: json(messages),
+  });
   const first = run(files(a), (dir) => (gen('messages.mjs', dir), read(dir, TABLE)));
-  const second = run(files(b), (dir) => (gen('messages.mjs', dir), gen('messages.mjs', dir), read(dir, TABLE)));
+  const second = run(
+    files(b),
+    (dir) => (gen('messages.mjs', dir), gen('messages.mjs', dir), read(dir, TABLE)),
+  );
   expect(second).toBe(first);
 });
 
 test('a code of an existing catalogue file with no entry in its fragment fails and names the code, a draft entry does not help', () => {
-  run({
-    [`${ERRORS}/auth.ts`]: catalogue('auth_expired', 'auth_blocked'),
-    [`${ERRORS}/auth.messages.json`]: json({ auth_expired: entry('Expired.') }),
-    'docs/design/messages.draft.json': json({ auth_blocked: entry('Blocked, from the draft.') }),
-  }, (dir) => {
-    const res = gen('messages.mjs', dir);
-    expect(res.status).not.toBe(0);
-    expect(res.err).toContain('auth_blocked');
-    expect(res.err).not.toContain('auth_expired');
-  });
+  run(
+    {
+      [`${ERRORS}/auth.ts`]: catalogue('auth_expired', 'auth_blocked'),
+      [`${ERRORS}/auth.messages.json`]: json({ auth_expired: entry('Expired.') }),
+      'docs/design/messages.draft.json': json({ auth_blocked: entry('Blocked, from the draft.') }),
+    },
+    (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('auth_blocked');
+      expect(res.err).not.toContain('auth_expired');
+    },
+  );
 });
 
 test('a catalogue file with no fragment at all fails for each of its codes', () => {
@@ -62,14 +88,20 @@ test('a catalogue file with no fragment at all fails for each of its codes', () 
 });
 
 test('a fragment that names a code its catalogue file does not define fails and names the code', () => {
-  run({
-    [`${ERRORS}/auth.ts`]: catalogue('auth_expired'),
-    [`${ERRORS}/auth.messages.json`]: json({ auth_expired: entry('Expired.'), auth_ghost: entry('Ghost.') }),
-  }, (dir) => {
-    const res = gen('messages.mjs', dir);
-    expect(res.status).not.toBe(0);
-    expect(res.err).toContain('auth_ghost');
-  });
+  run(
+    {
+      [`${ERRORS}/auth.ts`]: catalogue('auth_expired'),
+      [`${ERRORS}/auth.messages.json`]: json({
+        auth_expired: entry('Expired.'),
+        auth_ghost: entry('Ghost.'),
+      }),
+    },
+    (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('auth_ghost');
+    },
+  );
 });
 
 test('a fragment without a catalogue file, an empty message and a code declared twice fail', () => {
@@ -78,26 +110,34 @@ test('a fragment without a catalogue file, an empty message and a code declared 
     expect(res.status).not.toBe(0);
     expect(res.err).toContain('orphan.messages.json');
   });
-  run({
-    [`${ERRORS}/auth.ts`]: catalogue('auth_expired'),
-    [`${ERRORS}/auth.messages.json`]: json({ auth_expired: { message: '', next_step: 'Do it.' } }),
-  }, (dir) => {
-    const res = gen('messages.mjs', dir);
-    expect(res.status).not.toBe(0);
-    expect(res.err).toContain('auth_expired');
-  });
-  run({
-    [`${ERRORS}/one.ts`]: catalogue('shared_code'),
-    [`${ERRORS}/one.messages.json`]: json({ shared_code: entry('One.') }),
-    [`${ERRORS}/two.ts`]: catalogue('shared_code'),
-    [`${ERRORS}/two.messages.json`]: json({ shared_code: entry('Two.') }),
-  }, (dir) => {
-    const res = gen('messages.mjs', dir);
-    expect(res.status).not.toBe(0);
-    expect(res.err).toContain('shared_code');
-    expect(res.err).toContain('one.ts');
-    expect(res.err).toContain('two.ts');
-  });
+  run(
+    {
+      [`${ERRORS}/auth.ts`]: catalogue('auth_expired'),
+      [`${ERRORS}/auth.messages.json`]: json({
+        auth_expired: { message: '', next_step: 'Do it.' },
+      }),
+    },
+    (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('auth_expired');
+    },
+  );
+  run(
+    {
+      [`${ERRORS}/one.ts`]: catalogue('shared_code'),
+      [`${ERRORS}/one.messages.json`]: json({ shared_code: entry('One.') }),
+      [`${ERRORS}/two.ts`]: catalogue('shared_code'),
+      [`${ERRORS}/two.messages.json`]: json({ shared_code: entry('Two.') }),
+    },
+    (dir) => {
+      const res = gen('messages.mjs', dir);
+      expect(res.status).not.toBe(0);
+      expect(res.err).toContain('shared_code');
+      expect(res.err).toContain('one.ts');
+      expect(res.err).toContain('two.ts');
+    },
+  );
 });
 
 test('with no catalogue file and no draft the table is empty and the check passes after generation', () => {
