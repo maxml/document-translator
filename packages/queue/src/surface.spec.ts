@@ -61,7 +61,8 @@ describe('repository', () => {
     expect(result.violations).toEqual([]);
     const matches: string[] = [];
     for (const rel of walk(ROOT)) {
-      if (isTestFile(rel) || rel === 'packages/queue/bin/check-surface.mjs') continue;
+      // Research probes under tools/probes call the library on purpose and ship nothing.
+      if (isTestFile(rel) || rel === 'packages/queue/bin/check-surface.mjs' || rel.startsWith('tools/probes/')) continue;
       const source = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       if (/^\s*(?:import|export)\b[^;]*?['"]pg-boss(?:\/[^'"]*)?['"]/m.test(source) ||
         /\brequire\(\s*['"]pg-boss(?:\/[^'"]*)?['"]/.test(source) ||
@@ -129,6 +130,11 @@ describe('build check', () => {
     {
       name: 'ignores node_modules',
       files: { 'node_modules/foo/x.ts': "import PgBoss from 'pg-boss';" },
+      expected: [],
+    },
+    {
+      name: 'ignores research probes',
+      files: { 'tools/probes/queue-transaction/db.mjs': "import PgBoss from 'pg-boss';" },
       expected: [],
     },
     {
