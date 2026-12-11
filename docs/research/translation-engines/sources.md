@@ -2,6 +2,10 @@
 
 Every page was opened on 2026-12-10 unless a row says otherwise. A row lists what the report takes from the page. Quotes are short and verbatim. "Not confirmed" in the report means the page could not be opened or does not say.
 
+## Sources
+
+The tables below list every page the report uses, grouped by what the page is about.
+
 ## Self-hosted engines
 
 | Source | What the report takes from it |

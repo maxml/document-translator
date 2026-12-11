@@ -102,6 +102,10 @@ Image 660 MB. With the three languages loaded the container needed 111 s to beco
 
 Post-editing machine translation with a language model can improve it, and it needs guards. A study of GPT-4 post-editing reports that it "could produce hallucinated edits, thereby urging caution". A terminology study reports that refinement "can further improve terminology recall". Document-level neural translation is reported to still struggle with "context consistency, tense, and pronoun resolution". Terminology, numbers, markup and placeholders are better enforced by deterministic validators that the improvement stage calls as tools than by prompting alone. Links are in [sources.md](sources.md).
 
+## Sources
+
+Every page used, with its fetch date and what the report takes from it, is listed in [sources.md](sources.md).
+
 ## What would make us revisit
 
 A larger sample on which Bergamot (or another engine) keeps tables and numbers better than LibreTranslate, a licence or maintenance change in LibreTranslate, or a hosted engine whose use is approved with a key.
