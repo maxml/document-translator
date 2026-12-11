@@ -176,6 +176,28 @@ Two decisions about the spec text. A6 says the application role is refused every
 
 Open: none for the database layer.
 
+### Accounts, sessions and the administrator role
+
+Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.
+
+One function decides who is calling: `Auth.resolvePrincipal(token, audience)`. It hashes the token, finds the session, refuses an expired session or one of the other audience, and checks the block state of the account. `blockCheckIntervalMs` (default 0) bounds how long a negative answer may be cached; a block is never cached, so a lifted block is seen at once and a block is seen on the next check. A database error is never read as permission: the guard turns anything that is not an `AuthError` into 401.
+
+The API applies it through one global guard (`APP_GUARD`) that is default-deny. A route is public only if `METHOD pattern` is in `PUBLIC_ROUTES` (health, registration and the two sign-in routes), matched on the route pattern, not on the raw URL. A new controller route therefore needs a session without its author doing anything, and a test walks the route table to prove it. The guard also holds the origin rule: a request that carries a session cookie from an origin other than the configured one of that audience is refused with 403 `origin_not_allowed` before the session is looked at, and the CORS response headers are stripped from that answer.
+
+The role is read from the database on every administrator check. `bindPrincipal` records the role reader of a principal in a `WeakMap` outside the object, and `requireAdministrator` reads the role through it each time, so a demoted administrator loses access on the next call although the session is still valid, and a hand-built object with `role: 'admin'` is refused because it has no reader. Administrator sign-in checks the password first and the role second, so the answer does not tell a stranger which emails are administrators.
+
+Owned queries (`getJob`, `listJobs`, `listDocuments`, `listJobEvents`) take the account id as a required first argument and put it in the WHERE clause; a job id alone cannot read a row. Another account's job is "not found", never "forbidden".
+
+Sign-in is rate limited per account and per address in a sliding window with an injected clock, and the check runs before the password is hashed or compared, so a locked account costs no password work. Passwords are hashed with scrypt; an unknown email is checked against a dummy hash so the two failures take the same time and give the same error.
+
+The first administrator is created by `create_first_admin(email, password_hash)`, a `SECURITY DEFINER` function that takes an advisory lock, returns nothing if any administrator exists and inserts otherwise. `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` are read once at start; both absent logs one line and creates nothing. The repository ships no default password: `.env.example` has the two names empty and `compose/api.yml` does not repeat them (they arrive through `env_file`).
+
+The application role has column-level grants only: it reads `accounts`, inserts `id, email, password_hash, created_at` and cannot write `role` or `blocked_at`; it reads, inserts and deletes `sessions` and cannot update one, so an audience cannot be changed after the fact. Promotion, demotion and blocking are done by the migrator or by an operator, not by the API. The grants name the role through `public.dt_app_role()` like the core migrations.
+
+The old `/api/auth/*` routes and the legacy session guard of the placeholder module are removed; the routes are `/auth/register`, `/auth/session` and `/admin/session` with the cookies `dt_user_session` and `dt_admin_session`. The legacy `custom.ts` of the auth package stays, because its own unit tests still cover it. Two legacy API tests that used the old routes (`server.test.ts`, `accounts-require-session.test.ts`) were rewritten to use a fake `Auth` and the new cookie, and `registration-claim.test.ts` was removed with the code it tested.
+
+The mutation of removing the advisory lock from `create_first_admin` survived the concurrency test of the ticket, because four starts hash their passwords for different times and rarely meet inside the function. `first-admin-lock.int.spec.ts` holds the lock from another connection and shows the function waits; with the lock removed that test fails.
+
 ### Branding and the interface
 
 Branding without the company's files. The interface looks like it belongs to Stark through one tokens file, `packages/ui/src/tokens/tokens.ts`, and ships nothing the company has not licensed to us. The company's terms reserve its name, marks, logo and "look and feel" and the site publishes no brand guide, so the tokens are our own choice informed by what its public pages showed on 2026-12-10 (a dark default, a neutral palette, pill buttons, 16px cards). There is no logo file: the name is text, and the footer says "Not affiliated with Stark Future". The report with its sources is `docs/research/branding/branding-research.md`, the observations and our choices are separated in `docs/design/brand.md`.
