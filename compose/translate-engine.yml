@@ -1,2 +1,21 @@
-# Empty on purpose: the ticket that records the translation engine fills this fragment.
-services: {}
+# The engine runs unmodified in its own container; the base image is pinned by digest.
+# Language models are baked in at build time, so the container needs no route out.
+services:
+  translate-engine:
+    build:
+      context: ../services/translate-engine
+      args:
+        BASE_IMAGE: libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2
+    restart: unless-stopped
+    labels:
+      health.probe: 'http://translate-engine:5000/health'
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:5000/health", timeout=3)'
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
