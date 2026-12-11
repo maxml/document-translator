@@ -1,9 +1,16 @@
-# Placeholder: the migration step takes this file over and replaces the image and the command.
+# The migration step: applies the migrations as the migrator role, then runs the seed loaders.
 # The API and the worker wait for this service to complete successfully.
 services:
   migrate:
-    image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
-    command: ['true']
+    image: document-translator-migrate
+    build:
+      context: ..
+      dockerfile: packages/db/Dockerfile
+    env_file:
+      - path: ../.env.example
+      - path: ../.env
+        required: false
+    command: ['sh', '-c', 'DATABASE_URL="postgres://$${MIGRATOR_DB_USER}:$${MIGRATOR_DB_PASSWORD}@$${DB_HOST}:$${DB_PORT}/$${POSTGRES_DB}" exec node bin/migrate.mjs']
     restart: 'no'
     depends_on:
       postgres:
@@ -11,7 +18,7 @@ services:
     labels:
       health.probe: one-shot
     healthcheck:
-      test: ['CMD', 'true']
+      test: ['CMD', 'test', '-f', '/app/bin/migrate.mjs']
       interval: 5s
       timeout: 3s
       retries: 3

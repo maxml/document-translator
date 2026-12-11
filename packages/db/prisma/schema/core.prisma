@@ -15,7 +15,7 @@ model Job {
   lowConfidence        Boolean  @default(false) @map("low_confidence")
   lowConfidenceCount   Int      @default(0) @map("low_confidence_count")
   deadlineAt           DateTime @map("deadline_at") @db.Timestamptz(6)
-  eventSeq             Int      @default(0) @map("event_seq")
+  eventSeq             Int      @default(dbgenerated("0")) @map("event_seq")
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   document             Document?
   events               JobEvent[]

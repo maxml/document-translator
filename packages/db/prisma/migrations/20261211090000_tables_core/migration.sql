@@ -30,11 +30,11 @@ CREATE TABLE jobs (
   CONSTRAINT jobs_source_kind_check CHECK ((upload_content_hash IS NOT NULL) <> (youtube_video_id IS NOT NULL)),
   CONSTRAINT jobs_youtube_caption_kind_check CHECK (
     (youtube_video_id IS NULL AND youtube_caption_kind IS NULL)
-    OR (youtube_video_id IS NOT NULL AND youtube_caption_kind IN ('manual', 'automatic'))
+    OR (youtube_video_id IS NOT NULL AND youtube_caption_kind IS NOT NULL AND youtube_caption_kind IN ('manual', 'automatic'))
   ),
   CONSTRAINT jobs_source_language_origin_check CHECK (
     (source_language IS NULL AND source_language_origin IS NULL)
-    OR (source_language IS NOT NULL AND source_language_origin IN ('user', 'detected'))
+    OR (source_language IS NOT NULL AND source_language_origin IS NOT NULL AND source_language_origin IN ('user', 'detected'))
   ),
   CONSTRAINT jobs_counts_check CHECK (improved_blocks >= 0 AND low_confidence_count >= 0 AND event_seq >= 0)
 );
