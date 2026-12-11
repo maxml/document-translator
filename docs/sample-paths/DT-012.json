@@ -1,0 +1,6 @@
+{
+  "ticket": "DT-012",
+  "paths": [
+    "tools/probes/unit-size/samples"
+  ]
+}
