@@ -1,12 +1,13 @@
 /** Integration config of the worker app: a throwaway PostgreSQL (the database package starts it) and real child processes. */
 const path = require('node:path');
 
-const db = path.resolve(__dirname, '../../packages/db');
-const queue = path.resolve(__dirname, '../../packages/queue');
+const db = path.resolve(__dirname, '../../../packages/db');
+const queue = path.resolve(__dirname, '../../../packages/queue');
 
 /** @type {import('jest').Config} */
 module.exports = {
-  transform: { '^.+\\.(t|j|mj)sx?$': ['@swc/jest', require('../../packages/testing/swc-options.cjs')] },
+  rootDir: path.resolve(__dirname, '..'),
+  transform: { '^.+\\.(t|j|mj)sx?$': ['@swc/jest', require('../../../packages/testing/swc-options.cjs')] },
   transformIgnorePatterns: [],
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
