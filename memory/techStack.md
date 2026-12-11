@@ -154,6 +154,8 @@ Package: worker
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
 | @nestjs/platform-fastify | ^12.6.3 | runtime |
@@ -239,6 +241,29 @@ Package: @document-translator/logger
 | pino | ^10.4.0 | runtime |
 | ts-jest | ^29.4.15 | development |
 | typescript | ~6.0.3 | development |
+
+## packages/memo
+
+Package: @document-translator/memo
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+
+## packages/queue
+
+Package: @document-translator/queue
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+| pg-boss | 12.41.0 | runtime |
 
 ## packages/shared-types
 
