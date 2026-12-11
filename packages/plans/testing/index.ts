@@ -71,14 +71,8 @@ export async function startPlansFixture(): Promise<PlansFixture> {
       // each cleanup step ignores its own error
     }
   };
-  let plans: Plans;
-  try {
-    plans = need('createPlans')({ databaseUrl: db.appUrl });
-  } catch (e) {
-    await quiet(() => admin.end());
-    await quiet(() => db.drop());
-    throw e;
-  }
+  // Created on first use, so a missing package fails only the tests that read through it.
+  let plansInstance: Plans | undefined;
 
   const insertJobRow = async (
     client: pg.Client,
@@ -100,7 +94,10 @@ export async function startPlansFixture(): Promise<PlansFixture> {
   return {
     db,
     admin,
-    plans,
+    get plans(): Plans {
+      plansInstance ??= need('createPlans')({ databaseUrl: db.appUrl }) as Plans;
+      return plansInstance;
+    },
     async newAccount(planName?: string): Promise<string> {
       const id = randomUUID();
       await ensureAccount(admin, id);
@@ -141,7 +138,7 @@ export async function startPlansFixture(): Promise<PlansFixture> {
     },
     async stop(): Promise<void> {
       for (const c of clients) await quiet(() => c.end());
-      await quiet(() => plans.close());
+      if (plansInstance) await quiet(() => plansInstance!.close());
       await quiet(() => admin.end());
       await quiet(() => db.drop());
     },
