@@ -49,7 +49,7 @@ describe('every route of the admin audience refuses an administrator whose store
   let f: ApiFixture;
 
   beforeAll(async () => {
-    f = await startApiFixture({ authOptions: { blockCheckIntervalMs: 0 } });
+    f = await startApiFixture({ authOptions: { blockCheckIntervalMs: 0, loginRate: { perAccount: 1000, perAddress: 10000, windowMs: 900000 } } });
   });
   afterAll(async () => {
     await f.stop();
@@ -59,9 +59,8 @@ describe('every route of the admin audience refuses an administrator whose store
     const routes = routeTable(f).filter(
       (r) => !r.path.startsWith('/docs') && !PUBLIC_PAIRS.has(`${r.method} ${r.path}`) && r.path !== '/mcp' && !r.path.startsWith('/mcp/'),
     );
-    const adm = await newAccount(f, { role: 'admin' });
-    const admin = await webSignIn(f, adm, 'admin');
-    const hit = (r: { method: string; path: string }) =>
+    type R = { method: string; path: string };
+    const hit = (r: R, admin: string) =>
       call(f, {
         method: r.method,
         url: concrete(r.path),
@@ -69,20 +68,26 @@ describe('every route of the admin audience refuses an administrator whose store
         cookies: { admin },
       });
 
-    // Which routes belong to the admin audience is read from the running app: they do not answer 401 to an admin session.
-    const adminRoutes = [];
+    // Which routes belong to the admin audience is read from the running app: they do not answer 401 to an admin
+    // session. Each route gets its own administrator and session, because a sign-out route ends the session it is given.
+    const adminRoutes: Array<{ route: R; account: Awaited<ReturnType<typeof newAccount>>; admin: string }> = [];
     for (const r of routes) {
-      if ((await hit(r)).status !== 401) adminRoutes.push(r);
+      const account = await newAccount(f, { role: 'admin' });
+      const admin = await webSignIn(f, account, 'admin');
+      if ((await hit(r, admin)).status !== 401) {
+        const fresh = await newAccount(f, { role: 'admin' });
+        adminRoutes.push({ route: r, account: fresh, admin: await webSignIn(f, fresh, 'admin') });
+      }
     }
-    expect(adminRoutes.map((r) => `${r.method} ${r.path}`)).toEqual(
-      expect.arrayContaining(['GET /walk-probe/read', 'POST /walk-probe/write', 'DELETE /walk-probe/item', 'GET /admin/me']),
+    expect(adminRoutes.map(({ route }) => `${route.method} ${route.path}`)).toEqual(
+      expect.arrayContaining(['GET /walk-probe/read', 'POST /walk-probe/write', 'DELETE /walk-probe/item', 'GET /admin/me', 'DELETE /admin/session']),
     );
 
-    await setAccount(f, adm.accountId, { role: 'user' });
     const failures: string[] = [];
-    for (const r of adminRoutes) {
-      const res = await hit(r);
-      if (res.status !== 403 || res.json?.code !== 'admin_role_required') failures.push(`${r.method} ${r.path} -> ${res.status}`);
+    for (const { route, account, admin } of adminRoutes) {
+      await setAccount(f, account.accountId, { role: 'user' });
+      const res = await hit(route, admin);
+      if (res.status !== 403 || res.json?.code !== 'admin_role_required') failures.push(`${route.method} ${route.path} -> ${res.status}`);
     }
     expect(failures).toEqual([]);
   }, 60000);
