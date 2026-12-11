@@ -87,7 +87,7 @@ function readWriteConflict(error: unknown): boolean {
   // Raw driver error (node-postgres), directly or one level down.
   if (!isObject(error)) return false;
   if (error.code === SQLSTATE_SERIALIZATION_FAILURE) return true;
-  return isObject(error.cause) && error.cause.code === SQLSTATE_SERIALIZATION_FAILURE;
+  return isObject(error.cause) && dbCodeOf(error.cause) === SQLSTATE_SERIALIZATION_FAILURE;
 }
 
 function readTransient(error: unknown): TransientDatabaseError | undefined {

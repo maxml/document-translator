@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
-import { PrismaClient } from '../generated/prisma/client';
+import { Prisma, PrismaClient } from '../generated/prisma/client';
 import { DB_POOL_SIZE, DB_SESSION_TIME_ZONE } from './config';
 
 export type DbClient = PrismaClient;
@@ -62,6 +62,33 @@ class VoidSafePool extends pg.Pool {
   }
 }
 
+// Map a driver adapter serialization conflict to the documented P2034 error.
+function rethrowConflict(error: unknown): never {
+  if (typeof error === 'object' && error !== null) {
+    const { message, cause } = error as { message?: unknown; cause?: unknown };
+    const info = (typeof cause === 'object' && cause !== null ? cause : {}) as {
+      originalCode?: unknown;
+      kind?: unknown;
+    };
+    if (
+      info.originalCode === '40001' ||
+      info.kind === 'TransactionWriteConflict' ||
+      message === 'TransactionWriteConflict'
+    ) {
+      throw new Prisma.PrismaClientKnownRequestError(
+        'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
+        {
+          code: 'P2034',
+          clientVersion: Prisma.prismaVersion.client,
+          meta: { driverAdapterError: error },
+        },
+      );
+    }
+  }
+  // Any other error is rethrown unchanged.
+  throw error;
+}
+
 export function createDbClient(options: DbClientOptions): DbClient {
   const pool = new VoidSafePool({
     connectionString: options.url,
@@ -72,5 +99,25 @@ export function createDbClient(options: DbClientOptions): DbClient {
   // An idle connection killed by the server must not crash the process;
   // the pool drops it and opens a new one.
   pool.on('error', () => undefined);
-  return new PrismaClient({ adapter: new PrismaPg(pool) });
+  const base = new PrismaClient({ adapter: new PrismaPg(pool) });
+  // Proxy: only the $transaction property is wrapped, the rest is bound to base.
+  return new Proxy(base, {
+    get(target, prop) {
+      if (prop === '$disconnect') {
+        // The adapter does not close a pool it was handed, so close it here.
+        return async () => {
+          await target.$disconnect();
+          if (!pool.ending) await pool.end();
+        };
+      }
+      if (prop === '$transaction') {
+        return (...args: unknown[]) =>
+          (target.$transaction as (...a: unknown[]) => Promise<unknown>)
+            .apply(target, args)
+            .catch(rethrowConflict);
+      }
+      const value: unknown = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
