@@ -1,0 +1,6 @@
+stall injected: 3000 ms, once, 5 s into a 20 s run; offered load 50 requests per second (open) or 5 looping users (closed)
+model | max VUs | requests | median ms | p95 ms | max ms | dropped iterations | failed requests
+closed (constant-vus) | 5 | 25223 | 2.6 | 7.12 | 2999.56 | 0 | 0
+open (constant-arrival-rate) | 400 | 1000 | 1.74 | 1993.08 | 2996.78 | 0 | 0
+open, too few virtual users | 10 | 861 | 1.88 | 5.08 | 2998.68 | 140 | 0
+closed p95 7.12 ms, open p95 1993.08 ms: the closed model does not see the stall
