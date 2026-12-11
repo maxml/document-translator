@@ -27,7 +27,7 @@ Chosen option: (A) quarantine state machine with two volumes and a row per uploa
 The receiver creates the row first in state receiving, writes the bytes under the row id, then changes the state to quarantined. A kill at any point leaves either a row with no bytes, which recovery marks abandoned, or bytes found by their row id; bytes can never exist without a row.
 
 ### Verdict before delete
-The verdict and the hash of the inspected bytes are written on the row in one write before bytes of a rejected file are deleted. Rejection of a malicious file and the sender block are one transaction. Every state change writes an audit row in the same transaction, and audit rows are never deleted. A kill between the verdict write and deletion, or between deletion and the state change, recovers to rejected with the block recorded.
+The verdict and the hash of the inspected bytes are written on the row in one write before bytes of a rejected file are deleted. Rejection of a malicious file and the sender block are one transaction. Every state change writes an audit row in the same transaction, and audit rows are never deleted. A kill between the verdict write and deletion, or between deletion and the state change, recovers to rejected with the block recorded. The same order holds when release finds that the bytes changed: the reject_integrity verdict is written first, the bytes are deleted after, and a row in the state releasing with no bytes in either volume is a state the checker names and the machine cannot reach. Recovery handles each row on its own: a row it cannot advance is reported and does not stop the rows after it.
 
 ### Hash binding
 Released bytes are bound to inspected bytes by a SHA-256 stored at inspection. Release copies the bytes, hashes the copy, and compares it with the stored hash. A difference rejects the upload with verdict reject_integrity and does not block the sender.
@@ -48,16 +48,16 @@ Released bytes are bound to inspected bytes by a SHA-256 stored at inspection. R
 - Bad, uploads wait in quarantine when the scanner is unavailable, and recovery and audit handling add implementation work.
 
 ### Measured rows for the choice
-- Q1 A: All 19 scenarios and 13 kill points ended with invariants holding and 0 failures.
+- Q1 A: All 20 scenarios and 14 kill points ended with invariants holding and 0 failures.
 - Q2 A: Kills after-verdict-before-delete and after-delete-before-state both recover to rejected/reject_malware with the sender blocked.
 - Q3 A: A kill after-scan-before-verdict recovers to rejected/reject_malware with the sender blocked.
-- Q4 A: Bytes changed while down end rejected/reject_integrity with the sender not blocked.
-- Q5 A: Scanner down then back ends released/ok after recovery runs again.
+- Q4 A: Bytes changed while down end rejected/reject_integrity with the sender not blocked, also when recovery itself is killed after the verdict is written and before the bytes are deleted (the row says rejected, the bytes are swept on the next recovery).
+- Q5 A: Scanner down then back ends released/ok after recovery runs again; while the scanner is out, uploads wait in quarantine without a verdict.
 - Q8 A: The hand-applied mutations recorded in the research report, deleting bytes before storing the verdict and skipping the release hash comparison, each turned the run red with exit 1.
 
 ### Measured rows against the choice
 - Q6 A: Kills after-rename-before-state, after-bytes-before-rename, mid-bytes, and after-row-before-bytes end abandoned; the sender's upload is dropped and must be sent again.
-- Q7 A: A scanner outage leaves uploads waiting in quarantine without a verdict.
+- Q7 A: A blocked sender's next upload is refused_account_blocked with one row in total and nothing stored; a sender who was blocked cannot send anything until an administrator lifts the block.
 
 ### Exposure to differences not measured
 - D1: exposed (no), because the product keeps bytes on a volume; ticket: DT-050
@@ -90,7 +90,7 @@ Released bytes are bound to inspected bytes by a SHA-256 stored at inspection. R
 ## Questions asked and results
 | Question | Option | Result |
 | --- | --- | --- |
-| Q1: Did invariants hold across the scenarios and kill points? | A | Invariants held in all 19 scenarios and 13 kill points; failures 0. |
+| Q1: Did invariants hold across the scenarios and kill points? | A | Invariants held in all 20 scenarios and 14 kill points; failures 0. |
 | Q2: Was a malicious verdict left without rejection and a block after kills around deletion and the state change? | A | No; both kills end rejected/reject_malware with the sender blocked. |
 | Q3: What happens after a kill following the scan but before the verdict write? | A | Recovery ends rejected/reject_malware with the sender blocked. |
 | Q4: Does a file changed after inspection reach the released volume? | A | No; it ends rejected/reject_integrity and the sender is not blocked. |

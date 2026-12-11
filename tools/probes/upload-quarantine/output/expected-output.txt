@@ -16,5 +16,6 @@ kill after-copy-before-state | process SIGKILL | before recovery releasing/ok, q
 kill after-released-before-quarantine-delete | process SIGKILL | before recovery released/ok, quarantine 1 released 1 | after recovery released/ok, quarantine 0 released 1, sender blocked no | invariants hold
 scanner down, then back | exit 0 | before recovery quarantined/-, quarantine 1 released 0 | after recovery quarantined/-, quarantine 1 released 0, sender blocked no | scanner back, recovery again released/ok, quarantine 0 released 1 | invariants hold
 kill after inspection, bytes changed while down | process SIGKILL | before recovery inspected/ok, quarantine 1 released 0 | after recovery rejected/reject_integrity, quarantine 0 released 0, sender blocked no | invariants hold
+kill after inspection, bytes changed, recovery killed after the verdict | process SIGKILL | before recovery rejected/reject_integrity, quarantine 1 released 1 | after recovery rejected/reject_integrity, quarantine 0 released 0, sender blocked no | invariants hold
 blocked sender uploads again | no kill | answer refused_account_blocked, rows 1, quarantine 0 released 0 | invariants hold
-19 scenarios, 13 kill points, failures 0
+20 scenarios, 14 kill points, failures 0
