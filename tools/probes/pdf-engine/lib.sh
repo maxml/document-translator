@@ -76,6 +76,7 @@ wait_load() {
     log "load average $load is not below $LOAD_LIMIT, waiting"; sleep 20
   done
   log "load average $load"
+  printf '%s\n' "$load" >> "$WORK_DIR/loads"
 }
 
 ensure_images() {
@@ -169,6 +170,17 @@ _engine_go() {  # CID LABEL LIMIT SELECT(1|0) INPUT [ENGINE_ARGS...]
 engine_run() { local cid="$1" label="$2"; shift 2; _engine_go "$cid" "$label" "$ENGINE_TIMEOUT_S" 1 "$@"; }
 engine_run_default() { _engine_go "$1" "$2" 120 0 "$3"; }
 claim_runs() { docker exec "$1" chown -R "$UID_GID" /runs; }
+
+# translated_pages PDF: prints how many pages of the PDF contain Cyrillic letters (the target language is Ukrainian).
+translated_pages() {
+  local pdf="$1" pages p hits n=0
+  pages=$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')
+  for ((p = 1; p <= pages; p++)); do
+    hits=$(pdftotext -f "$p" -l "$p" "$pdf" - | LC_ALL=C.UTF-8 grep -c -P '[\x{0400}-\x{04FF}]' || true)
+    if ((hits > 0)); then n=$((n + 1)); fi
+  done
+  printf '%s\n' "$n"
+}
 
 ascii_only() {
   local f bad=0

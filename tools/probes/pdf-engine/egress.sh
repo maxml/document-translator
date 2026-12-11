@@ -51,6 +51,7 @@ observe open "$net_open"
 
 state=different
 if [ "$(text_sum internal)" = "$(text_sum open)" ] && [ "$(pairs_sum internal)" = "$(pairs_sum open)" ]; then state=identical; fi
+n_int=$(translated_pages "$(mono internal)"); n_open=$(translated_pages "$(mono open)"); row "internal output_translated_pages=$n_int"; row "open output_translated_pages=$n_open"
 mkdir -p "$SAMPLES_DIR/egress"
 cp "$RUNS_DIR/egress-internal/requests.jsonl" "$SAMPLES_DIR/egress/internal-requests.jsonl"
 cp "$RUNS_DIR/egress-open/requests.jsonl" "$SAMPLES_DIR/egress/open-requests.jsonl"
@@ -65,7 +66,9 @@ fail=0
 if [ "$flag" != true ]; then log "internal network flag is not true: $flag"; fail=1; fi
 if [ "${ext_int:-}" != 0 ]; then log "internal run reached external hosts: ${ext_int:-unknown}"; fail=1; fi
 if [ "$state" != identical ]; then log "outputs differ between internal and open runs"; fail=1; fi
+if ((n_int == 0 || n_open == 0)); then log "output was not translated (internal=$n_int open=$n_open)"; fail=1; fi
 require_row "$EGRESS_TXT" '^internal: external_hosts=[0-9]+ output=(identical|different)$' || fail=1
 require_row "$EGRESS_TXT" '^open: external_hosts=[0-9]+ output=(identical|different)$' || fail=1
+require_row "$EGRESS_TXT" '^internal output_translated_pages=[0-9]+$' || fail=1; require_row "$EGRESS_TXT" '^open output_translated_pages=[0-9]+$' || fail=1
 ascii_only "$OUT_DIR"/egress*.txt "$OUT_DIR"/egress-capture-*.jsonl || fail=1
 exit "$fail"
