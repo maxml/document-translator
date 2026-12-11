@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 import { EngineError } from './errors';
 import type { LanguageEntry } from './types';
 
+export function modelsLockChecksum(lockText: string): string {
+  return createHash('sha256').update(lockText, 'utf8').digest('hex');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -43,6 +47,7 @@ export function buildEngineVersion(
   imageDigest: string,
   specVersion: string,
   languages: readonly LanguageEntry[],
+  modelsChecksum?: string,
 ): string {
-  return `${imageDigest}|libretranslate ${specVersion}|models ${languageFingerprint(languages)}`;
+  return `${imageDigest}|libretranslate ${specVersion}|models ${languageFingerprint(languages)}|models.lock ${modelsChecksum ?? 'unpinned'}`;
 }

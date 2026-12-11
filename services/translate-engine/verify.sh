@@ -49,6 +49,46 @@ check_pins() {
   done <<< "$refs"
 }
 
+# Check 2b: every build stage of the Dockerfile starts from the pinned digest.
+check_from() {
+  local file="$1" from_lines line ref expected_from uses_base=0
+  local arg_count arg_line first_from_line arg_number from_number arg_value
+  expected_from='FROM ${BASE_IMAGE}'
+  from_lines="$(grep -E '^[[:space:]]*[Ff][Rr][Oo][Mm][[:space:]]' "$file" || true)"
+  if [[ -z "$from_lines" ]]; then
+    fail "Dockerfile has no FROM line"
+  else
+    while IFS= read -r line; do
+      if [[ "$line" == "$expected_from" ]]; then
+        uses_base=1
+      elif [[ "$line" == FROM\ * ]]; then
+        ref="${line#FROM }"
+        if [[ ! "$ref" =~ $IMAGE_RE ]]; then
+          fail "Dockerfile: FROM line does not use the pinned image digest: $line"
+        fi
+      else
+        fail "Dockerfile: FROM line does not use the pinned image digest: $line"
+      fi
+    done <<< "$from_lines"
+  fi
+
+  if [[ $uses_base -eq 1 ]]; then
+    arg_count="$(grep -cE '^ARG BASE_IMAGE=' "$file" || true)"
+    arg_line="$(grep -nE -m 1 '^ARG BASE_IMAGE=' "$file" || true)"
+    first_from_line="$(grep -nE -m 1 '^[[:space:]]*[Ff][Rr][Oo][Mm][[:space:]]' "$file" || true)"
+    if [[ "$arg_count" -ne 1 ]] || [[ -z "$arg_line" ]] || [[ -z "$first_from_line" ]]; then
+      fail "Dockerfile: BASE_IMAGE must be declared once before FROM with the pinned digest"
+    else
+      arg_number="${arg_line%%:*}"
+      from_number="${first_from_line%%:*}"
+      arg_value="${arg_line#*=}"
+      if [[ "$arg_number" -ge "$from_number" ]] || [[ ! "$arg_value" =~ $IMAGE_RE ]]; then
+        fail "Dockerfile: BASE_IMAGE must be declared once before FROM with the pinned digest"
+      fi
+    fi
+  fi
+}
+
 # Check 3: all digests found in both files are the same one.
 check_digests() {
   local unique
@@ -119,6 +159,7 @@ if check_file "$LOCK"; then L_OK=1; fi
 if check_file "$COMPOSE"; then C_OK=1; fi
 if [[ $D_OK -eq 1 ]]; then
   check_pins "$DOCKERFILE" "Dockerfile"
+  check_from "$DOCKERFILE"
   check_text "$DOCKERFILE" "Dockerfile"
 fi
 if [[ $C_OK -eq 1 ]]; then

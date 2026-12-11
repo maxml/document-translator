@@ -3,8 +3,9 @@ import { EngineError } from './errors';
 import { createHealthProbe } from './health';
 import { assertSignal, createEngineClient } from './http';
 import type { EngineClient } from './http';
+import { withCallDeadline } from './call-deadline';
 import { buildEngineVersion, parseSpecVersion } from './identity';
-import { assertPair, languageNames, parseLanguages } from './languages';
+import { assertPair, parseLanguages } from './languages';
 import { checkAnswer } from './response-check';
 import type { EngineAdapter, EngineAdapterOptions, HealthStatus, TranslateInput } from './types';
 
@@ -62,6 +63,10 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
   if (!/^sha256:[0-9a-f]{64}$/.test(options.imageDigest)) {
     throw new Error('imageDigest must be a sha256 digest');
   }
+  if (options.modelsChecksum !== undefined && !/^[0-9a-f]{64}$/.test(options.modelsChecksum)) {
+    throw new Error('modelsChecksum must be a lower-case sha256 hex string');
+  }
+  const callBudgetMs = options.timeoutMs * (options.retries + 1);
   const now = options.now ?? Date.now;
   const healthProbe = createHealthProbe({
     now,
@@ -71,53 +76,62 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
     translate: async (input, signal) => {
       assertSignal(signal);
       assertTranslateInput(input);
-      const { text, format, source, target, requestId } = input;
-      const languages = parseLanguages(await readJson(client, '/languages', signal));
-      assertPair(languages, source, target);
-      const specVersion = parseSpecVersion(await readJson(client, '/spec', signal));
-      const engineVersion = buildEngineVersion(options.imageDigest, specVersion, languages);
-      const answer = await client.request(
-        {
-          method: 'POST',
-          path: '/translate',
-          body: { q: text, source, target, format },
-          headers: { 'X-Request-Id': requestId },
-        },
-        signal,
-      );
-      if (!isObject(answer) || typeof answer.translatedText !== 'string') {
-        throw new EngineError('engine_bad_output', 'Missing translated text');
-      }
-      const translatedText = answer.translatedText;
-      if (translatedText.trim() === '' && text.trim() !== '') {
-        throw new EngineError('engine_bad_output', 'Empty translated text');
-      }
-      const reason = checkAnswer(text, translatedText, languageNames(languages));
-      if (reason !== undefined) {
-        return { status: 'answer_refused', reason };
-      }
-      return {
-        text: translatedText,
-        engineId: 'libretranslate',
-        engineVersion,
-        billedChars: text.length,
-      };
+      return withCallDeadline(signal, callBudgetMs, async (callSignal) => {
+        const { text, format, source, target, requestId } = input;
+        const languages = parseLanguages(await readJson(client, '/languages', callSignal));
+        assertPair(languages, source, target);
+        const specVersion = parseSpecVersion(await readJson(client, '/spec', callSignal));
+        const engineVersion = buildEngineVersion(
+          options.imageDigest,
+          specVersion,
+          languages,
+          options.modelsChecksum,
+        );
+        const answer = await client.request(
+          {
+            method: 'POST',
+            path: '/translate',
+            body: { q: text, source, target, format },
+            headers: { 'X-Request-Id': requestId },
+          },
+          callSignal,
+        );
+        if (!isObject(answer) || typeof answer.translatedText !== 'string') {
+          throw new EngineError('engine_bad_output', 'Missing translated text');
+        }
+        const translatedText = answer.translatedText;
+        if (translatedText.trim() === '' && text.trim() !== '') {
+          throw new EngineError('engine_bad_output', 'Empty translated text');
+        }
+        const reason = checkAnswer(text, translatedText, languages, format);
+        if (reason !== undefined) {
+          return { status: 'answer_refused', reason };
+        }
+        return {
+          text: translatedText,
+          engineId: 'libretranslate',
+          engineVersion,
+          billedChars: text.length,
+        };
+      });
     },
     detect: async (text, signal) => {
       assertSignal(signal);
       if (text.length < MIN_DETECT_LENGTH) {
         return { status: 'undetermined' };
       }
-      const answer = await client.request(
-        { method: 'POST', path: '/detect', body: { q: text } },
-        signal,
-      );
-      const candidates = parseCandidates(answer);
-      if (candidates.length === 0) {
-        return { status: 'undetermined' };
-      }
-      const languages = parseLanguages(await readJson(client, '/languages', signal));
-      return pickDetected(candidates, languages);
+      return withCallDeadline(signal, callBudgetMs, async (callSignal) => {
+        const answer = await client.request(
+          { method: 'POST', path: '/detect', body: { q: text } },
+          callSignal,
+        );
+        const candidates = parseCandidates(answer);
+        if (candidates.length === 0) {
+          return { status: 'undetermined' };
+        }
+        const languages = parseLanguages(await readJson(client, '/languages', callSignal));
+        return pickDetected(candidates, languages);
+      });
     },
     languages: async (signal) => {
       assertSignal(signal);

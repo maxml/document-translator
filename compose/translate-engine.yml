@@ -7,6 +7,8 @@ services:
       args:
         BASE_IMAGE: libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2
     restart: unless-stopped
+    networks:
+      - engine-internal
     labels:
       health.probe: 'http://translate-engine:5000/health'
     healthcheck:
@@ -19,3 +21,9 @@ services:
       timeout: 5s
       retries: 40
       start_period: 30s
+
+# This network is internal on purpose: Docker gives it no gateway, so there is
+# no route out. Every service that needs the engine must join engine-internal.
+networks:
+  engine-internal:
+    internal: true
