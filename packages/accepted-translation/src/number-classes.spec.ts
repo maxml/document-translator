@@ -160,3 +160,119 @@ describe('a URL inside explicit delimiters keeps every character it holds', () =
     expect(ok('See https://example.org/a! now.', `${HEAD}https://example.org/a${TAIL}`)).toBe(true);
   });
 });
+
+describe('a Markdown link destination is exactly the text between its parentheses', () => {
+  const HEAD = uk('Dyvitsya ');
+  const TAIL = uk(' zaraz.');
+  it('keeps a closing square bracket inside the destination', () => {
+    expect(ok('See [x](https://example.org/a]) now.', `${HEAD}[x](https://example.org/a])${TAIL}`)).toBe(true);
+    expect(ok('See [x](https://example.org/a]) now.', `${HEAD}[x](https://example.org/a)${TAIL}`)).toBe(false);
+    expect(ok('See [x](https://example.org/a) now.', `${HEAD}[x](https://example.org/a])${TAIL}`)).toBe(false);
+  });
+
+  it('keeps balanced parentheses inside the destination and ignores what follows the closing parenthesis', () => {
+    expect(ok('See [x](https://example.org/a_(b)) now.', `${HEAD}[x](https://example.org/a_(b))${TAIL}`)).toBe(true);
+    expect(ok('See [x](https://example.org/a_(b)) now.', `${HEAD}[x](https://example.org/a_b)${TAIL}`)).toBe(false);
+  });
+
+  it('does not read sentence punctuation after the closing parenthesis as part of the URL, in either direction', () => {
+    for (const mark of ['.', ',', '!', '?', ';', ':']) {
+      expect(ok('See [x](https://example.org/a). Next one.', `${HEAD}[x](https://example.org/a)${mark} ${uk('Dali.')}`)).toBe(true);
+      expect(ok(`See [x](https://example.org/a)${mark} Next one.`, `${HEAD}[x](https://example.org/a). ${uk('Dali.')}`)).toBe(true);
+    }
+    expect(ok('See [x](https://example.org/a). Next', `${HEAD}[x](https://example.org/b). ${uk('Dali')}`)).toBe(false);
+  });
+
+  it('strips from a bare URL only trailing sentence punctuation and an unbalanced closing bracket', () => {
+    expect(ok('See (https://example.org/a) now.', `${HEAD}(https://example.org/a)${TAIL}`)).toBe(true);
+    expect(ok('See https://example.org/a_(b) now.', `${HEAD}https://example.org/a_(b).${TAIL}`)).toBe(true);
+    expect(ok('See https://example.org/a_(b) now.', `${HEAD}https://example.org/a_b${TAIL}`)).toBe(false);
+  });
+});
+
+describe('a sign is part of the number across every prefix: currency, decimal separator, whitespace', () => {
+  // Written out literally, not derived from the extractor: [en spelling, uk spelling] of one value.
+  const FORMS: Array<[string, string]> = [['5', '5'], ['.5', ',5'], ['0.5', '0,5'], ['5.25', '5,25']];
+  const SIGNS = ['-', MINUS];
+  const SPACES = ['', ' ', NBSP];
+  const CURRENCIES = ['', '$', '€', '₴'];
+  const directions: Array<{ name: string; pair: [string, string]; source: (n: string) => string; target: (n: string) => string; pick: (f: [string, string]) => [string, string] }> = [
+    { name: 'en to uk', pair: ['en', 'uk'], source: (n) => `Balance: ${n}.`, target: (n) => `${uk('Balans: ')}${n}.`, pick: (f) => [f[0], f[1]] },
+    { name: 'uk to en', pair: ['uk', 'en'], source: (n) => `${uk('Balans: ')}${n}.`, target: (n) => `Balance: ${n}.`, pick: (f) => [f[1], f[0]] },
+  ];
+  for (const direction of directions) {
+    for (const sign of SIGNS) {
+      for (const space of SPACES) {
+        for (const currency of CURRENCIES) {
+          for (const form of FORMS) {
+            const [from, to] = direction.pick(form);
+            const label = `${direction.name}: sign U+${sign.codePointAt(0)!.toString(16)} space U+${(space.codePointAt(0) ?? 0).toString(16)} currency ${JSON.stringify(currency)} number ${from}`;
+            it(`${label}: refuses the lost sign, accepts the kept one`, () => {
+              expect(ok(direction.source(`${sign}${space}${currency}${from}`), direction.target(`${currency}${to}`), direction.pair)).toBe(false);
+              expect(ok(direction.source(`${sign}${space}${currency}${from}`), direction.target(`${sign}${space}${currency}${to}`), direction.pair)).toBe(true);
+              expect(ok(direction.source(`${currency}${sign}${from}`), direction.target(`${currency}${to}`), direction.pair)).toBe(false);
+              expect(ok(direction.source(`${currency}${sign}${from}`), direction.target(`${currency}${sign}${to}`), direction.pair)).toBe(true);
+            });
+          }
+        }
+      }
+    }
+  }
+
+  it('pins the reported reproductions literally', () => {
+    expect(ok('Balance: -$5.', `${uk('Balans: ')}$5.`)).toBe(false);
+    expect(ok(`Temperature: ${MINUS}.5 ${'°'}C.`, `${uk('Temperatura: ')}.5 ${'°'}C.`)).toBe(false);
+    expect(ok(`Temperature: -.5 ${'°'}C.`, `${uk('Temperatura: ')},5 ${'°'}C.`)).toBe(false);
+    expect(ok(`Temperature: -.5 ${'°'}C.`, `${uk('Temperatura: ')}-,5 ${'°'}C.`)).toBe(true);
+    expect(ok('Balance: $-10.00.', `${uk('Balans: ')}$10,00.`)).toBe(false);
+    expect(ok('Balance: $-10.00.', `${uk('Balans: ')}$-10,00.`)).toBe(true);
+  });
+
+  it('keeps a hyphen directly after a letter or digit as a hyphen, not a sign', () => {
+    expect(ok('Range 10-20 and ISO-9001 and x-5.', `${uk('Diapazon')} 10-20 ${uk('i')} ISO-9001 ${uk('i')} x-5.`)).toBe(true);
+    expect(ok('Range 10-20 items.', `${uk('Diapazon')} 10-30 ${uk('elementiv.')}`)).toBe(false);
+  });
+});
+
+describe('numbers match by an exact maximum matching', () => {
+  const review = {
+    source: [...Array(6).fill('234'), ...Array(7).fill('0.234')].join(' and '),
+    target: ['0.234', ...Array(6).fill('0,234'), ...Array(6).fill('234')].join(` ${uk('ta')} `),
+  };
+
+  it('accepts the 13-number faithful translation of the review, in several orders', () => {
+    expect(ok(review.source, review.target)).toBe(true);
+    const reversed = [...Array(7).fill('0.234'), ...Array(6).fill('234')].join(' and ');
+    expect(ok(reversed, review.target)).toBe(true);
+    const shuffledTarget = [...Array(6).fill('234'), ...Array(6).fill('0,234'), '0.234'].join(` ${uk('ta')} `);
+    expect(ok(review.source, shuffledTarget)).toBe(true);
+  });
+
+  it('still refuses a dropped, an added and a changed number of that document', () => {
+    expect(ok(review.source, review.target.replace(' ' + uk('ta') + ' 234', ''))).toBe(false);
+    expect(ok(review.source, `${review.target} ${uk('ta')} 234`)).toBe(false);
+    expect(ok(review.source, review.target.replace('0,234', '0,235'))).toBe(false);
+    expect(ok(review.source, review.target.replace('0.234', '0,235'))).toBe(false);
+  });
+
+  it('finishes a 200-number document under 200 ms, faithful and corrupted', () => {
+    const wholes = Array.from({ length: 100 }, (_, k) => String(1000 + k));
+    const decimals = Array.from({ length: 100 }, (_, k) => `${k + 1}.5`);
+    const source = `Items: ${[...wholes, ...decimals].join(', ')}.`;
+    const target = `${uk('Pozytsiyi: ')}${[...wholes, ...decimals.map((d) => d.replace('.', ','))].join('; ')}.`;
+    const dropped = `${uk('Pozytsiyi: ')}${[...wholes.slice(1), ...decimals.map((d) => d.replace('.', ','))].join('; ')}.`;
+    const same = Array(200).fill('7');
+    const sameSource = `Items: ${same.join(', ')}.`;
+    const sameTarget = `${uk('Pozytsiyi: ')}${same.join('; ')}.`;
+    const sameBroken = `${uk('Pozytsiyi: ')}${[...same.slice(1), '8'].join('; ')}.`;
+    const started = Date.now();
+    expect(ok(source, target)).toBe(true);
+    expect(ok(source, dropped)).toBe(false);
+    expect(ok(sameSource, sameTarget)).toBe(true);
+    expect(ok(sameSource, sameBroken)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(200 * 4);
+    const single = Date.now();
+    expect(ok(source, target)).toBe(true);
+    expect(Date.now() - single).toBeLessThan(200);
+  });
+});

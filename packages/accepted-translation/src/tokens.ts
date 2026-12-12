@@ -101,21 +101,22 @@ function blankAll(text: string, pattern: RegExp, into: string[], pick?: (m: RegE
 
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
 
-/** What may stand before a hyphen-minus for it to be a sign: the start, whitespace, an opening bracket, a quote or an operator. */
-const HYPHEN_SIGN_PREDECESSOR = /[\s([{<>=+*/,;:|"'«“‘]/u;
+/** What may stand between a sign and the first digit of its number: whitespace, a currency symbol, a decimal separator. */
+const SIGN_PREFIX = /^[\s\p{Sc}.,]$/u;
+const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
 
 /**
- * The position of the sign of the number whose first digit is at `digit`, or -1. The sign may be separated from the
- * digits by any run of whitespace. U+2212 is always a sign of the number that follows it, also after a letter
- * (`x−10`); a hyphen-minus is a sign only at the start or after whitespace, an opening bracket or an operator,
- * so a range (`10-20`), an identifier (`ISO-9001`) and a compound (`10-minute`) keep their hyphen.
+ * The position of the sign of the number whose first digit is at `digit`, or -1. One rule: a number token is
+ * `[sign][prefix]*[digits or .digits]`, the sign is `-` or U+2212, and between the sign and the first digit only
+ * whitespace, currency symbols and decimal separators may stand. The sign belongs to the token's value. The one
+ * exception: a hyphen-minus directly after a letter or digit is a range or compound hyphen (`10-20`, `ISO-9001`).
  */
 function signPosition(text: string, digit: number): number {
   let p = digit - 1;
-  while (p >= 0 && /\s/u.test(text[p]!)) p--;
+  while (p >= 0 && SIGN_PREFIX.test(text[p]!)) p--;
   const ch = text[p];
   if (ch === String.fromCodePoint(0x2212)) return p;
-  if (ch === '-' && (p === 0 || HYPHEN_SIGN_PREDECESSOR.test(text[p - 1]!))) return p;
+  if (ch === '-' && !(p > 0 && LETTER_OR_DIGIT.test(text[p - 1]!))) return p;
   return -1;
 }
 
@@ -134,9 +135,21 @@ export function scanNumbers(text: string, convention: NumberConvention | undefin
     const signAt = signPosition(text, i);
     const signed = signAt >= 0;
     const sign = signed ? '-' : '';
-    const start = signed ? signAt : i;
+    let start = signed ? signAt : i;
     let j = i;
     while (isDigit(text[j])) j++;
+    // A leading decimal (`.5`, `,5`): the decimal separator right before the digits, itself not after a letter or digit.
+    const separator = text[i - 1];
+    const leading =
+      (convention === undefined ? separator === '.' || separator === ',' : separator === convention.decimal) && !(i >= 2 && LETTER_OR_DIGIT.test(text[i - 2]!));
+    if (leading) {
+      if (!signed) start = i - 1;
+      const fraction = text.slice(i, j).replace(/0+$/, '');
+      const value = convention === undefined ? text.slice(i - 1, j) : fraction === '' ? '0' : `0.${fraction}`;
+      found.push({ value: sign + value, raw: text.slice(start, j), start, end: j });
+      i = j;
+      continue;
+    }
     if (convention === undefined) {
       while ((text[j] === '.' || text[j] === ',') && isDigit(text[j + 1])) {
         j++;
@@ -173,21 +186,63 @@ export function scanNumbers(text: string, convention: NumberConvention | undefin
 const count = (text: string, ch: string): number => text.split(ch).length - 1;
 
 /**
- * Drops sentence punctuation from the end of a URL; a closing bracket stays when the URL itself opened it. A URL the
- * text delimits explicitly (an autolink `<...>`) is kept exactly; one that opens a Markdown link target `](...)` loses
- * only the closing parenthesis of the link and keeps its own last characters.
+ * A bare URL in prose loses only trailing `.,;:!?` and an unbalanced closing bracket; a URL the text delimits
+ * explicitly (an autolink `<...>`) is kept exactly. A Markdown link target is read by `blankLinkDestinations`.
  */
 function urlWithoutSentenceEnd(url: string, before: string, after: string): string {
   if (before.endsWith('<') && after === '>') return url;
   let end = url;
-  const punctuation = before !== '](';
   for (;;) {
     const last = end[end.length - 1];
-    if (punctuation && last !== undefined && '.,;:!?'.includes(last)) end = end.slice(0, -1);
+    if (last !== undefined && '.,;:!?'.includes(last)) end = end.slice(0, -1);
     else if (last === ')' && count(end, ')') > count(end, '(')) end = end.slice(0, -1);
     else if (last === ']' && count(end, ']') > count(end, '[')) end = end.slice(0, -1);
     else return end;
   }
+}
+
+const URL_START = /^(?:https?:\/\/|www\.)/i;
+
+/**
+ * The destination of a Markdown link `[..](dest)` by the CommonMark rules: `<...>` up to the closing `>`, otherwise
+ * the characters up to the first whitespace or the closing parenthesis that no `(` inside opened; a backslash escapes
+ * the next character. The destination is the URL exactly: nothing stripped, nothing added, and whatever stands after
+ * the closing parenthesis (sentence punctuation included) is outside it. Returns the destination range or undefined.
+ */
+function linkDestination(text: string, open: number): { from: number; to: number } | undefined {
+  if (text[open] === '<') {
+    for (let k = open + 1; k < text.length && text[k] !== '\n'; k++) {
+      if (text[k] === '\\') k++;
+      else if (text[k] === '>') return { from: open + 1, to: k };
+    }
+    return undefined;
+  }
+  let depth = 0;
+  for (let k = open; k < text.length; k++) {
+    const ch = text[k]!;
+    if (ch === '\\') k++;
+    else if (/\s/u.test(ch)) return depth === 0 && k > open ? { from: open, to: k } : undefined;
+    else if (ch === '(') depth++;
+    else if (ch === ')') {
+      if (depth === 0) return k > open ? { from: open, to: k } : undefined;
+      depth--;
+    }
+  }
+  return undefined;
+}
+
+/** Records and blanks the URL destinations of Markdown links, so the prose rules never see them. */
+function blankLinkDestinations(text: string, into: string[]): string {
+  let out = text;
+  for (let at = out.indexOf(']('); at >= 0; at = out.indexOf('](', at + 2)) {
+    const range = linkDestination(out, at + 2);
+    if (range === undefined) continue;
+    const destination = out.slice(range.from, range.to);
+    if (!URL_START.test(destination)) continue;
+    into.push(destination);
+    out = out.slice(0, range.from) + blank(destination) + out.slice(range.to);
+  }
+  return out;
 }
 
 function markdownMarkers(text: string): string[] {
@@ -229,6 +284,7 @@ export function extractTokens(text: string, convention: NumberConvention | undef
   const units: string[] = [];
   let work = blankAll(text, CODE_SPAN, code);
   const markdown = markdownMarkers(work);
+  work = blankLinkDestinations(work, urls);
   work = blankAll(work, URL, urls, (m, context) => urlWithoutSentenceEnd(String(m[0]), context.before, context.after));
   work = blankAll(work, EMAIL, urls);
   for (const pattern of PLACEHOLDERS) work = blankAll(work, pattern, placeholders);
@@ -308,12 +364,9 @@ function claimsOf(s: NumberToken, targetText: string, target: readonly NumberTok
   return [...claims.values()];
 }
 
-/** Search budget for one group of numbers that compete for the same target tokens; past it the best found so far stands. */
-const MATCHING_BUDGET = 200_000;
-
 /**
- * The assignment of one claim per source number (or none) with pairwise disjoint token sets that satisfies the most
- * numbers. Numbers that share no target token are solved separately, so only a small competing group is searched.
+ * The maximum assignment of one claim per source number (or none) with pairwise disjoint token sets. Numbers that
+ * share no target token are solved separately.
  */
 function bestAssignment(options: readonly number[][][]): Array<number[] | undefined> {
   const result: Array<number[] | undefined> = options.map(() => undefined);
@@ -342,33 +395,80 @@ function bestAssignment(options: readonly number[][][]): Array<number[] | undefi
     groups.set(root, [...(groups.get(root) ?? []), index]);
   });
   for (const members of groups.values()) {
-    // The most constrained numbers first, so dead ends show early.
-    const order = [...members].sort((a, b) => options[a]!.length - options[b]!.length);
-    let best: Array<number[] | undefined> = order.map(() => undefined);
-    let bestCount = 0;
-    const current: Array<number[] | undefined> = order.map(() => undefined);
-    const used = new Set<number>();
-    let budget = MATCHING_BUDGET;
-    const search = (k: number, matchedCount: number): void => {
-      if (matchedCount > bestCount) {
-        bestCount = matchedCount;
-        best = [...current];
-      }
-      if (k === order.length || bestCount === order.length || budget-- <= 0 || matchedCount + (order.length - k) <= bestCount) return;
-      for (const claim of options[order[k]!]!) {
-        if (claim.some((token) => used.has(token))) continue;
-        for (const token of claim) used.add(token);
-        current[k] = claim;
-        search(k + 1, matchedCount + 1);
-        current[k] = undefined;
-        for (const token of claim) used.delete(token);
-      }
-      search(k + 1, matchedCount);
-    };
-    search(0, 0);
-    order.forEach((index, k) => {
-      result[index] = best[k];
+    const solved = solveGroup(members, options);
+    members.forEach((index, k) => {
+      result[index] = solved[k];
     });
   }
   return result;
+}
+
+/**
+ * Exact maximum matching of one group. A claim of one target token is an edge of a bipartite graph between source
+ * numbers and target tokens, solved by augmenting paths (Kuhn), which is exact. A copied spelling that spans several
+ * target tokens (`0.234` read as `0` and `234`) takes all of them, so those are chosen by an exhaustive search over
+ * the few numbers that have one; identical numbers are tried in non-decreasing order so that permutations of equal
+ * numbers are not explored. There is no node cap and no partial result: the answer is a maximum.
+ */
+function solveGroup(members: readonly number[], options: readonly number[][][]): Array<number[] | undefined> {
+  const compound = members.map((_, k) => k).filter((k) => options[members[k]!]!.some((claim) => claim.length > 1));
+  const rawKey = (k: number): string => JSON.stringify(options[members[k]!]);
+  let best: Array<number[] | undefined> = members.map(() => undefined);
+  let bestCount = -1;
+  const chosen: Array<number[] | undefined> = members.map(() => undefined);
+  const used = new Set<number>();
+
+  const finish = (): void => {
+    const rest = members.map((_, k) => k).filter((k) => chosen[k] === undefined);
+    // Kuhn: every remaining number to one free single-token claim.
+    const owner = new Map<number, number>();
+    const take = (k: number, seen: Set<number>): boolean => {
+      for (const claim of options[members[k]!]!) {
+        if (claim.length !== 1) continue;
+        const token = claim[0]!;
+        if (used.has(token) || seen.has(token)) continue;
+        seen.add(token);
+        const holder = owner.get(token);
+        if (holder === undefined || take(holder, seen)) {
+          owner.set(token, k);
+          return true;
+        }
+      }
+      return false;
+    };
+    for (const k of rest) take(k, new Set());
+    const total = chosen.filter((c) => c !== undefined).length + owner.size;
+    if (total > bestCount) {
+      bestCount = total;
+      best = members.map((_, k) => chosen[k]);
+      for (const [token, k] of owner) best[k] = [token];
+    }
+  };
+
+  const search = (c: number, lowest: Map<string, number>): void => {
+    if (bestCount === members.length) return;
+    if (c === compound.length) {
+      finish();
+      return;
+    }
+    const k = compound[c]!;
+    const claims = options[members[k]!]!;
+    const key = rawKey(k);
+    // Equal numbers are tried as: picks in non-decreasing claim order first, then skips (-2 marks a skip).
+    const previous = lowest.get(key) ?? -1;
+    if (previous !== -2) {
+      for (let n = Math.max(previous, 0); n < claims.length; n++) {
+        const claim = claims[n]!;
+        if (claim.length < 2 || claim.some((token) => used.has(token))) continue;
+        for (const token of claim) used.add(token);
+        chosen[k] = claim;
+        search(c + 1, new Map(lowest).set(key, n));
+        chosen[k] = undefined;
+        for (const token of claim) used.delete(token);
+      }
+    }
+    search(c + 1, new Map(lowest).set(key, -2));
+  };
+  search(0, new Map());
+  return best;
 }
