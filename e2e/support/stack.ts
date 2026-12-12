@@ -112,7 +112,17 @@ export interface User {
 export async function raw(path: string, init: RequestInit = {}, user?: User): Promise<Response> {
   const headers = new Headers(init.headers);
   if (user) headers.set('cookie', user.cookie);
-  return fetch(`http://127.0.0.1:${apiPort}${path}`, { ...init, headers });
+  // After the API container was killed and started again, the client may reuse a keep-alive socket the old process held
+  // ("other side closed"). A read is repeated on a fresh connection; a write is never repeated here.
+  const attempts = (init.method ?? 'GET') === 'GET' ? 3 : 1;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetch(`http://127.0.0.1:${apiPort}${path}`, { ...init, headers });
+    } catch (error) {
+      if (attempt >= attempts || !(error instanceof TypeError)) throw error;
+      await sleep(300);
+    }
+  }
 }
 
 export async function registerUser(label: string): Promise<User> {
