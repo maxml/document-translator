@@ -223,6 +223,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/intake.messages.json"
     },
+    "source_language_required": {
+      "message": "The source language is missing, and this service does not detect it yet.",
+      "next_step": "Name the source language, e.g. sourceLanguage=en.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "stale_attempt": {
       "message": "The worker no longer holds this item because another attempt took it or it already ended, so nothing was written.",
       "next_step": "Stop work on this attempt and discard its result, since the current holder of the item will continue.",

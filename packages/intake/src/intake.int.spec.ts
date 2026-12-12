@@ -10,6 +10,7 @@ import { makeRoot, removeRoots, roomyOptions, walkFiles } from '../../storage/te
 import { ensureAccount } from '../../db/test/helpers/rows';
 import { setupQueueEnv, teardownQueueEnv } from '../../queue/test/queue-helpers';
 import type { QueueEnv } from '../../queue/test/queue-helpers';
+import { releaseFile } from './release/gate';
 import { createIntake } from './index';
 import type { Intake } from './index';
 
@@ -209,7 +210,7 @@ describe('intake of a Markdown file', () => {
         stream: Readable.from(Buffer.from(README)), declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID(),
       }), 'file_too_large'],
       ['unknown target language, source given', open, () => send(open, { targetLanguage: 'xx' }), 'unsupported_language'],
-      ['unknown target language, no source', open, () => send(open, { targetLanguage: 'xx', sourceLanguage: undefined }), 'unsupported_language'],
+      ['no source language', open, () => send(open, { sourceLanguage: undefined }), 'source_language_required'],
       ['unknown source language', open, () => send(open, { sourceLanguage: 'xx' }), 'unsupported_language'],
       ['pair the engine does not offer', open, () => send(open, { sourceLanguage: 'uk', targetLanguage: 'de' }), 'unsupported_language'],
       ['same source and target', open, () => send(open, { targetLanguage: 'en' }), 'same_language'],
@@ -272,7 +273,7 @@ describe('intake of a Markdown file', () => {
       languages: LANGUAGES,
     });
     await expect(
-      broken.intakeFile(account, { stream: Readable.from(Buffer.from(README)), declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID() }),
+      broken.intakeFile(account, { stream: Readable.from(Buffer.from(README)), declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: randomUUID() }),
     ).rejects.toThrow('queue down');
     // the insert really happened inside the job's own transaction ...
     expect(seen.jobVisible).toBe(1);
@@ -302,7 +303,7 @@ describe('intake of a Markdown file', () => {
     for (const text of ['# Hi\n', README]) {
       const t0 = Date.now();
       const result = await custom.intakeFile(account, {
-        stream: Readable.from(Buffer.from(text)), declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID(),
+        stream: Readable.from(Buffer.from(text)), declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: randomUUID(),
       });
       const t1 = Date.now();
       const [job] = await one(env.admin, 'SELECT deadline_at FROM jobs WHERE id = $1', [result.jobId]);
@@ -313,11 +314,12 @@ describe('intake of a Markdown file', () => {
     }
   });
 
-  test('an omitted source language is stored as unknown', async () => {
+  test('an omitted or empty source language is refused before anything is stored', async () => {
     const account = await newAccount();
-    const result = await send(account, { sourceLanguage: undefined });
-    const [job] = await one(env.admin, 'SELECT source_language, source_language_origin FROM jobs WHERE id = $1', [result.jobId]);
-    expect(job).toEqual({ source_language: null, source_language_origin: null });
+    const before = await counts(account.accountId);
+    expect(await refused(send(account, { sourceLanguage: undefined }))).toBe('source_language_required');
+    expect(await refused(send(account, { sourceLanguage: '' }))).toBe('source_language_required');
+    expect(await counts(account.accountId)).toEqual(before);
   });
 });
 
@@ -403,7 +405,7 @@ describe('plan limit at admission', () => {
       await paused;
       yield body.subarray(50);
     })());
-    const running = refused(intake.intakeFile(account, { stream, declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID() }));
+    const running = refused(intake.intakeFile(account, { stream, declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: randomUUID() }));
     await atPause;
     await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
     resume();
@@ -428,13 +430,149 @@ describe('plan limit at admission, between the early check and the transaction',
     };
     const racing = createIntake({ db: env.app, queue: env.queue, store: slow, plans, deadlines: env.deadlines, languages: LANGUAGES });
     const running = refused(racing.intakeFile(account, {
-      stream: Readable.from(Buffer.alloc(101, 'a')), declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID(),
+      stream: Readable.from(Buffer.alloc(101, 'a')), declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: randomUUID(),
     }));
     await atPut;
     await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
     resume();
     expect(await running).toBe('text_size_limit');
     expect(await counts(account.accountId)).toEqual(before);
+  });
+});
+
+describe('a matching request that fails admission after the early lookup resolves to the committed job', () => {
+  function smallStore(state: { freeBytes: number; root?: string }): Promise<typeof store> {
+    return makeRoot().then((smallRoot) => {
+      state.root = smallRoot;
+      return createFileStore({
+        root: smallRoot,
+        freeSpaceFloorBytes: 100,
+        freeSpaceFloorPercent: 0,
+        volumeSpace: async () => ({ freeBytes: state.freeBytes, totalBytes: 1e6 }),
+      });
+    });
+  }
+  const request = (key: string) => ({
+    stream: Readable.from(Buffer.from('# Hello\n')), declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: key,
+  });
+
+  test('B paused before its write, A commits, the store fills, B resumes: B returns A\'s job and upload', async () => {
+    const space: { freeBytes: number; root?: string } = { freeBytes: 10000 };
+    const small = await smallStore(space);
+    let reached!: () => void;
+    const atPut = new Promise<void>((resolve) => { reached = resolve; });
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => { resume = resolve; });
+    const slow = Object.create(small) as typeof small;
+    slow.put = async (key, source, options) => {
+      reached();
+      await paused;
+      return small.put(key, source, options);
+    };
+    const a = createIntake({ db: env.app, queue: env.queue, store: small, plans, deadlines: env.deadlines, languages: LANGUAGES });
+    const b = createIntake({ db: env.app, queue: env.queue, store: slow, plans, deadlines: env.deadlines, languages: LANGUAGES });
+    const account = await newAccount();
+    const key = randomUUID();
+    const before = await counts(account.accountId);
+    const running = b.intakeFile(account, request(key));
+    const settled = running.then((value) => ({ value }), (error) => ({ error }));
+    await atPut;
+    const first = await a.intakeFile(account, request(key));
+    expect(first.created).toBe(true);
+    space.freeBytes = 50;
+    resume();
+    const second = await settled;
+    expect(second).toEqual({ value: { jobId: first.jobId, uploadId: first.uploadId, created: false } });
+    const after = await counts(account.accountId);
+    expect(after).toMatchObject({ jobs: 1, uploads: 1, docs: 1 });
+    expect(after.items - before.items).toBe(1);
+    // the store of this test holds exactly the one file of the committed job
+    expect((await walkFiles(space.root!)).filter((f) => !f.startsWith('.nest-storage'))).toHaveLength(1);
+  });
+
+  test('a different request under that key still gets idempotency_conflict when its admission fails', async () => {
+    const space = { freeBytes: 10000 };
+    const small = await smallStore(space);
+    const a = createIntake({ db: env.app, queue: env.queue, store: small, plans, deadlines: env.deadlines, languages: LANGUAGES });
+    const account = await newAccount();
+    const key = randomUUID();
+    await a.intakeFile(account, request(key));
+    space.freeBytes = 50;
+    // the same key with another target language, also a request the store would refuse: a conflict, not a refusal
+    expect(await refused(a.intakeFile(account, { ...request(key), targetLanguage: 'xx' }))).toBe('idempotency_conflict');
+  });
+
+  test('an identical retry makes no engine call and no store write, even when both now refuse', async () => {
+    let languageCalls = 0;
+    let putCalls = 0;
+    let engineUp = true;
+    const space = { freeBytes: 10000 };
+    const small = await smallStore(space);
+    const counting = Object.create(small) as typeof small;
+    counting.put = async (key, source, options) => {
+      putCalls += 1;
+      return small.put(key, source, options);
+    };
+    const languages = async () => {
+      languageCalls += 1;
+      if (!engineUp) throw new Error('engine_unavailable');
+      return LANGUAGES();
+    };
+    const c = createIntake({ db: env.app, queue: env.queue, store: counting, plans, deadlines: env.deadlines, languages });
+    const account = await newAccount();
+    const key = randomUUID();
+    const first = await c.intakeFile(account, request(key));
+    expect({ languageCalls, putCalls }).toEqual({ languageCalls: 1, putCalls: 1 });
+    engineUp = false;
+    space.freeBytes = 50;
+    const before = await counts(account.accountId);
+    expect(await c.intakeFile(account, request(key))).toEqual({ ...first, created: false });
+    expect({ languageCalls, putCalls }).toEqual({ languageCalls: 1, putCalls: 1 });
+    expect(await counts(account.accountId)).toEqual(before);
+    // changed content under the key is still a conflict, with the engine down
+    expect(await refused(c.intakeFile(account, { ...request(key), stream: Readable.from(Buffer.from('# Other\n')) }))).toBe('idempotency_conflict');
+    expect({ languageCalls, putCalls }).toEqual({ languageCalls: 1, putCalls: 1 });
+  });
+
+  test('a matching request whose language lookup fails after the early miss resolves to the committed job', async () => {
+    const account = await newAccount();
+    const key = randomUUID();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let reached!: () => void;
+    const atLanguages = new Promise<void>((resolve) => { reached = resolve; });
+    const b = createIntake({
+      db: env.app, queue: env.queue, store, plans, deadlines: env.deadlines,
+      languages: async () => { reached(); await gate; throw new Error('engine_unavailable'); },
+    });
+    const settled = b.intakeFile(account, request(key)).then((value) => ({ value }), (error) => ({ error }));
+    await atLanguages;
+    const first = await intake.intakeFile(account, request(key));
+    release();
+    expect(await settled).toEqual({ value: { ...first, created: false } });
+  });
+});
+
+describe('the plan size is checked on the streamed bytes before the file is parsed', () => {
+  test('an over-plan body that is also invalid for the parser gets the size refusal', async () => {
+    const account = await newAccount('tiny');
+    const before = await counts(account.accountId);
+    expect(await refused(send(account, {}, Buffer.alloc(101, 0)))).toBe('text_size_limit');
+    expect(await counts(account.accountId)).toEqual(before);
+  });
+
+  test('an 11 MiB Markdown upload on the free plan gets the plan refusal, not the parser one', async () => {
+    const account = await newAccount();
+    expect(await refused(send(account, {}, Buffer.alloc(11 * 1024 * 1024, 'a')))).toBe('text_size_limit');
+  });
+
+  test('the gate itself never builds a ReleasedFile above the plan', async () => {
+    const account = await newAccount('tiny');
+    const run = (size: number) => releaseFile({ ceilingBytes: 1e6, plans }, account.accountId, {
+      stream: Readable.from(Buffer.alloc(size, 'a')), declaredName: 'README.md',
+    });
+    expect(await refused(run(101))).toBe('text_size_limit');
+    expect((await run(100)).size).toBe(100);
   });
 });
 

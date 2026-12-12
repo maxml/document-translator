@@ -72,10 +72,10 @@ export async function assertNotBlocked(
  * The job an earlier request with this key created, with the upload it was admitted with, or undefined when the
  * key is new. The same key with another file or another language pair is a conflict.
  */
-async function replayOf(
+export async function replayOf(
   q: { $queryRaw: DbClient['$queryRaw'] },
   accountId: string,
-  released: ReleasedFile,
+  released: Pick<ReleasedFile, 'sha256'>,
   request: TranslationRequest,
   idempotencyKey: string,
 ): Promise<SubmittedJob | undefined> {
@@ -104,11 +104,14 @@ async function checkLanguages(deps: SubmitDeps, request: TranslationRequest): Pr
   if (typeof targetLanguage !== 'string' || targetLanguage.length === 0) {
     throw new IntakeError('invalid_intake_request', 'The target language is missing.');
   }
+  // Detection of the source language is not in this delivery: a job without one would fail later in prepare.
+  if (typeof sourceLanguage !== 'string' || sourceLanguage.length === 0) {
+    throw new IntakeError('source_language_required');
+  }
   const languages = await deps.languages();
   if (!languages.some((entry) => entry.targets.includes(targetLanguage))) {
     throw new IntakeError('unsupported_language');
   }
-  if (sourceLanguage === undefined) return;
   if (sourceLanguage === targetLanguage) throw new IntakeError('same_language');
   const source = languages.find((entry) => entry.code === sourceLanguage);
   if (source === undefined || !source.targets.includes(targetLanguage)) {
@@ -137,12 +140,26 @@ export async function submitTranslation(
   if (replayed !== undefined) return replayed;
   // An account without a plan row, or a file over its plan's size, is refused before any byte is stored. The check
   // inside the admission transaction below decides, against the limits the job is recorded with.
-  await deps.plans.limitsFor(accountId);
-  await checkPlanSize(deps.plans, accountId, released);
-  await checkLanguages(deps, request);
-
   const key = newStorageKey();
-  const stored = await deps.store.put(key, Readable.from(released.bytes), { declaredSize: released.size });
+  let stored: Awaited<ReturnType<FileStore['put']>>;
+  try {
+    await deps.plans.limitsFor(accountId);
+    await checkPlanSize(deps.plans, accountId, released);
+    await checkLanguages(deps, request);
+    stored = await deps.store.put(key, Readable.from(released.bytes), { declaredSize: released.size });
+  } catch (error) {
+    // Choke point of admission refusals: a request that missed the early lookup may have lost a race with a matching
+    // request that has since committed. Whatever refused it (storage_full, a plan limit, the language list, the
+    // engine), the committed job answers; another request under the key is an idempotency_conflict.
+    let committed: SubmittedJob | undefined;
+    try {
+      committed = await replayOf(deps.db, accountId, released, request, idempotencyKey);
+    } catch (lookup) {
+      if (lookup instanceof IntakeError) throw lookup;
+    }
+    if (committed !== undefined) return committed;
+    throw error;
+  }
   if (stored.sha256 !== released.sha256 || stored.size !== released.size) {
     await deps.store.delete(key);
     throw new Error('the stored file does not match the released file');

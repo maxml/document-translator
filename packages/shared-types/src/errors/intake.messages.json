@@ -15,6 +15,10 @@
     "message": "The source language and the target language are the same.",
     "next_step": "Choose a target language that differs from the language of the file."
   },
+  "source_language_required": {
+    "message": "The source language is missing, and this service does not detect it yet.",
+    "next_step": "Name the source language, e.g. sourceLanguage=en."
+  },
   "idempotency_conflict": {
     "message": "This request key was already used for a different request.",
     "next_step": "Use a new request key for a new request, or send the same request again to get the earlier job."
