@@ -10,7 +10,7 @@ import { TranslatorTools } from './translator.tools';
 async function statusBlock(kept: number, lowConfidence: boolean, filename: string, contentType: string): Promise<Record<string, unknown>> {
   const status: IntakeStatus = {
     state: 'succeeded', errorCode: null, improvedBlocks: 0, lowConfidence, lowConfidenceCount: kept,
-    units: [], lastEvent: null, sourceLanguage: 'en', sourceLanguageOrigin: 'user',
+    units: [], strings: { asked: 0, answered: 0 }, lastEvent: null, sourceLanguage: 'en', sourceLanguageOrigin: 'user',
   };
   const intake: IntakePort = {
     submit: async () => ({ jobId: 'job-1', created: true }),

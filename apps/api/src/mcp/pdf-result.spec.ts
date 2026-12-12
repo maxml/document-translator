@@ -16,6 +16,7 @@ const SUCCEEDED: IntakeStatus = {
   lowConfidence: false,
   lowConfidenceCount: 0,
   units: [],
+  strings: { asked: 0, answered: 0 },
   lastEvent: null,
   sourceLanguage: 'en',
   sourceLanguageOrigin: 'user',
