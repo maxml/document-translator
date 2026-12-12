@@ -187,7 +187,7 @@ describe('a translation returns the engine version', () => {
   });
 
   it('returns answer_refused with a reason, and does not throw, for an answer that fails the response check', async () => {
-    stub.on('POST /translate', { status: 200, json: { translatedText: 'Привіт' } });
+    stub.on('POST /translate', { status: 200, json: { translatedText: 'Hello there' } });
     const result = (await run(make(), 'Hello 2')) as unknown as { status?: string; reason?: string; text?: string };
     expect(result.status).toBe('answer_refused');
     expect(typeof result.reason).toBe('string');
