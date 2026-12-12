@@ -1,3 +1,5 @@
+// First import: the crash handlers are in place before any library that registers its own can load.
+import './crash-handlers';
 import { createDbClient } from '@document-translator/db';
 import { assertDeadlines, loadDeadlines } from '@document-translator/config';
 import { createQueue, QueueError } from '@document-translator/queue';
