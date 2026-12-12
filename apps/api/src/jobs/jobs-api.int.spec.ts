@@ -93,32 +93,28 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     expect(out.headers.get('content-disposition')).toBe('attachment; filename="README.uk.md"; filename*=UTF-8\'\'README.uk.md');
   });
 
-  test('the listing and the cancel act for the caller only', async () => {
+  test('listing and cancelling are not routes of this delivery', async () => {
     const mine = await newJob(alice);
-    const list = await s.http('GET', '/jobs?limit=5', { cookie: alice.cookie });
-    expect(list.status).toBe(200);
-    expect(list.json.items.map((i: { id: string }) => i.id)).toContain(mine.jobId);
-    const bobList = await s.http('GET', '/jobs', { cookie: bob.cookie });
-    expect(bobList.json.items.map((i: { id: string }) => i.id)).not.toContain(mine.jobId);
-    expect((await s.http('GET', '/jobs?limit=500', { cookie: alice.cookie })).json.code).toBe('invalid_input');
-    expect((await s.http('DELETE', `/jobs/${mine.jobId}`, { cookie: alice.cookie })).status).toBe(200);
-    expect(s.intake.cancelled).toContain(mine.jobId);
+    expect((await s.http('GET', '/jobs?limit=5', { cookie: alice.cookie })).status).toBe(404);
+    expect((await s.http('DELETE', `/jobs/${mine.jobId}`, { cookie: alice.cookie })).status).toBe(404);
+    // the job is untouched
+    expect((await s.http('GET', `/jobs/${mine.jobId}`, { cookie: alice.cookie })).json.state).toBe('received');
   });
 
-  test('two identical creates call submit once and return the same response', async () => {
+  test('the API keeps no replay store: the key and the request reach the intake on every attempt', async () => {
     const key = randomUUID();
+    const before = s.intake.requests.length;
+    expect((await s.submit(bob.cookie, file, { key })).status).toBe(202);
+    expect((await s.submit(bob.cookie, file, { key })).status).toBe(202);
+    const seen = s.intake.requests.slice(before);
+    expect(seen.map((r) => r.request.idempotencyKey)).toEqual([key, key]);
+  });
+
+  test.each([['has a space'], ['x'.repeat(256)]])('an invalid Idempotency-Key %j is refused by code and calls nothing', async (key) => {
     const before = s.intake.calls.submit;
-    const first = await s.submit(bob.cookie, file, { key });
-    const second = await s.submit(bob.cookie, file, { key });
-    expect(first.status).toBe(202);
-    expect(second.status).toBe(202);
-    expect(second.json).toEqual(first.json);
-    expect(second.headers.get('location')).toBe(first.headers.get('location'));
-    expect(s.intake.calls.submit - before).toBe(1);
-    // the same key with another request is refused, not replayed
-    const other = await s.submit(bob.cookie, file, { key, fields: { targetLanguage: 'de' } });
-    expect(other.status).toBe(422);
-    expect(other.json.code).toBe('idempotency_key_reused');
+    const res = await s.submit(bob.cookie, file, { key });
+    expect([res.status, res.json.code]).toEqual([400, 'idempotency_key_invalid']);
+    expect(s.intake.calls.submit).toBe(before);
   });
 
   test('a create without the Idempotency-Key header names the header and creates nothing', async () => {
@@ -138,7 +134,6 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     for (const [method, path] of [
       ['GET', `/jobs/${mine.jobId}`],
       ['GET', `/jobs/${mine.jobId}/output`],
-      ['DELETE', `/jobs/${mine.jobId}`],
     ]) {
       const res = await s.http(method, path, { cookie: bob.cookie });
       expect([method, path, res.status]).toEqual([method, path, 404]);
@@ -161,7 +156,7 @@ describe('the REST API for jobs, started as it ships, against a real database', 
   });
 
   test('without a session every route answers 401 as a problem', async () => {
-    for (const [method, path] of [['GET', '/jobs'], ['POST', '/jobs'], ['GET', `/jobs/${randomUUID()}`], ['GET', `/jobs/${randomUUID()}/output`]]) {
+    for (const [method, path] of [['POST', '/jobs'], ['GET', `/jobs/${randomUUID()}`], ['GET', `/jobs/${randomUUID()}/output`]]) {
       const res = await s.http(method, path);
       expect([path, res.status]).toEqual([path, 401]);
       expect(res.headers.get('content-type')).toContain('application/problem+json');

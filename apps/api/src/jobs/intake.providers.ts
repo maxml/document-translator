@@ -16,9 +16,8 @@ function current(): IntakePort {
 
 const delegating: IntakePort = {
   submit: (...args) => current().submit(...args),
+  getStatus: (...args) => current().getStatus(...args),
   getOutput: (...args) => current().getOutput(...args),
-  listJobs: (...args) => current().listJobs(...args),
-  cancelJob: (...args) => current().cancelJob(...args),
 };
 
 @Module({

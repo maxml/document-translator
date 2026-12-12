@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream';
+import type { JobStatus } from '@document-translator/db';
 
 /** The authenticated caller; every intake call takes it first. */
 export interface IntakeAccount {
@@ -28,30 +29,25 @@ export interface OutputDescriptor {
   contentType: string;
 }
 
-export interface JobListEntry {
-  id: string;
-  state: string;
-  createdAt: string;
-}
-
-export interface JobListPage {
-  items: JobListEntry[];
-  total: number;
-  nextCursor?: string;
+/** The status of a job as the rows hold it, with the source language and who named it. */
+export interface IntakeStatus extends JobStatus {
+  sourceLanguage: string | null;
+  sourceLanguageOrigin: 'user' | 'detected' | null;
 }
 
 /**
  * The one function set both doors call (the intake package of the product). The API holds no rule of its own:
  * it passes the account and the request through and renders what comes back. A refusal of the intake rules is
  * thrown as the error class of its own catalogue (intake, formats, plans, auth) and the problem filter renders it
- * by its code; the port-level refusal result is used by the read side.
+ * by its code; the port-level refusal result is used by the read side. Listing and cancelling jobs are not in
+ * this delivery (docs/decisions/DT-040.md).
  */
 export interface IntakePort {
   /** Reads the file, checks it, and creates the upload, the job and its first queue item in one step. */
   submit(account: IntakeAccount, request: IntakeFileRequest): Promise<{ jobId: string; created: boolean }>;
+  /** The job of this account, or null when there is none; another account's job is null as well. */
+  getStatus(account: IntakeAccount, jobId: string): Promise<IntakeStatus | null>;
   getOutput(account: IntakeAccount, jobId: string, as?: string): Promise<OutputDescriptor | IntakeRefusal>;
-  listJobs(account: IntakeAccount, page: { limit: number; cursor?: string }): Promise<JobListPage>;
-  cancelJob(account: IntakeAccount, jobId: string): Promise<{ cancelled: true } | IntakeRefusal>;
 }
 
 export function isRefusal(value: object): value is IntakeRefusal {

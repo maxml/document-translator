@@ -1,10 +1,12 @@
-import type { JobStatus } from '@document-translator/db';
+import type { IntakeStatus } from './intake.port';
 
 export interface StatusView {
   id: string;
   state: string;
   percent: number | null;
   units: { done: number; dead: number; total: number };
+  source_language: string | null;
+  source_language_origin: 'user' | 'detected' | null;
   error_code: string | null;
   improved_blocks: number;
   low_confidence: boolean;
@@ -13,8 +15,8 @@ export interface StatusView {
   links: { self: string; output: string; improvements: string };
 }
 
-/** Renders the rows `getJobStatus` read; percent is absent while no unit exists yet. */
-export function statusView(id: string, status: JobStatus): StatusView {
+/** Renders the rows the port read; percent is absent while no unit exists yet. */
+export function statusView(id: string, status: IntakeStatus): StatusView {
   let total = 0;
   let done = 0;
   let dead = 0;
@@ -28,6 +30,8 @@ export function statusView(id: string, status: JobStatus): StatusView {
     state: status.state,
     percent: total === 0 ? null : status.state === 'succeeded' ? 100 : Math.floor((done * 100) / total),
     units: { done, dead, total },
+    source_language: status.sourceLanguage,
+    source_language_origin: status.sourceLanguageOrigin,
     error_code: status.errorCode,
     improved_blocks: status.improvedBlocks,
     low_confidence: status.lowConfidence,

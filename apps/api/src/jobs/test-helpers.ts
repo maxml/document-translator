@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Auth } from '@document-translator/auth';
+import { createDbClient, type DbClient } from '@document-translator/db';
 import { createFileStore, newStorageKey, type FileStore } from '@document-translator/storage';
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
 import { intakeHolder } from './intake.holder';
-import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, JobListPage, OutputDescriptor } from './intake.port';
+import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor } from './intake.port';
+import { readStatus } from './real-intake';
 
 export interface Account { accountId: string; email: string; password: string; cookie: string }
 
@@ -19,11 +21,11 @@ export class FakeIntake implements IntakePort {
   readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string }>();
   readonly calls = { submit: 0 };
   readonly requests: { request: Omit<IntakeFileRequest, 'stream'>; account: string }[] = [];
-  cancelled: string[] = [];
 
   constructor(
     private readonly fixture: PlansFixture,
     private readonly results: FileStore,
+    private readonly db: DbClient,
   ) {}
 
   async submit(account: IntakeAccount, request: IntakeFileRequest): Promise<{ jobId: string; created: boolean }> {
@@ -62,16 +64,12 @@ export class FakeIntake implements IntakePort {
     return { storageKey: job.outputKey, filename: job.outputName ?? 'out.md', contentType: 'text/markdown; charset=utf-8' };
   }
 
-  async listJobs(account: IntakeAccount, page: { limit: number; cursor?: string }): Promise<JobListPage> {
-    const mine = [...this.jobs.entries()].filter(([, j]) => j.accountId === account.accountId).map(([id]) => id);
-    return { items: mine.slice(0, page.limit).map((id) => ({ id, state: 'received', createdAt: new Date().toISOString() })), total: mine.length };
-  }
+  readonly statusCalls: { account: string; jobId: string }[] = [];
 
-  async cancelJob(account: IntakeAccount, jobId: string): Promise<{ cancelled: true } | IntakeRefusal> {
-    const job = this.jobs.get(jobId);
-    if (job === undefined || job.accountId !== account.accountId) return { refusal: { code: 'job_not_found' } };
-    this.cancelled.push(jobId);
-    return { cancelled: true };
+  /** The status of the stored rows, read by the same function the real port uses. */
+  async getStatus(account: IntakeAccount, jobId: string): Promise<IntakeStatus | null> {
+    this.statusCalls.push({ account: account.accountId, jobId });
+    return readStatus(this.db, account.accountId, jobId);
   }
 }
 
@@ -111,7 +109,8 @@ export async function startJobsFixture(): Promise<JobsFixture> {
   process.env.DATABASE_URL = fixture.db.appUrl;
   process.env.STORAGE_RESULT_ROOT = join(dir, 'results');
   const results = await createFileStore({ root: join(dir, 'results'), freeSpaceFloorBytes: 1, freeSpaceFloorPercent: 0 });
-  const intake = new FakeIntake(fixture, results);
+  const db = createDbClient({ url: fixture.db.appUrl, poolSize: 2 });
+  const intake = new FakeIntake(fixture, results, db);
   intakeHolder.use(intake);
 
   const { createAuth } = require('@document-translator/auth');
@@ -159,6 +158,7 @@ export async function startJobsFixture(): Promise<JobsFixture> {
       intakeHolder.use(undefined);
       await quietly(() => app.close());
       await quietly(() => auth.close());
+      await quietly(() => db.$disconnect());
       await quietly(() => fixture.stop());
       await quietly(() => rm(dir, { recursive: true, force: true }));
     },

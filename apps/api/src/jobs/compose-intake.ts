@@ -1,4 +1,4 @@
-import { loadDeadlines } from '@document-translator/config';
+import { engineSlice, loadDeadlines, readSlice, storageSlice } from '@document-translator/config';
 import { createDbClient } from '@document-translator/db';
 import { createEngineAdapter } from '@document-translator/engine';
 import { createPlans } from '@document-translator/plans';
@@ -21,27 +21,34 @@ export interface ComposedIntake {
 }
 
 /**
- * Builds the real intake from the environment and puts it in the holder the routes read. Returns null, and leaves
- * the routes answering intake_unavailable, when the storage root or the engine address is not configured.
+ * Builds the real intake from the configuration package and puts it in the holder the routes read. Every setting is
+ * read through its slice, so a missing or malformed value stops the start with the variable named; there is no
+ * fallback and no placeholder. Both file store roots are opened here, before the server listens, so a volume that
+ * is not mounted or not writable fails the start instead of the first request.
  */
 export async function composeIntake(
   databaseUrl: string,
   env: Record<string, string | undefined> = process.env,
-): Promise<ComposedIntake | null> {
-  const uploadRoot = env.STORAGE_UPLOAD_ROOT;
-  const engineUrl = env.TRANSLATE_ENGINE_URL;
-  if (!uploadRoot || !engineUrl) return null;
-
+): Promise<ComposedIntake> {
+  const storage = readSlice(storageSlice, env);
+  const engineSettings = readSlice(engineSlice, env);
   const deadlines = loadDeadlines(env);
+
+  const floors = {
+    freeSpaceFloorBytes: storage.STORAGE_FREE_FLOOR_BYTES,
+    freeSpaceFloorPercent: storage.STORAGE_FREE_FLOOR_PERCENT,
+  };
+  const store = await createFileStore({ root: storage.STORAGE_UPLOAD_ROOT, ...floors });
+  await createFileStore({ root: storage.STORAGE_RESULT_ROOT, ...floors });
+
   const db = createDbClient({ url: databaseUrl, poolSize: 5 });
   const plans = createPlans({ databaseUrl });
-  const store = await createFileStore({ root: uploadRoot });
   const queue = createQueue({ db, databaseUrl, handlers: producerHandlers, deadlines });
   await queue.start({ work: false });
   const engine = createEngineAdapter({
-    baseUrl: engineUrl,
-    imageDigest: env.ENGINE_IMAGE_DIGEST ?? 'unknown',
-    modelsChecksum: env.ENGINE_MODELS_CHECKSUM ?? 'unknown',
+    baseUrl: engineSettings.TRANSLATE_ENGINE_URL,
+    imageDigest: engineSettings.ENGINE_IMAGE_DIGEST,
+    modelsChecksum: engineSettings.ENGINE_MODELS_CHECKSUM,
     timeoutMs: 10_000,
     retries: 1,
   });
@@ -52,6 +59,7 @@ export async function composeIntake(
       store,
       plans,
       deadlines,
+      // The intake gets the language list and nothing else of the engine.
       languages: () => engine.languages(AbortSignal.timeout(10_000)),
     }),
   );

@@ -1,5 +1,7 @@
 import { AuthError } from '@document-translator/auth';
 import { describeError, knownErrorCodes } from '@document-translator/shared-types';
+import { StorageError } from '@document-translator/storage';
+import { EngineError } from '../../../../packages/engine/src/errors';
 import { ProblemError } from './problem';
 import { ProblemFilter } from './problem.filter';
 
@@ -50,6 +52,28 @@ describe('every catalogue code renders a specific problem and none is generic', 
     expect(text).not.toContain('10.0.0.5');
     expect(text).not.toContain('/srv/app');
     expect(text).not.toContain('Pool.connect');
+  });
+
+  // The classification choke point: the exported error classes themselves, not a ProblemError built from their code.
+  test.each([
+    ['storage_full', 507, () => new StorageError('storage_full')],
+    ['storage_write_failed', 500, () => new StorageError('storage_write_failed')],
+    ['invalid_storage_key', 400, () => new StorageError('invalid_storage_key')],
+    ['engine_unavailable', 503, () => new EngineError('engine_unavailable', 'connect ECONNREFUSED 10.1.2.3:5000')],
+    ['engine_timeout', 504, () => new EngineError('engine_timeout')],
+    ['engine_bad_output', 502, () => new EngineError('engine_bad_output')],
+  ])('the real %s error renders its own code and catalogue status', (code, status, make) => {
+    const out = run(make());
+    expect([out.body.code, out.status]).toEqual([code, status]);
+    expect(out.body.status).toBe(status);
+    // the message of the error may name an address; the detail is the catalogue's
+    expect(JSON.stringify(out.body)).not.toContain('10.1.2.3');
+  });
+
+  test('an error that only carries the name of a domain class stays internal_error with its code unknown', () => {
+    const impostor = Object.assign(new Error('x'), { name: 'StorageError', code: 'not_a_catalogue_code' });
+    const out = run(impostor);
+    expect([out.status, out.body.code]).toEqual([500, 'internal_error']);
   });
 
   test('an auth error keeps its code and carries Retry-After', () => {

@@ -1,7 +1,5 @@
 import {
-  type ExecutionContext,
   Controller,
-  Delete,
   Get,
   HttpCode,
   Inject,
@@ -13,9 +11,7 @@ import {
   StreamableFile,
   UseFilters,
 } from '@nestjs/common';
-import { Idempotent } from '@nestjs/idempotency';
 import type { Readable } from 'node:stream';
-import { getJobStatus, type DbClient } from '@document-translator/db';
 import type { FileStore } from '@document-translator/storage';
 import { storageKey } from '@document-translator/storage';
 import type { AuthenticatedRequest } from '../auth/audience';
@@ -25,7 +21,7 @@ import { contentDisposition } from './content-disposition';
 import { INTAKE } from './intake.providers';
 import { CeilingStream, uploadCeilingBytes } from './upload-limit';
 import { isRefusal, type IntakePort } from './intake.port';
-import { JOBS_DB, RESULT_STORE } from './tokens';
+import { RESULT_STORE } from './tokens';
 import { statusView } from './status.view';
 
 interface MultipartPart {
@@ -39,15 +35,11 @@ type CreateRequest = AuthenticatedRequest & {
   file(): Promise<MultipartPart | undefined>;
 };
 
-// The language fields of a create are query parameters: the idempotency fingerprint covers the query, and a field
-// inside the streamed multipart body would be read only after the interceptor had decided.
+// The language fields of a create are query parameters, so they are known before the body is read.
 function fieldOf(request: CreateRequest, name: string): string | undefined {
   const value = request.query[name];
   return typeof value === 'string' ? value : undefined;
 }
-
-const DEFAULT_PAGE = 20;
-const MAX_PAGE = 100;
 
 interface ReplyLike {
   header(name: string, value: string): unknown;
@@ -55,23 +47,23 @@ interface ReplyLike {
 
 type Request = AuthenticatedRequest;
 
-// The idempotency scope is the caller's account, so one account's key can never replay another's response.
-const scopeOfAccount = (request: Request): string | undefined => request.principal?.accountId;
-
-// A multipart body is a stream the interceptor must not consume, so a retry is recognised by what the headers
-// and the query say: the declared length and the language fields. A different file of the same length under the
-// same key is still caught by the intake itself, which refuses a reused key with another request.
-function fingerprintOf(_payload: unknown, context: ExecutionContext): unknown {
-  const request = context.switchToHttp().getRequest<CreateRequest>();
-  return { length: request.headers['content-length'], query: request.query };
-}
-
 function refuse(result: { refusal: { code: string; detail?: string } }): never {
   throw new ProblemError(result.refusal.code, result.refusal.detail);
 }
 
-function invalid(detail: string): never {
-  throw new ProblemError('invalid_input', detail);
+const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
+
+// The key is passed to the intake, whose transaction replays the same request and refuses a different one with
+// the same key (idempotency_conflict). The API keeps no replay store of its own.
+function idempotencyKeyOf(request: Request): string {
+  const raw = request.headers['idempotency-key'];
+  if (raw === undefined || raw === '') {
+    throw new ProblemError('idempotency_key_required', 'The request has no idempotency key: send the Idempotency-Key header.');
+  }
+  if (typeof raw !== 'string' || !KEY_PATTERN.test(raw)) {
+    throw new ProblemError('idempotency_key_invalid', 'The idempotency key must be 1 to 255 printable ASCII characters.');
+  }
+  return raw;
 }
 
 @UseFilters(ProblemFilter)
@@ -79,25 +71,24 @@ function invalid(detail: string): never {
 export class JobsController {
   constructor(
     @Inject(INTAKE) private readonly intake: IntakePort,
-    @Inject(JOBS_DB) private readonly db: DbClient,
     @Inject(RESULT_STORE) private readonly results: () => Promise<FileStore>,
   ) {}
 
   // Another account's job and a job that does not exist both answer 404.
-  private async ownedStatus(accountId: string, jobId: string) {
-    const status = await getJobStatus(this.db, accountId, jobId);
+  private async ownedStatus(request: Request, jobId: string) {
+    const status = await this.intake.getStatus(callerAccount(request), jobId);
     if (status === null) throw new ProblemError('job_not_found', 'No job with this id exists for your account.');
     return status;
   }
 
   @Post()
   @HttpCode(202)
-  @Idempotent({ required: true, scope: { http: scopeOfAccount }, ttl: '24h', fingerprint: fingerprintOf })
   async create(
     @Req() request: CreateRequest,
     @Res({ passthrough: true }) reply: ReplyLike,
   ): Promise<{ id: string; state: string; status_url: string }> {
     const account = callerAccount(request);
+    const idempotencyKey = idempotencyKeyOf(request);
     const ceiling = uploadCeilingBytes();
     // A declared length over the ceiling is refused before one byte of the body is read.
     const declared = Number(request.headers['content-length']);
@@ -111,43 +102,34 @@ export class JobsController {
       throw new ProblemError('invalid_input', 'The targetLanguage query parameter is missing.');
     }
     const sourceLanguage = fieldOf(request, 'sourceLanguage');
-    // The file is streamed to the intake, never held whole in the API; the ceiling stops an endless body.
-    const limited = part.file.pipe(new CeilingStream(ceiling));
+    // The file is streamed to the intake, never held whole in the API. The ceiling stops an endless body, and a file
+    // the parser cut at its cap makes the stream fail instead of end, so no prefix reaches the intake as a file.
+    const limited = part.file.pipe(new CeilingStream(ceiling, part.file));
     part.file.on('error', (error) => limited.destroy(error));
-    const result = await this.intake.submit(account, {
-      stream: limited,
-      declaredName: part.filename,
-      declaredType: part.mimetype,
-      targetLanguage,
-      // An empty source language means "not given": detection decides.
-      ...(sourceLanguage !== undefined && sourceLanguage.trim() !== '' ? { sourceLanguage } : {}),
-      idempotencyKey: String(request.headers['idempotency-key']),
-    });
-    if (part.file.truncated === true) {
-      throw new ProblemError('upload_too_large', `The upload is larger than ${ceiling} bytes.`);
+    // The intake may not be reading yet when the stream fails; the failure stays on the stream and its reader gets it.
+    limited.on('error', () => undefined);
+    try {
+      const result = await this.intake.submit(account, {
+        stream: limited,
+        declaredName: part.filename,
+        declaredType: part.mimetype,
+        targetLanguage,
+        // An empty source language means "not given": detection decides.
+        ...(sourceLanguage !== undefined && sourceLanguage.trim() !== '' ? { sourceLanguage } : {}),
+        idempotencyKey,
+      });
+      const url = `/jobs/${result.jobId}`;
+      reply.header('Location', url);
+      return { id: result.jobId, state: 'received', status_url: url };
+    } finally {
+      // A refusal before the body was read must not leave the request waiting on an unread file.
+      part.file.resume();
     }
-    const url = `/jobs/${result.jobId}`;
-    reply.header('Location', url);
-    return { id: result.jobId, state: 'received', status_url: url };
-  }
-
-  @Get()
-  async list(
-    @Req() request: Request,
-    @Query('limit') limit?: string,
-    @Query('cursor') cursor?: string,
-  ) {
-    const account = callerAccount(request);
-    const size = limit === undefined ? DEFAULT_PAGE : Number(limit);
-    if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE) invalid(`The limit must be a whole number from 1 to ${MAX_PAGE}.`);
-    const page = await this.intake.listJobs(account, { limit: size, ...(cursor ? { cursor } : {}) });
-    return { items: page.items, total: page.total, next_cursor: page.nextCursor ?? null };
   }
 
   @Get(':id')
   async status(@Req() request: Request, @Param('id') id: string) {
-    const account = callerAccount(request);
-    return statusView(id, await this.ownedStatus(account.accountId, id));
+    return statusView(id, await this.ownedStatus(request, id));
   }
 
   @Get(':id/output')
@@ -156,12 +138,11 @@ export class JobsController {
     @Param('id') id: string,
     @Query('as') as?: string,
   ): Promise<StreamableFile> {
-    const account = callerAccount(request);
-    const status = await this.ownedStatus(account.accountId, id);
+    const status = await this.ownedStatus(request, id);
     if (status.state !== 'succeeded') {
       throw new ProblemError('output_not_ready', `The job is ${status.state}, so there is no output to download yet.`);
     }
-    const found = await this.intake.getOutput(account, id, as);
+    const found = await this.intake.getOutput(callerAccount(request), id, as);
     if (isRefusal(found)) refuse(found);
     const store = await this.results();
     const stream = await store.get(storageKey(found.storageKey));
@@ -169,15 +150,5 @@ export class JobsController {
       type: found.contentType,
       disposition: contentDisposition(found.filename),
     });
-  }
-
-  @Delete(':id')
-  @HttpCode(200)
-  async cancel(@Req() request: Request, @Param('id') id: string) {
-    const account = callerAccount(request);
-    await this.ownedStatus(account.accountId, id);
-    const result = await this.intake.cancelJob(account, id);
-    if (isRefusal(result)) refuse(result);
-    return { id, cancelled: true };
   }
 }

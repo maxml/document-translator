@@ -39,7 +39,8 @@ async function main(): Promise<void> {
     admin: process.env.ADMIN_APP_ORIGIN ?? 'http://localhost:3100',
   };
 
-  // The real intake behind the routes; without storage and engine settings the routes answer intake_unavailable.
+  // The real intake behind the routes. A missing or malformed storage or engine setting, or a file store root that
+  // cannot be opened, stops the start here with the variable named.
   const intake = await composeIntake(cfg.DATABASE_URL);
 
   const app = await buildServer({

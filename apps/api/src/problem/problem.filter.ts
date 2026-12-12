@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import { AuthError } from '@document-translator/auth';
 import type { PlanLimitError } from '@document-translator/plans';
+import { describeError } from '@document-translator/shared-types';
 import { reportError } from '../error-reporter';
 import { ProblemError, problemFor, type Problem } from './problem';
 
@@ -50,6 +51,16 @@ function classify(exception: unknown): Classified {
     typeof (exception as { code?: unknown }).code === 'string'
   ) {
     return { code: (exception as { code: string }).code, detail: exception.message };
+  }
+  // Expected operational refusals of the storage and engine packages keep their catalogue code and status. Their own
+  // message is not shown: it may name a path or an address, so the detail is the catalogue's.
+  if (
+    exception instanceof Error &&
+    (exception.name === 'StorageError' || exception.name === 'EngineError') &&
+    typeof (exception as { code?: unknown }).code === 'string' &&
+    describeError((exception as { code: string }).code) !== undefined
+  ) {
+    return { code: (exception as { code: string }).code };
   }
   if (exception instanceof AuthError) {
     return {

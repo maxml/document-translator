@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { databaseSlice } from './database';
 import { deadlinesSlice } from './deadlines';
 import { engineSlice } from './engine';
@@ -40,6 +43,30 @@ describe('the engine slice declares the engine address and no duration', () => {
       const otherKeys = new Set(Object.keys(other));
       expect(keys.filter((key) => otherKeys.has(key))).toEqual([]);
     }
+  });
+
+  it('names the variable when an engine identity value is malformed', () => {
+    const cases: Array<[string, string]> = [
+      ['ENGINE_IMAGE_DIGEST', 'unknown'],
+      ['ENGINE_IMAGE_DIGEST', 'sha256:ABC'],
+      ['ENGINE_MODELS_CHECKSUM', 'unknown'],
+      ['ENGINE_MODELS_CHECKSUM', 'A'.repeat(64)],
+      ['TRANSLATE_ENGINE_URL', 'ftp://engine'],
+    ];
+    for (const [name, value] of cases) {
+      expect(() => read({ [name]: value })).toThrow(name);
+    }
+  });
+
+  it('keeps the local identity equal to the pinned image digest and the sealed models list', () => {
+    const root = join(__dirname, '..', '..', '..', '..');
+    const compose = readFileSync(join(root, 'compose', 'translate-engine.yml'), 'utf8');
+    const pinned = /@(sha256:[0-9a-f]{64})/.exec(compose)?.[1];
+    expect(pinned).toBeDefined();
+    const lock = readFileSync(join(root, 'services', 'translate-engine', 'models.lock'));
+    const identity = read({});
+    expect(identity['ENGINE_IMAGE_DIGEST']).toBe(pinned);
+    expect(identity['ENGINE_MODELS_CHECKSUM']).toBe(createHash('sha256').update(lock).digest('hex'));
   });
 
   it('documents every variable with a non-empty comment', () => {
