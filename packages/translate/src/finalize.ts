@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { acceptTranslation, attachAccepted } from '@document-translator/accepted-translation';
-import { writeDocument } from '@document-translator/formats';
+import { FormatError, writeDocument } from '@document-translator/formats';
 import { memoKey } from '@document-translator/memo';
 import { joinUnits, splitDocument } from '@document-translator/units';
 import { newStorageKey } from '@document-translator/storage';
@@ -83,12 +83,15 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
   const lowConfidence = blocksTotal > 0 && flaggedCount / blocksTotal > deps.lowConfidenceShare;
   const key = newStorageKey();
   try {
+    // The format layer refuses before anything is stored (for instance when the final text changed code or a link
+    // target), so a refusal leaves no output at all and is a permanent failure that keeps the format layer's code.
     const bytes = writeDocument(document, { language: job.targetLanguage });
     await deps.store.put(key, Readable.from([Buffer.from(bytes)]), { declaredSize: bytes.length });
-  } catch {
+  } catch (error) {
+    const code = error instanceof FormatError ? error.code : 'translation_output_failed';
     await deps.store.delete(key).catch(() => undefined);
     await deps.queue.fencedWrite(held, async (tx) => {
-      await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'failed', 'translation_output_failed'::text)`;
+      await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'failed', ${code}::text)`;
       await deps.queue.complete(tx, held);
     }, { rows: 3 });
     return;
