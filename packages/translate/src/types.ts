@@ -1,0 +1,33 @@
+import type { Deadlines } from '@document-translator/config';
+import type { DbClient } from '@document-translator/db';
+import type { EngineAdapter } from '@document-translator/engine';
+import type { FileStore } from '@document-translator/storage';
+import type { Memo } from '@document-translator/memo';
+import type { Queue } from '@document-translator/queue';
+import type { AcceptTranslation } from './accept';
+
+export interface EngineIdentity {
+  engineId: string;
+  imageDigest: string;
+  modelVersion: string;
+}
+
+export interface TranslateDeps {
+  db: DbClient;
+  queue: Queue;
+  memo: Memo;
+  engine: EngineAdapter;
+  store: FileStore;
+  deadlines: Deadlines;
+  identity: EngineIdentity;
+  check: AcceptTranslation;
+  /** Budget cap of one job in micro-units; the engine is free, so this only has to be a number. */
+  capMicros: number;
+  /** Share of units that kept their source text above which a job is low confidence. */
+  lowConfidenceShare: number;
+  /** Test seams, called with the unit id right before and right after the engine call. Production passes nothing. */
+  beforeEngineCall?: (unitId: string) => Promise<void> | void;
+  afterEngineCall?: (unitId: string) => Promise<void> | void;
+}
+
+export type TextSource = 'engine' | 'memo' | 'shared_call';

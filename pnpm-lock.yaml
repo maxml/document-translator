@@ -573,6 +573,9 @@ importers:
       '@document-translator/queue':
         specifier: workspace:^1.0.0
         version: link:../../packages/queue
+      '@document-translator/translate':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/translate
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -989,6 +992,52 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+
+  packages/translate:
+    dependencies:
+      '@document-translator/config':
+        specifier: workspace:^1.0.0
+        version: link:../config
+      '@document-translator/db':
+        specifier: workspace:^1.0.0
+        version: link:../db
+      '@document-translator/document-model':
+        specifier: workspace:^1.0.0
+        version: link:../document-model
+      '@document-translator/engine':
+        specifier: workspace:^1.0.0
+        version: link:../engine
+      '@document-translator/formats':
+        specifier: workspace:^1.0.0
+        version: link:../formats
+      '@document-translator/ledger':
+        specifier: workspace:^1.0.0
+        version: link:../ledger
+      '@document-translator/memo':
+        specifier: workspace:^1.0.0
+        version: link:../memo
+      '@document-translator/queue':
+        specifier: workspace:^1.0.0
+        version: link:../queue
+      '@document-translator/storage':
+        specifier: workspace:^1.0.0
+        version: link:../storage
+      '@document-translator/units':
+        specifier: workspace:^1.0.0
+        version: link:../units
+    devDependencies:
+      '@swc/jest':
+        specifier: 0.2.39
+        version: 0.2.39(@swc/core@1.16.30(@swc/helpers@0.5.24))
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      jest:
+        specifier: ^30.5.2
+        version: 30.5.2(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.16.30(@swc/helpers@0.5.24))(@types/node@26.6.11)(typescript@6.0.3))
 
   packages/ui:
     devDependencies:

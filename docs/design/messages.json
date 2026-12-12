@@ -49,6 +49,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "empty_document": {
+      "message": "The document has no text to translate.",
+      "next_step": "Upload a document that contains text.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
+    },
     "engine_bad_output": {
       "message": "The translation service returned an answer that cannot be used.",
       "next_step": "Try again, and report the problem if it keeps happening.",
@@ -205,6 +211,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "source_language_required": {
+      "message": "The language of this document could not be determined.",
+      "next_step": "Choose the source language of the document and start the translation again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
+    },
     "stale_attempt": {
       "message": "The worker no longer holds this item because another attempt took it or it already ended, so nothing was written.",
       "next_step": "Stop work on this attempt and discard its result, since the current holder of the item will continue.",
@@ -240,6 +252,12 @@
       "next_step": "Upload a smaller file, or split the text into several files.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/plans.messages.json"
+    },
+    "translation_output_failed": {
+      "message": "The translated document could not be written or stored.",
+      "next_step": "Try the translation again, and if this keeps happening, report the document.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
     },
     "translations_at_once_limit": {
       "message": "You already have as many translations in progress as your plan allows. A translation in progress has to finish first.",
