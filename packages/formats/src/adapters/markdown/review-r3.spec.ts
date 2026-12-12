@@ -57,7 +57,24 @@ describe('F5 container: a reference definition after a list or quote marker is n
   });
 });
 
-describe('N3: the source-opener exemption compares the complete marker', () => {
+describe('N4: a definition has nothing else on its line', () => {
+  it('prose that starts like a definition is offered for translation', () => {
+    expect(offered(read('- [Status]: delivery pending\n'))).toEqual(['[Status]: delivery pending']);
+    expect(offered(read('[Status]: delivery pending\n'))).toEqual(['[Status]: delivery pending']);
+    expect(offered(read('[ref]: word junk\n'))).toEqual(['[ref]: word junk']);
+    expect(offered(read('[ref]: /x "title" junk\n'))).toEqual(['[ref]: /x "title" junk']);
+    expect(offered(read('[ref]: /x "unclosed title\n'))).toEqual(['[ref]: /x "unclosed title']);
+  });
+
+  it('valid definitions stay untranslatable', () => {
+    for (const source of ['[ref]: /x\n', '[ref]: /x "title"  \n', '[ref]: </x y> (title)\n', '[ref]:\n  /x\n  "t"\n', '- [ref]: /x\n', '[ref]: /x\nNext paragraph.\n']) {
+      expect(offered(read(source)).join('|')).not.toContain('ref');
+    }
+    expect(offered(read('[ref]: /x\nNext paragraph.\n'))).toEqual(['Next paragraph.']);
+  });
+});
+
+describe('N3:the source-opener exemption compares the complete marker', () => {
   it('a heading level inside a list item cannot change or disappear', () => {
     const document = read('- # Hello\n');
     const block = document.blocks[0]!;

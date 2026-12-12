@@ -454,13 +454,16 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
       title = next;
     }
     const opener = title[0];
-    if (opener !== '"' && opener !== "'" && opener !== '(') return end;
+    // Anything else after the destination on its line makes the line a paragraph; a title on the next line that does not
+    // parse only means the definition ends with the destination line.
+    const failed = afterDestination === '' ? end : -1;
+    if (opener !== '"' && opener !== "'" && opener !== '(') return failed;
     const closer = opener === '(' ? ')' : opener;
     // A title may run over any number of lines, up to a blank line. A scan that found no usable closer says so for every
     // definition that starts inside the stretch it covered, so a text of many unclosed titles is read once, not once per line.
     const key = `${depth}:${closer}`;
     const known = titleScans.get(key);
-    if (known && titleLine > known.from && (known.exhausted ? titleLine <= known.to : titleLine < known.to)) return end;
+    if (known && titleLine > known.from && (known.exhausted ? titleLine <= known.to : titleLine < known.to)) return failed;
     let text = title;
     let skip = 1;
     for (let j = titleLine; ; j++) {
@@ -475,12 +478,12 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
       if (at !== -1) {
         if (text.slice(at + 1).trim() === '') return j;
         titleScans.set(key, { from: titleLine, to: j, exhausted: false });
-        return end;
+        return failed;
       }
       const next = sameDepth(j + 1);
       if (next === null) {
         titleScans.set(key, { from: titleLine, to: j, exhausted: true });
-        return end;
+        return failed;
       }
       text = next;
       skip = 0;
