@@ -20,7 +20,7 @@ describe('hostile markdown', () => {
     expect(refusal(() => read(Buffer.from([0xc3, 0x28]))).code).toBe('invalid_utf8');
     // a NUL wins over bad UTF-8, and a good file is untouched
     expect(refusal(() => read(Buffer.from([0x00, 0xff]))).code).toBe('binary_in_text');
-    expect(read(Buffer.from('# fine ж\n')).blocks).toHaveLength(1);
+    expect(read(Buffer.from(`# fine ${String.fromCodePoint(0x436)}\n`)).blocks).toHaveLength(1);
     expect(refusal(() => read(Buffer.from([0xff]))).next_step).toMatch(/UTF-8/);
   });
 
