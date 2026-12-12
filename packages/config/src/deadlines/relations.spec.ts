@@ -10,6 +10,7 @@ const IDS = [
   'fixed-handlers-over-fenced-wait',
   'run-reaper-in-expiry',
   'engine-call-under-lease',
+  'engine-work-ends-before-wait',
   'model-call-in-budget',
   'text-ceiling-in-maximum',
   'translator-under-startup',
@@ -46,6 +47,11 @@ const CASES: Record<string, { env: Record<string, string>; message: string }> = 
   'engine-call-under-lease': {
     env: { MEMO_CLAIM_LEASE_S: '60' },
     message: 'deadline relation engine-call-under-lease violated: engineCallS (65) must be shorter than MEMO_CLAIM_LEASE_S (60)',
+  },
+  'engine-work-ends-before-wait': {
+    env: { ENGINE_WORK_LIMIT_S: '53' },
+    message:
+      'deadline relation engine-work-ends-before-wait violated: ENGINE_WORK_LIMIT_S (LT_TIMEOUT of the engine) + ENGINE_BACKOFF_S + 3 (61) must be no longer than ENGINE_TIMEOUT_S (60)',
   },
   'model-call-in-budget': {
     env: { MEMO_CLAIM_LEASE_S: '91' },
@@ -117,7 +123,7 @@ describe('the shipped table passes for 3 pages and for the page ceiling, 401 pag
     expect(Object.keys(CASES)).toEqual(IDS.filter((id) => id !== 'kinds-have-handler-deadline'));
     const listed = new Set(listRelations(shipped).map((r) => r.id));
     expect([...listed]).toEqual(IDS.filter((id) => id !== 'kinds-have-handler-deadline'));
-    expect(listRelations(shipped)).toHaveLength(18);
+    expect(listRelations(shipped)).toHaveLength(19);
   });
 
   it('holds every listed relation on the shipped values', () => {

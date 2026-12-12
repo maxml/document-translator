@@ -1,4 +1,4 @@
-import { engineSlice, llmSlice, readSlice, storageSlice, translateSlice } from '@document-translator/config';
+import { ENGINE_KILL_DELAY_S, engineSlice, llmSlice, readSlice, storageSlice, translateSlice } from '@document-translator/config';
 import { startThresholds } from '@document-translator/accepted-translation';
 import type { Deadlines } from '@document-translator/config';
 import type { DbClient } from '@document-translator/db';
@@ -44,6 +44,8 @@ export async function buildTranslateDeps(input: {
       modelsChecksum: engine.TRANSLATE_ENGINE_MODELS_CHECKSUM,
       timeoutMs: base.ENGINE_TIMEOUT_S * 1000,
       startWindowMs: base.ENGINE_BACKOFF_S * 1000,
+      // A text is never sent later than the engine needs, at its work limit plus the kill delay, to end it before this call times out.
+      latestStartMs: Math.max(0, (base.ENGINE_TIMEOUT_S - base.ENGINE_WORK_LIMIT_S - ENGINE_KILL_DELAY_S) * 1000),
       retries: base.ENGINE_RETRIES,
     }),
     store: await createFileStore({ root: storage.STORAGE_UPLOAD_ROOT, ...floors }),
