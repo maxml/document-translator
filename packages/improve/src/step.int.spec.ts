@@ -28,6 +28,7 @@ interface Rig {
   timeoutMs?: number;
   maxTurns?: number;
   runTimeoutMs?: number;
+  log?: (line: Record<string, unknown>) => void;
 }
 
 function depsFor(rig: Rig) {
@@ -41,7 +42,7 @@ function depsFor(rig: Rig) {
     retries: 1,
     backoffMs: 0,
   });
-  const postEngine = createImproveStep({ gateway, db: env.app, maxTurns: rig.maxTurns ?? 4, runTimeoutMs: rig.runTimeoutMs ?? 20_000 });
+  const postEngine = createImproveStep({ gateway, db: env.app, maxTurns: rig.maxTurns ?? 4, runTimeoutMs: rig.runTimeoutMs ?? 20_000, ...(rig.log === undefined ? {} : { log: rig.log }) });
   return { ...env.deps, postEngine };
 }
 
@@ -123,7 +124,7 @@ describe('the improvement agent after the engine', () => {
   });
 
   describe.each([
-    ['a provider 500', { script: [{ kind: 'http', status: 500 }, { kind: 'http', status: 500 }] as FakeStep[] }, 'provider_unavailable'],
+    ['a provider 500', { script: [{ kind: 'http', status: 500 }, { kind: 'http', status: 500 }] as FakeStep[] }, 'provider_unavailable status=500'],
     ['a refusal', { script: [{ kind: 'refusal' }] as FakeStep[] }, 'provider_refused'],
     ['a timeout', { script: [{ kind: 'hang' }, { kind: 'hang' }] as FakeStep[], timeoutMs: 200 }, 'provider_timeout'],
     ['an exhausted cap', { script: [] as FakeStep[], capMicros: 0 }, 'budget_exceeded'],
@@ -139,6 +140,29 @@ describe('the improvement agent after the engine', () => {
       expect(events[0].payload).toMatchObject({ outcome: 'skipped', note });
       if (note === 'budget_exceeded') expect(provider.requests).toHaveLength(0);
     });
+  });
+
+  it('a provider 400 keeps its status, code, type and param in the record, the job event and the log line, and no message', async () => {
+    const provider = createFakeProvider([{ kind: 'http', status: 400, code: 'model_not_found', type: 'invalid_request_error', param: 'model' }]);
+    const lines: Array<Record<string, unknown>> = [];
+    const jobId = await runWith({ provider, log: (line) => lines.push(line) });
+    const note = 'provider_invalid_request status=400 code=model_not_found type=invalid_request_error param=model';
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'skipped', note });
+    const events = (await env.admin.query("SELECT payload FROM job_events WHERE job_id=$1 AND kind='improvement'", [jobId])).rows;
+    expect(events[0].payload).toMatchObject({ outcome: 'skipped', note });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      event: 'improve_provider_failure', job_id: jobId, failure: 'provider_invalid_request',
+      provider_status: 400, provider_code: 'model_not_found', provider_type: 'invalid_request_error', provider_param: 'model',
+    });
+    expect(JSON.stringify([lines, await improvementOf(jobId), events])).not.toContain('fake http');
+    expect((await jobOf(jobId)).state).toBe('succeeded');
+  });
+
+  it('a provider detail that is not a short identifier (a sentence) is dropped, never stored', async () => {
+    const provider = createFakeProvider([{ kind: 'http', status: 400, code: 'bad request: the text said hello world', type: 'invalid_request_error' }]);
+    const jobId = await runWith({ provider });
+    expect(await improvementOf(jobId)).toMatchObject({ note: 'provider_invalid_request status=400 type=invalid_request_error' });
   });
 
   it('with no provider key the flagged unit is marked skipped and no model call or ledger row exists', async () => {

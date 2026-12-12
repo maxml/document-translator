@@ -1,7 +1,7 @@
 import { Usage } from '@openai/agents';
 import type { AgentInputItem, AgentOutputItem, Model, ModelRequest, ModelResponse } from '@openai/agents';
 import type { FencedTx } from '@document-translator/ledger';
-import type { ChatMessage, CompletedCall, Gateway, ToolCall, ToolSpec, TokenUsage } from '../types';
+import type { ChatMessage, CompletedCall, Gateway, ProviderFailureDetail, ToolCall, ToolSpec, TokenUsage } from '../types';
 
 /** The turn of a model call as it is stored and replayed: what the provider answered, nothing the provider did not. */
 export interface StoredTurn {
@@ -19,10 +19,13 @@ export type ModelFailureCode =
 /** Thrown out of the model when the gateway did not give an answer; the caller reads `code`. */
 export class ModelCallFailed extends Error {
   readonly code: ModelFailureCode;
-  constructor(code: ModelFailureCode) {
+  /** The provider's HTTP status and error code, type and param when it refused the request; never a message. */
+  readonly detail: ProviderFailureDetail | undefined;
+  constructor(code: ModelFailureCode, detail?: ProviderFailureDetail) {
     super(`model call failed: ${code}`);
     this.name = 'ModelCallFailed';
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -159,7 +162,7 @@ export function createGatewayModel(options: GatewayModelOptions): Model {
         ...(signal === undefined ? {} : { signal }),
         ...(store === undefined ? {} : { inSettleTx: (tx: FencedTx, call: CompletedCall) => store(tx, index, call) }),
       });
-      if (!result.ok) throw new ModelCallFailed(result.code);
+      if (!result.ok) throw new ModelCallFailed(result.code, result.detail);
       return toResponse({ text: result.text, toolCalls: result.toolCalls, usage: result.usage });
     },
     getStreamedResponse(): never {
