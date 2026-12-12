@@ -119,6 +119,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     const network = docker('network', 'create', '--internal', `pdf-w2-${suffix}`);
     created.push(['network', network]);
     let engineUrl = stub.url;
+    // Decided before anything uses it: the translate engine is started below only when the flag is set.
+    realTranslator = hasTranslateImage();
     if (realTranslator) {
       const translator = docker('run', '-d', '--network', network, TRANSLATE_IMAGE);
       created.push(['container', translator]);
@@ -138,7 +140,6 @@ maybe('a text PDF through the real engine image on an internal network', () => {
       if (!up) throw new Error('the translate engine did not answer /health within four minutes');
     }
     plans = createPlans({ databaseUrl: env.db.appUrl });
-    realTranslator = hasTranslateImage();
     // With the real translate engine the values of .env.example apply; the stub echoes a prefix and needs loose ones.
     if (realTranslator) startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.6', LENGTH_RATIO_CEILING: '1.6', LOW_CONFIDENCE_SHARE: '0.2' });
     else startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.1', LENGTH_RATIO_CEILING: '20', LOW_CONFIDENCE_SHARE: '0.2' });
@@ -263,6 +264,14 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     const sourceText = execFileSync('pdftotext', ['-enc', 'UTF-8', inFile, '-'], { encoding: 'utf8' });
     const lostNumbers = [...new Set(numbersOf(sourceText))].filter((n) => !numbersOf(text).includes(n));
     const lostEmails = emailsOf(sourceText).filter((e) => !emailsOf(text).includes(e));
+    const ledger = (await env.admin.query(
+      "SELECT stage, event, status, error_code, count(*)::int AS n FROM ledger_events WHERE job_id = $1 GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4", [jobId])).rows;
+    const letters = (re: RegExp): number => (text.match(re) ?? []).length;
+    const cyrillicLetters = letters(/\p{Script=Cyrillic}/gu);
+    const latinLetters = letters(/\p{Script=Latin}/gu);
+    const sourceLatin = (sourceText.match(/\p{Script=Latin}/gu) ?? []).length;
+    // eslint-disable-next-line no-console
+    console.log(`REAL-SHARE cyrillic=${cyrillicLetters} latin=${latinLetters} source_latin=${sourceLatin} share=${(cyrillicLetters / Math.max(1, cyrillicLetters + latinLetters)).toFixed(3)} ledger=${JSON.stringify(ledger)}`);
     // eslint-disable-next-line no-console
     console.log(`REAL-QUALITY translator=${realTranslator ? 'real' : 'stub'} low_confidence=${job.low_confidence} low_confidence_count=${job.low_confidence_count} output_stored=${JSON.stringify(stored)} lost_numbers=${JSON.stringify(lostNumbers)} lost_emails=${JSON.stringify(lostEmails)}`);
     expect(row).toEqual({ state: 'succeeded', error_code: null });
@@ -273,6 +282,13 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     // A list of language names is what the engine makes of a line it cannot translate: it must never reach the output.
     expect(text).not.toMatch(/Français|Deutsch|English,/);
     if (!realTranslator) expect(engineCalls).toBeGreaterThan(0);
+    else {
+      // The real translate engine answered: the text is Ukrainian, except what the bridge refused and kept in English.
+      // The stub fails this (it leaves the source text in place after its prefix).
+      expect(engineCalls).toBe(0);
+      expect(cyrillicLetters / (cyrillicLetters + latinLetters)).toBeGreaterThan(0.8);
+      expect(Number(job.low_confidence_count)).toBe(stored.reduce((sum: number, row: any) => sum + Number(row.payload.kept_source), 0));
+    }
   }, 600_000);
 
   test('the bad fixtures end with their own codes in the real engine', async () => {
