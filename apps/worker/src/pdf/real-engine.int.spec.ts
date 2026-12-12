@@ -31,7 +31,11 @@ const FIXTURES = path.resolve(__dirname, '../../../../tools/probes/pdf-engine/fi
 const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
 
 function docker(...args: string[]): string {
-  return execFileSync('docker', args, { encoding: 'utf8' }).trim();
+  const started = Date.now();
+  const out = execFileSync('docker', args, { encoding: 'utf8', timeout: 90_000 }).trim();
+  // eslint-disable-next-line no-console
+  console.log(`docker ${args.slice(0, 2).join(' ')} ${Date.now() - started} ms`);
+  return out;
 }
 function hasImage(): boolean {
   try { docker('image', 'inspect', '--format', '{{.Id}}', IMAGE); return true; } catch { return false; }
@@ -57,6 +61,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
   let baseUrl = '';
 
   beforeAll(async () => {
+    // eslint-disable-next-line no-console
+    console.log('step: queue env');
     env = await setupQueueEnv({ kinds: ['pdf-run', 'prepare', 'unit', 'finalize'] });
     stub = await startStubEngine();
     stub.on('POST /translate', (request: any) => {
@@ -77,6 +83,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     });
     work = mkdtempSync(path.join(tmpdir(), 'pdf-real-'));
 
+    // eslint-disable-next-line no-console
+    console.log('step: docker');
     const suffix = randomUUID().slice(0, 8);
     const network = docker('network', 'create', '--internal', `pdf-w2-${suffix}`);
     created.push(['network', network]);
