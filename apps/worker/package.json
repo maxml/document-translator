@@ -12,6 +12,7 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
   },
   "dependencies": {
+    "@document-translator/accepted-translation": "workspace:^1.0.0",
     "@document-translator/config": "workspace:^1.0.0",
     "@document-translator/db": "workspace:^1.0.0",
     "@document-translator/engine": "workspace:^1.0.0",
