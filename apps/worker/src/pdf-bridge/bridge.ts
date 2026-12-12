@@ -100,6 +100,8 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
   let stored = false;
   try {
     const subjectId = subjectOf(text);
+    // The same string asked at once was answered with its source text while this call waited for the claim.
+    if (run.retained.has(text)) return { status: 200, text };
     // A string whose engine call was settled as a success but that has no memo entry was answered with its source text
     // (a refused translation) by an earlier attempt of this job: that is not asked again after a redelivery either.
     const settled = (await deps.db.$queryRaw`
@@ -124,7 +126,9 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
       return { status: 502, reason: errorCode };
     }
     if ('status' in answer) {
-      await deps.queue.fencedWrite(run.held, (tx) => settle(tx, { ...settleInput, status: 'error', errorCode: answer.reason }, { prices }), { rows: 2 });
+      // The engine answered, and its answer is a refusal of this string: the call is settled as made (cost 0), so the
+      // string is known as kept in the source language and is not asked again, also after a redelivery.
+      await deps.queue.fencedWrite(run.held, (tx) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices }), { rows: 2 });
       run.retained.add(text);
       return { status: 200, text };
     }
