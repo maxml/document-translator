@@ -7,7 +7,8 @@ export type AlertSeverity = 'info' | 'success' | 'warning' | 'error';
 
 export interface AlertProps extends Omit<ComponentPropsWithoutRef<'div'>, 'title'> {
   severity: AlertSeverity;
-  code: string;
+  /** The machine code of a refusal, printed under the message. Leave it out where it helps nobody (success, warnings). */
+  code?: string;
   title: ReactNode;
   children?: ReactNode;
 }
@@ -43,7 +44,7 @@ export function Alert({ severity, code, title, children, className, ...divProps 
       {children !== undefined && children !== null ? (
         <div className="mt-1 text-body text-fg-muted">{children}</div>
       ) : null}
-      <code className="mt-2 block font-mono text-label text-fg-muted">{code}</code>
+      {code !== undefined ? <code className="mt-2 block font-mono text-label text-fg-muted">{code}</code> : null}
     </div>
   );
 }

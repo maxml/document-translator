@@ -79,7 +79,27 @@ describe('reload', () => {
     script(job({ state: 'succeeded', percent: 100, source_language: 'en', source_language_origin: 'user' }));
     renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
     expect(await screen.findByText('Your translation is ready')).toBeInTheDocument();
-    expect(screen.getByText('en (chosen by you)')).toBeInTheDocument();
+    expect(screen.getByText('English (chosen by you)')).toBeInTheDocument();
+  });
+});
+
+describe('a job that gives no progress number (a PDF)', () => {
+  it('shows a moving bar without a percentage and says what is going on in words', async () => {
+    script(job({ state: 'running', percent: null, units: { done: 0, dead: 0, total: 0 } }));
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    const bar = await screen.findByRole('progressbar');
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+    expect(screen.getByText('Translating')).toBeInTheDocument();
+    expect(screen.getByText(/working on the document/)).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toContain('%');
+  });
+
+  it('shows the number as soon as the service gives one', async () => {
+    script(job({ state: 'running', percent: 35, units: { done: 7, dead: 0, total: 20 } }));
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    const bar = await screen.findByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuenow', '35');
+    expect(screen.getByText('35%')).toBeInTheDocument();
   });
 });
 
@@ -221,10 +241,14 @@ describe('the result', () => {
   it('shows the language and whether it was given or detected, the improved blocks and the low confidence warning', async () => {
     script(done);
     renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
-    expect(await screen.findByText('uk (detected automatically)')).toBeInTheDocument();
+    expect(await screen.findByText('Ukrainian (detected automatically)')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('The translation has low confidence')).toBeInTheDocument();
-    expect(screen.getByText(/2 blocks could not be translated and stay in the source language/)).toBeInTheDocument();
+    expect(screen.getByText(/2 parts of the text could not be translated and stay in the source language/)).toBeInTheDocument();
+    // A code helps next to an error only: neither the success nor the warning prints one.
+    expect(screen.queryByText('succeeded')).not.toBeInTheDocument();
+    expect(screen.queryByText('low_confidence')).not.toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/block/i);
   });
 
   it('downloads the translated file under the name the API gives', async () => {

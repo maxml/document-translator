@@ -247,7 +247,7 @@ export function statusView(status: JobStatus): StatusView {
   const base = STATE_LABEL[status.state] ?? status.state;
   const kept = Number.isFinite(status.low_confidence_count) && status.low_confidence_count > 0 ? Math.floor(status.low_confidence_count) : 0;
   if (kept === 0) return { label: base, kept: 0, keptNotice: null };
-  const noun = kept === 1 ? 'block' : 'blocks';
+  const noun = kept === 1 ? 'part of the text' : 'parts of the text';
   const keptNotice = `${kept} ${noun} could not be translated and ${kept === 1 ? 'stays' : 'stay'} in the source language in the translated file.`;
   const label =
     status.state === 'succeeded'
