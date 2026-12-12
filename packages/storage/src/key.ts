@@ -7,6 +7,9 @@ export function isStorageKeyValue(value: unknown): value is string {
   return typeof value === 'string' && value.length === 32 && KEY_PATTERN.test(value);
 }
 
+// Brand: only the constructor below adds an instance here, with the validated value it was built from.
+const minted = new WeakMap<object, string>();
+
 export class StorageKey {
   readonly value: string;
 
@@ -15,6 +18,7 @@ export class StorageKey {
       throw new StorageError('invalid_storage_key');
     }
     this.value = value;
+    minted.set(this, value);
     Object.freeze(this);
   }
 
@@ -31,9 +35,11 @@ export function newStorageKey(): StorageKey {
   return new StorageKey(randomBytes(16).toString('hex'));
 }
 
-export function assertStorageKey(candidate: unknown): StorageKey {
-  if (!(candidate instanceof StorageKey) || !isStorageKeyValue(candidate.value)) {
+// Returns the value the constructor validated. A caller uses this string and never re-reads `key.value`.
+export function assertStorageKey(candidate: unknown): string {
+  const value = typeof candidate === 'object' && candidate !== null ? minted.get(candidate) : undefined;
+  if (value === undefined || !isStorageKeyValue(value)) {
     throw new StorageError('invalid_storage_key');
   }
-  return candidate;
+  return value;
 }

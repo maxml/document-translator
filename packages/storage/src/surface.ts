@@ -19,6 +19,49 @@ const REGEX_AFTER = new Set([
 
 type Tok = { k: 'id' | 'str' | 'lit' | 'p'; v: string };
 
+const SIMPLE_ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '0': '\0' };
+
+// The value of a string literal body: escapes are decoded, so `f\x73` and `f\u{73}` read as `fs`.
+const decode = (raw: string): string => {  let out = '';
+  let i = 0;
+  while (i < raw.length) {
+    const c = raw.charAt(i);
+    if (c !== '\\') {
+      out += c;
+      i += 1;
+      continue;
+    }
+    const e = raw.charAt(i + 1);
+    const hex = (digits: string): string | null => (/^[0-9a-fA-F]+$/.test(digits) ? String.fromCodePoint(parseInt(digits, 16)) : null);
+    let decoded: string | null = null;
+    let used = 2;
+    if (e === 'x') {
+      decoded = hex(raw.slice(i + 2, i + 4));
+      used = 4;
+    } else if (e === 'u' && raw.charAt(i + 2) === '{') {
+      const end = raw.indexOf('}', i + 3);
+      decoded = end < 0 || end - i - 3 > 6 ? null : hex(raw.slice(i + 3, end));
+      used = end - i + 1;
+    } else if (e === 'u') {
+      decoded = hex(raw.slice(i + 2, i + 6));
+      used = 6;
+    } else if (e === '\n') {
+      decoded = '';
+    } else {
+      decoded = SIMPLE_ESCAPES[e] ?? e;
+    }
+    if (decoded === null) {
+      // A malformed escape is a syntax error in real code; keep its text so nothing is hidden.
+      out += c;
+      i += 1;
+    } else {
+      out += decoded;
+      i += used;
+    }
+  }
+  return out;
+};
+
 // One pass over the text: comments vanish, string contents stay in one token,
 // template and regex literals become opaque tokens.
 const tokenize = (s: string): Tok[] => {
@@ -27,23 +70,25 @@ const tokenize = (s: string): Tok[] => {
   let depth = 0;
   let i = 0;
 
-  const template = (): void => {
+  // Scans template text up to its closing backtick (true) or to the next substitution (false).
+  const template = (): boolean => {
     while (i < s.length) {
       const c = s.charAt(i);
       if (c === '\\') {
         i += 2;
       } else if (c === '`') {
         i += 1;
-        return;
+        return true;
       } else if (c === '$' && s.charAt(i + 1) === '{') {
         subst.push(depth);
         depth += 1;
         i += 2;
-        return;
+        return false;
       } else {
         i += 1;
       }
     }
+    return false;
   };
 
   const regexAllowed = (): boolean => {
@@ -89,12 +134,14 @@ const tokenize = (s: string): Tok[] => {
     } else if (c === "'" || c === '"') {
       let j = i + 1;
       while (j < s.length && s.charAt(j) !== c) j += s.charAt(j) === '\\' ? 2 : 1;
-      out.push({ k: 'str', v: s.slice(i + 1, j) });
+      out.push({ k: 'str', v: decode(s.slice(i + 1, j)) });
       i = j + 1;
     } else if (c === '`') {
-      out.push({ k: 'lit', v: '' });
+      const start = i + 1;
       i += 1;
-      template();
+      const closed = template();
+      // A template with no substitution is a plain string; one with a substitution is opaque.
+      out.push(closed ? { k: 'str', v: decode(s.slice(start, i - 1)) } : { k: 'lit', v: '' });
     } else if (WORD.test(c)) {
       let j = i;
       while (WORD.test(s.charAt(j))) j += 1;

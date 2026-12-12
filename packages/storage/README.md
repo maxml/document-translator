@@ -4,7 +4,7 @@
 
 ## Writes and keys
 
-A put checks volume space before reading its source and refuses with `storage_full` when the free space, or the free space after a declared size, would fall below the configured floor, before any byte is written. It otherwise writes to a temporary name in a temporary directory on the same volume, syncs the bytes, and renames the temporary file to the key; the put resolves only after the rename, so nothing exists at the key until the file is complete. Creating a store removes temporary files left by a killed process without removing stored files.
+A put checks volume space before reading its source and refuses with `storage_full` when the free space, or the free space after a declared size, would fall below the configured floor, before any byte is written. It otherwise writes to a temporary name in a temporary directory on the same volume, syncs the bytes, and renames the temporary file to the key; the put resolves only after the rename, so nothing exists at the key until the file is complete. A put stops and removes its temporary file as soon as the bytes read pass the declared size, and a declared size that is not a non-negative integer is refused before anything is read; a put without a declared size re-checks the floor at every mebibyte. Creating a store removes temporary files left by a killed process without removing stored files, and never the in-flight put of another live process: it removes only a temporary file that is stale (not written for an hour) or whose owner process is gone.
 
 Storage keys are fresh random ids written as 32 lowercase hexadecimal characters. The file name a user chose is metadata and is never part of a path.
 
