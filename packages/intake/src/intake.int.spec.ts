@@ -251,12 +251,15 @@ describe('intake of a Markdown file', () => {
   test('a failure after the real queue insert, inside the transaction, rolls back the job, its rows, the queue item and the file', async () => {
     const account = await newAccount();
     const before = await counts(account.accountId);
-    const seen: { insideTx?: number } = {};
+    const seen: { insideTx?: number; jobVisible?: number } = {};
     const broken = createIntake({
       db: env.app,
       // The real insert goes through the transaction intake supplied; the failure comes after it, before the commit.
       queue: {
         enqueue: async (tx: any, item: any) => {
+          // the transaction intake supplied is the one that holds the uncommitted job row
+          const job = (await tx.$queryRaw`SELECT count(*)::int AS n FROM jobs WHERE id = ${item.data.jobId}::uuid`) as Array<{ n: number }>;
+          seen.jobVisible = job[0]!.n;
           await env.queue.enqueue(tx, item);
           const inside = (await tx.$queryRaw`SELECT count(*)::int AS n FROM pgboss.job WHERE name = 'prepare'`) as Array<{ n: number }>;
           seen.insideTx = inside[0]!.n;
@@ -271,7 +274,8 @@ describe('intake of a Markdown file', () => {
     await expect(
       broken.intakeFile(account, { stream: Readable.from(Buffer.from(README)), declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID() }),
     ).rejects.toThrow('queue down');
-    // the insert really happened inside the transaction ...
+    // the insert really happened inside the job's own transaction ...
+    expect(seen.jobVisible).toBe(1);
     expect(seen.insideTx).toBe(before.items + 1);
     // ... and an independent connection sees nothing of it afterwards
     expect(await counts(account.accountId)).toEqual(before);
@@ -401,6 +405,32 @@ describe('plan limit at admission', () => {
     })());
     const running = refused(intake.intakeFile(account, { stream, declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID() }));
     await atPause;
+    await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
+    resume();
+    expect(await running).toBe('text_size_limit');
+    expect(await counts(account.accountId)).toEqual(before);
+  });
+});
+
+describe('plan limit at admission, between the early check and the transaction', () => {
+  test('a plan change while the file is being stored cannot admit a file above the limit the job records', async () => {
+    const account = await newAccount();
+    const before = await counts(account.accountId);
+    let reached!: () => void;
+    const atPut = new Promise<void>((resolve) => { reached = resolve; });
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => { resume = resolve; });
+    const slow = Object.create(store) as typeof store;
+    slow.put = async (key, source, options) => {
+      reached();
+      await paused;
+      return store.put(key, source, options);
+    };
+    const racing = createIntake({ db: env.app, queue: env.queue, store: slow, plans, deadlines: env.deadlines, languages: LANGUAGES });
+    const running = refused(racing.intakeFile(account, {
+      stream: Readable.from(Buffer.alloc(101, 'a')), declaredName: 'README.md', targetLanguage: 'uk', idempotencyKey: randomUUID(),
+    }));
+    await atPut;
     await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
     resume();
     expect(await running).toBe('text_size_limit');
