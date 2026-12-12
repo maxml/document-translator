@@ -5,6 +5,13 @@
 // It copies only the files that decide the dependencies (package.json for the packageManager pin, the lock
 // file, the workspace file) and runs `pnpm fetch`. A builder stage then continues FROM it, copies the tree and
 // installs offline from the fetched store.
+//
+// Second policy, for every Dockerfile of the repository (submodules excluded, they are upstream code): a COPY or ADD
+// that takes files from the build context must normalise their modes with --chmod, to a mode that lets every user
+// read the files and traverse the directories. Without it the image keeps the modes of the checkout, and a clone made
+// under a umask of 077 (directories 700, files 600) gives root-owned files that the unprivileged runtime user cannot
+// read. A symbolic mode such as a+rX needs the Dockerfile frontend 1.14 or newer: an older frontend ignores it
+// without an error, so such a file must pin a newer one in its syntax directive.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -18,7 +25,7 @@ function instructions(text) {
   const joined = text.replace(/\\\r?\n/g, ' ');
   return joined
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.trim().replace(/\s+/g, ' '))
     .filter((l) => l !== '' && !l.startsWith('#'));
 }
 
@@ -48,10 +55,113 @@ export function listDockerfiles(root) {
   return found;
 }
 
+// Directories that hold no Dockerfile of ours: dependencies, build output, and hidden tool state (.git, caches).
+const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'coverage']);
+const skippedDir = (name) => SKIPPED_DIRS.has(name) || name.startsWith('.');
+
+function submodulePaths(root) {
+  const file = join(root, '.gitmodules');
+  if (!existsSync(file)) return new Set();
+  const paths = [...readFileSync(file, 'utf8').matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]);
+  return new Set(paths);
+}
+
+// Every Dockerfile of the repository (a file named Dockerfile, Dockerfile.<x> or <x>.Dockerfile), outside the
+// submodules and the skipped directories, sorted by path.
+export function listAllDockerfiles(root) {
+  const submodules = submodulePaths(root);
+  const found = [];
+  const walk = (rel) => {
+    const dir = rel === '' ? root : join(root, rel);
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const child = rel === '' ? entry.name : `${rel}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (skippedDir(entry.name) || submodules.has(child)) continue;
+        walk(child);
+      } else if (entry.isFile() && /^(Dockerfile(\..+)?|.+\.Dockerfile)$/.test(entry.name)) {
+        found.push({ rel: child, text: readFileSync(join(root, child), 'utf8') });
+      }
+    }
+  };
+  walk('');
+  return found.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+}
+
+// The oldest Dockerfile frontend that applies a symbolic --chmod; older ones ignore it without an error.
+const SYMBOLIC_CHMOD_MINOR = 14;
+
+// True when the mode lets every user read the copied files and traverse the copied directories.
+export function modeOpensToAll(mode) {
+  if (/^[0-7]{3,4}$/.test(mode)) {
+    const others = Number(mode[mode.length - 1]);
+    return (others & 5) === 5;
+  }
+  let read = false;
+  let traverse = false;
+  for (const clause of mode.split(',')) {
+    const m = /^([ugoa]*)([-+=])([rwxXst]*)$/.exec(clause);
+    if (!m) return false;
+    const [, who, op, perms] = m;
+    if (who !== '' && !/[ao]/.test(who)) continue;
+    const r = perms.includes('r');
+    const x = /[xX]/.test(perms);
+    if (op === '+') {
+      read ||= r;
+      traverse ||= x;
+    } else if (op === '-') {
+      if (r) read = false;
+      if (x) traverse = false;
+    } else {
+      read = r;
+      traverse = x;
+    }
+  }
+  return read && traverse;
+}
+
+// The minor version pinned by `# syntax=docker/dockerfile:1.<minor>` on the first line, or null.
+function pinnedFrontendMinor(text) {
+  const m = /^#\s*syntax\s*=\s*docker\/dockerfile:1\.(\d+)(?:[.@\s]|$)/.exec(text);
+  return m ? Number(m[1]) : null;
+}
+
+// Every COPY or ADD that takes files from the build context normalises their modes so that all users can read them.
+export function checkContextCopies(rel, text) {
+  const problems = [];
+  let symbolic = false;
+  for (const line of instructions(text)) {
+    const m = /^(COPY|ADD)\s+(.*)$/i.exec(line);
+    if (!m) continue;
+    const flags = m[2].split(/\s+/).filter((a) => a.startsWith('--'));
+    if (flags.some((f) => /^--from=/i.test(f))) continue;
+    const chmod = flags.find((f) => /^--chmod=/i.test(f));
+    if (!chmod) {
+      problems.push({ subject: rel, message: `copies from the build context without --chmod, so the image keeps the checkout's modes: ${line}` });
+      continue;
+    }
+    const mode = chmod.slice('--chmod='.length);
+    if (!modeOpensToAll(mode)) {
+      problems.push({ subject: rel, message: `--chmod=${mode} does not let every user read the files and traverse the directories: ${line}` });
+    }
+    if (!/^[0-7]+$/.test(mode)) symbolic = true;
+  }
+  if (symbolic) {
+    const minor = pinnedFrontendMinor(text);
+    if (minor === null || minor < SYMBOLIC_CHMOD_MINOR) {
+      problems.push({
+        subject: rel,
+        message: `a symbolic --chmod needs "# syntax=docker/dockerfile:1.${SYMBOLIC_CHMOD_MINOR}" or newer on the first line; an older frontend ignores it`,
+      });
+    }
+  }
+  return problems;
+}
+
 // Returns the list of violations as { subject, message }.
 export function checkDockerfiles(root) {
   const problems = [];
   const bad = (subject, message) => problems.push({ subject, message });
+  for (const { rel, text } of listAllDockerfiles(root)) problems.push(...checkContextCopies(rel, text));
   const files = listDockerfiles(root);
   const stages = new Map();
 
@@ -118,6 +228,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const root = process.argv[2] ?? process.cwd();
   const problems = checkDockerfiles(root);
   for (const p of problems) process.stderr.write(`dockerfiles: ${p.subject}: ${p.message}\n`);
-  process.stdout.write(`dockerfiles: ${listDockerfiles(root).length} checked, ${problems.length} violations\n`);
+  process.stdout.write(
+    `dockerfiles: ${listAllDockerfiles(root).length} checked for context copies, ${listDockerfiles(root).length} for the shared stage, ${problems.length} violations\n`,
+  );
   process.exit(problems.length ? 1 : 0);
 }
