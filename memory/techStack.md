@@ -214,6 +214,12 @@ Package: @document-translator/db
 | pg | 8.23.1 | runtime |
 | prisma | 7.10.1 | runtime |
 
+## packages/document-model
+
+Package: @document-translator/document-model
+
+No dependencies.
+
 ## packages/engine
 
 Package: @document-translator/engine
@@ -370,3 +376,16 @@ Package: @document-translator/ui
 | tailwindcss | ^4.3.5 | development |
 | tailwindcss | ^4.3.5 | peer |
 | typescript | ~6.0.3 | development |
+
+## packages/units
+
+Package: @document-translator/units
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |

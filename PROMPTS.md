@@ -38,6 +38,22 @@ Constrained in the briefs: the determinism claim is limited to the same image di
 
 Constrained in the briefs: the duplicate-block count is not called the benefit of the memo. It counts repeats inside one document, and the benefit is left to the kill-and-restart run.
 
+### Translation units
+
+Delegated: the units package (splitter, unit constructor, placeholder handling, joiner, error catalogue), the config slice with the hard maximum and the specs to one executor from the ticket text and the unit size record.
+
+Carried over from earlier work: nothing. The code was written for this repository from the ticket.
+
+Constrained in the briefs: the hard maximum comes from the recorded run and is configuration, defined once; the constructor of a unit is the place that refuses an oversized one; protected spans stay out of the engine text and come back exactly; splitting and joining reproduce the source text exactly when nothing is translated.
+
+### Internal document structure
+
+Delegated: the whole package (types, constructor and validation, block ids, translations, serialisation, row mapping, error catalogue, specs, the reader test and the migration) to one executor from the ticket text.
+
+Carried over from earlier work: nothing. The code was written for this repository from the ticket; no file of the author's earlier work was copied.
+
+Constrained in the briefs: the structure must carry a Markdown document with headings, paragraphs, lists, code blocks, links and inline code without loss, because the Markdown adapter, the translation units and the accepted-translation check build on it. A spec reads a Markdown fixture into a document, stores it, and writes it back byte for byte.
+
 ### Engine container and adapter
 
 Delegated: the adapter modules (transport with timeout, retry and abort, response check, health cache, fake engine), the Dockerfile with the model installer, the verification and offline-start scripts and the compose fragment, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the words the package may not contain. Written by hand: the recorded model checksums, the contract fragment and this record.

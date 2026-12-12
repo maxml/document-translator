@@ -214,6 +214,30 @@ Two decisions about the spec text. A6 says the application role is refused every
 
 Open: none for the database layer.
 
+### Translation units
+
+The package `packages/units` turns a document into an ordered list of units, one engine request each. `splitDocument(document, { maxChars? })` reads text only through `translatableBlocks`, so code blocks never reach a unit. A block whose engine text fits is one unit and is never cut. A longer block is cut after a sentence end (a terminator, optional closing quotes or brackets, then whitespace), a sentence longer than the limit at a word boundary, and text with no space at a grapheme boundary that never falls inside a run of digits. A protected span is never cut. Units do not overlap: the texts of a block's units concatenate to the block text, and a spec checks this on generated documents with every block kind, blocks far over the limit, text without punctuation, scripts without spaces and timed captions.
+
+The hard maximum is the setting `UNIT_MAX_CHARS` in `packages/config/src/slices/units.ts`, default 150 as recorded in ADR 0019 (the brief's figure of about 300 is not the recorded value). It is measured on the text sent to the engine, in UTF-16 units, so a long URL kept out of the engine text does not count against it. `createUnit` is the only way to get a `Unit` and refuses an engine text over the configured maximum, whatever size the caller asked for; `splitDocument` refuses a size above it.
+
+Protected spans are replaced in the engine text by a placeholder (`U+27E6`, a number, `U+27E7`), with the marks repeated when the plain text already contains the mark. `unit.assemble(answer)` puts the spans back exactly and the source whitespace around the answer, and refuses an answer that lost, repeated or invented a placeholder, so the caller can retry or keep the source. A unit with nothing but placeholders reports `needsEngine: false`. A timed block cut into parts divides its interval across the parts in proportion to their source length, in order, adding up to the original.
+
+Not done, on purpose: grouping small adjacent blocks into one unit (the ticket's default). One engine answer would have to be split back into blocks, which the engine does not support reliably, so each unit belongs to exactly one block and the output is placed without searching for seams. Unit ids are the content hash of block id, offsets, size setting and text, so the same document and settings give the same ids.
+
+### Internal document structure
+
+The package `packages/document-model` holds the one shape every format converts into: `Document { meta, blocks }` and `Block { id, kind, text, timing?, locator, protectedSpans, translatable, translations }`. It has no dependency on a format library, the database client or NestJS (a spec reads its imports and manifest to prove it). The block kinds are `heading`, `paragraph`, `list_item`, `table_cell`, `code`, `caption_segment` and `other`.
+
+`createDocument` is the only way to get a `Document`: the class constructor needs a module-private token, and `fromJSON` and `fromRows` both end in `createDocument`. It refuses duplicate block ids, an unknown kind, a missing or null locator, timing that ends before it starts or a timed block that starts before the preceding timed block, a protected span outside the text, and a locator that is not plain JSON. Everything it returns is deep frozen and does not alias the caller's objects.
+
+The source text of a block never changes. `attachTranslation(document, blockId, language, text)` returns a new document with the translation set for that language, keeps the other languages, and is refused for a block that is not translatable. `translatableBlocks` is the only source of text for translation and leaves out `code` blocks; the constructor sets `translatable` from the kind, so a translation cannot be built onto a code block either.
+
+Block ids are the first 32 hex characters of SHA-256 over the length-prefixed position path and source text (`deriveBlockId`), the default the ticket named: the same bytes give the same ids and an edited block gets a new id. The adapter chooses the position path; it must be unique per block.
+
+Inline code and link targets stay inside the paragraph's text. The adapter marks them as `protectedSpans` (UTF-16 offsets, sorted, not overlapping) and the invariant check of DT-058 verifies they survived; they are not blocks of their own. `meta.adapter` and every `locator` are opaque JSON that only the producing adapter reads, which is how the output keeps the user's structure.
+
+Storage: the migration `20261211140000_document_core` adds `documents.meta` and, on `blocks`, `block_key` (the block id; `blocks.id` stays a database uuid), `locator`, `timing`, `protected_spans` and `translations`, with a unique `(document_id, block_key)`, a kind check and a check that a code block holds no translation. The package maps to and from rows in `toRows` and `fromRows` and runs no SQL itself. The reader test stores documents through the application role and loads them in a separate process.
+
 ### The translation engine runs unmodified, baked with its models, behind one adapter
 
 The engine image is pinned by digest in the compose file and in the Dockerfile, and `services/translate-engine/verify.sh` fails when either file uses a tag, when the two digests differ, or when `models.lock` no longer matches the seal recorded in the Dockerfile. The language models (English, Ukrainian, German, both directions between English and each) are downloaded at build time and each file is compared with the checksum in `models.lock`; a mismatch fails the build. The container then starts with no route out: `services/translate-engine/offline-start.sh` starts it on an internal network, waits for health and translates a sentence.
