@@ -37,7 +37,8 @@ describe('a finished job says how many blocks stayed in the source language', ()
     answer(lowConfidence, count);
     renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
     await screen.findByText('Your translation is ready');
-    expect(withoutTable()).toMatch(new RegExp(`\\b${count}\\b`));
+    // The alert title and its text sit side by side in the page text without a space, so no word boundary is assumed.
+    expect(withoutTable()).toMatch(new RegExp(`(?<!\\d)${count}(?!\\d)`));
     expect(withoutTable()).toMatch(SOURCE_LANGUAGE_NOTE);
   });
 
