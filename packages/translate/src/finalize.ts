@@ -45,31 +45,38 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
   // A block with a unit that kept its source keeps its source too. Each such block is recorded once, with its reason.
   const flaggedBlocks = new Map<string, string>();
   units.forEach((unit, position) => { if (rows[position]?.flag === 'kept_source') flaggedBlocks.set(unit.blockId, 'unit_kept_source'); });
-  const assemblyRejected = new Set<string>();
   const sourceLanguage = document.meta.sourceLanguage ?? job.sourceLanguage ?? undefined;
   for (const [blockId, text] of joinUnits(units, results)) {
     const block = document.block(blockId);
     if (block === undefined || flaggedBlocks.has(blockId)) continue;
     const verdict = acceptTranslation({ block, language: job.targetLanguage, ...(sourceLanguage ? { sourceLanguage } : {}), text });
     if (verdict.ok) document = attachAccepted(document, verdict.value);
-    else {
-      flaggedBlocks.set(blockId, verdict.reason);
-      assemblyRejected.add(blockId);
-    }
+    else flaggedBlocks.set(blockId, verdict.reason);
   }
 
   // The answers of a rejected block passed their own unit check and went into the memo; they must not stay reusable
   // as accepted results. They are dropped before the job is marked, in fenced batches; repeating is harmless.
   const cap = deps.deadlines.base.FENCED_TX_ROWS;
   const languages = { source: job.sourceLanguage ?? '', target: job.targetLanguage };
-  const dropKeys = units.flatMap((unit, position) =>
-    assemblyRejected.has(unit.blockId) && unit.needsEngine && rows[position]?.textSource != null
-      ? [memoKey(memoRequestOf(deps, unit, languages))]
-      : []);
-  for (let from = 0; from < dropKeys.length; from += cap) {
-    const chunk = dropKeys.slice(from, from + cap);
+  // Every block that ends up kept-source or flagged, whatever the reason, gives up the entries its units produced:
+  // a unit of it may have been memoized while a sibling kept source. The delete is a compare-and-delete: the entry
+  // goes only while it still holds the candidate this job rejected (its text assembles to this unit's stored result),
+  // so a newer accepted answer another job stored under the same key is never removed, on a first run or a redelivery.
+  const evictions: Array<{ key: string; text: string }> = [];
+  for (const [position, unit] of units.entries()) {
+    const row = rows[position];
+    if (!flaggedBlocks.has(unit.blockId) || !unit.needsEngine || row?.textSource == null || row.resultText == null) continue;
+    const key = memoKey(memoRequestOf(deps, unit, languages));
+    const text = await deps.memo.peek(key);
+    if (text === null) continue;
+    let assembled: string | null = null;
+    try { assembled = unit.assemble(text); } catch { assembled = null; }
+    if (assembled === row.resultText) evictions.push({ key, text });
+  }
+  for (let from = 0; from < evictions.length; from += cap) {
+    const chunk = evictions.slice(from, from + cap);
     await deps.queue.fencedWrite(held, async (tx) => {
-      await tx.$executeRaw`DELETE FROM translation_memo WHERE key = ANY(${chunk}::text[])`;
+      for (const e of chunk) await deps.memo.evict(tx, e.key, e.text);
     }, { rows: chunk.length });
   }
 

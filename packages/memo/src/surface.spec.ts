@@ -46,10 +46,10 @@ describe('memo package surface', () => {
     expect(mod.MemoError.prototype instanceof Error).toBe(true);
   });
 
-  it('the memo object has exactly lookupOrClaim, store and release', () => {
+  it('the memo object has exactly lookupOrClaim, store, release, peek and evict', () => {
     const { createMemo } = require('./index');
     const memo = createMemo({ db: {}, leaseMs: 3000, pollIntervalMs: 100 });
-    expect(Object.keys(memo).sort()).toEqual(['lookupOrClaim', 'release', 'store']);
+    expect(Object.keys(memo).sort()).toEqual(['evict', 'lookupOrClaim', 'peek', 'release', 'store']);
     for (const value of Object.values(memo)) expect(typeof value).toBe('function');
   });
 
