@@ -12,7 +12,7 @@ interface RequestRecord {
 }
 export type FakeStep =
   | { kind: 'success'; text?: string; usage?: Usage; toolCalls?: Array<{ id: string; name: string; arguments: string }> }
-  | { kind: 'http'; status: number }
+  | { kind: 'http'; status: number; code?: string; type?: string; param?: string }
   | { kind: 'drop' }
   | { kind: 'hang' }
   | { kind: 'refusal'; usage?: Usage }
@@ -66,6 +66,9 @@ function play(step: FakeStep, signal: AbortSignal): Promise<Result> {
     case 'http':
       return Promise.reject(Object.assign(new Error(`fake http ${step.status}`), {
         status: step.status,
+        ...(step.code === undefined ? {} : { providerCode: step.code }),
+        ...(step.type === undefined ? {} : { providerType: step.type }),
+        ...(step.param === undefined ? {} : { providerParam: step.param }),
       }));
     case 'drop':
       return Promise.reject(Object.assign(new Error('fake connection reset'), { code: 'ECONNRESET' }));

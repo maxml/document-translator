@@ -17,4 +17,5 @@ export type {
   ProviderAnswer,
   ModelPrice,
   FailureCode,
+  ProviderFailureDetail,
 } from './types';
