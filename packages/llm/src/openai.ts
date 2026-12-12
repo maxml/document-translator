@@ -60,15 +60,15 @@ export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string
       }
 
       if (!usage) {
-        throw new Error('provider answer is incomplete');
+        return { kind: 'completed', text: choice.message.content ?? '' };
       }
 
       return {
         kind: 'completed',
         text: choice.message.content ?? '',
         usage: {
-          inputTokens: usage.prompt_tokens,
-          outputTokens: usage.completion_tokens,
+          ...(typeof usage.prompt_tokens === 'number' ? { inputTokens: usage.prompt_tokens } : {}),
+          ...(typeof usage.completion_tokens === 'number' ? { outputTokens: usage.completion_tokens } : {}),
         },
       };
     },

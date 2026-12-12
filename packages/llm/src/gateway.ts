@@ -1,7 +1,7 @@
 import { defineStage, reserve, settle } from '@document-translator/ledger';
 import { classifyFailure } from './classify';
 import { assertConfig } from './config';
-import { computeCostMicros } from './cost';
+import { computeCostMicros, costOrNull } from './cost';
 import { GatewayError } from './errors';
 import type {
   CallInput,
@@ -21,6 +21,13 @@ type SendOutcome =
   | { kind: 'failure'; code: FailureCode | 'aborted'; answered: boolean };
 
 const SERVED_STAGES: readonly string[] = ['improve', 'chat'];
+
+const REQUEST_OVERHEAD_TOKENS = 64;
+
+/** A BPE token is at least one byte, so UTF-8 bytes bound the input tokens from above. */
+function inputBound(input: CallInput): number {
+  return Math.max(input.estimatedInputTokens, Buffer.byteLength(input.prompt, 'utf8') + REQUEST_OVERHEAD_TOKENS);
+}
 
 function fail(code: FailureResult['code'], attempts: number): CallResult {
   return { ok: false, code, attempts };
@@ -156,12 +163,14 @@ function settleRecord(
   }
   const answer = outcome.answer;
   if (answer.kind === 'completed') {
+    const inputTokens = answer.usage?.inputTokens;
+    const outputTokens = answer.usage?.outputTokens;
     return {
       ...base,
       status: 'success',
       model: config.model,
-      tokensIn: answer.usage.inputTokens,
-      tokensOut: answer.usage.outputTokens,
+      ...(inputTokens === undefined ? {} : { tokensIn: inputTokens }),
+      ...(outputTokens === undefined ? {} : { tokensOut: outputTokens }),
     };
   }
   const refused = {
@@ -211,7 +220,7 @@ async function runAttempts(
   input: CallInput,
 ): Promise<CallResult> {
   const price = priceOf(config);
-  const estimate = computeCostMicros(price, input.estimatedInputTokens, input.maxOutputTokens);
+  const estimate = computeCostMicros(price, inputBound(input), input.maxOutputTokens);
   let attempts = 0;
   for (;;) {
     const attempt = await reserveAttempt(config, input, estimate);
@@ -222,14 +231,13 @@ async function runAttempts(
     if (outcome.kind === 'answer') {
       const answer = outcome.answer;
       if (answer.kind === 'refused') return fail('provider_refused', attempts);
-      const { inputTokens, outputTokens } = answer.usage;
       return {
         ok: true,
         text: answer.text,
         attempt,
         attempts,
-        usage: answer.usage,
-        costMicros: computeCostMicros(price, inputTokens, outputTokens),
+        usage: answer.usage ?? {},
+        costMicros: costOrNull(price, answer.usage?.inputTokens, answer.usage?.outputTokens),
       };
     }
     if (!isRetryable(outcome.code) || attempts > config.retries) {
