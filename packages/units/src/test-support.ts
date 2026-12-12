@@ -18,6 +18,17 @@ const WORDS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'data', 'unit', 'mo
 const HAN = [0x6587, 0x5b57, 0x7ffb, 0x8bd1, 0x5355, 0x5143, 0x6a21, 0x578b].map((c) => String.fromCodePoint(c));
 const CYR = [0x43f, 0x440, 0x438, 0x432, 0x456, 0x442].map((c) => String.fromCodePoint(c));
 
+/** Every code point of General_Category Pe (close punctuation) or Pf (final quote), found by scanning all of Unicode. */
+export const PROPERTY_CLOSERS: string[] = (() => {
+  const found: string[] = [];
+  for (let c = 0; c <= 0x10ffff; c++) {
+    if (c >= 0xd800 && c <= 0xdfff) continue;
+    const ch = String.fromCodePoint(c);
+    if (/\p{Pe}/u.test(ch) || /\p{Pf}/u.test(ch)) found.push(ch);
+  }
+  return found;
+})();
+
 export type Flavour = 'plain' | 'sentences' | 'unpunctuated' | 'nospace' | 'cyrillic' | 'messy' | 'cjkclosers';
 
 export function randomText(rand: () => number, length: number, flavour: Flavour): string {
@@ -36,13 +47,16 @@ export function randomText(rand: () => number, length: number, flavour: Flavour)
         break;
       }
       case 'cjkclosers': {
+        const quoted = rand() < 0.3;
+        if (quoted) out += '"';
         out += HAN[int(HAN.length)]!.repeat(1 + int(30));
         if (rand() < 0.4) {
           out += String.fromCodePoint([0x3002, 0xff01, 0xff1f][int(3)]!);
-          const closers = [')', String.fromCodePoint(0x300d), String.fromCodePoint(0xff09), '"', ''];
-          out += closers[int(closers.length)]!;
+          if (quoted) out += '"';
+          // Closers drawn from the whole Pe/Pf set, none to several of them.
+          for (let k = int(3); k > 0; k--) out += PROPERTY_CLOSERS[int(PROPERTY_CLOSERS.length)]!;
           if (rand() < 0.3) out += ' ';
-        }
+        } else if (quoted) out += '"';
         break;
       }
       case 'cyrillic':

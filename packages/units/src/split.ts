@@ -25,7 +25,10 @@ interface Atom {
 
 const TERMINATORS = new Set(['.', '!', '?', String.fromCodePoint(0x2026), String.fromCodePoint(0x203c), String.fromCodePoint(0x2047)]);
 const CJK_TERMINATORS = new Set([0x3002, 0xff01, 0xff1f].map((c) => String.fromCodePoint(c)));
-const CLOSERS = new Set([')', ']', '}', '"', "'", String.fromCodePoint(0xbb), String.fromCodePoint(0x201d), String.fromCodePoint(0x2019), String.fromCodePoint(0x203a), ...[0xff09, 0x300d, 0x300f, 0x3011].map((c) => String.fromCodePoint(c))]);
+/** Closing punctuation by Unicode property, not by list: General_Category Pe (close punctuation) or Pf (final quote). */
+const CLOSING = /^(?:\p{Pe}|\p{Pf})$/u;
+/** Straight quotes close only when an earlier quote of the same kind in the same sentence is still open. */
+const STRAIGHT_QUOTES = new Set(['"', "'"]);
 const DIGIT = /^\p{Nd}$/u;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -80,6 +83,38 @@ class BlockCutter {
     this.textOf = (a) => block.text.slice(a.start, a.end);
   }
 
+  /** True when atom j is closing punctuation: a Pe or Pf code point, or a straight quote that closes an open one in its sentence. */
+  private closes(j: number): boolean {
+    const atom = this.atoms[j];
+    if (!atom || atom.span >= 0 || atom.space) return false;
+    const mark = this.textOf(atom);
+    if (CLOSING.test(mark)) return true;
+    if (!STRAIGHT_QUOTES.has(mark)) return false;
+    let quotes = 0;
+    let content = false;
+    for (let k = j - 1; k >= 0; k--) {
+      const a = this.atoms[k]!;
+      if (a.space) continue;
+      if (a.span >= 0) {
+        content = true;
+        continue;
+      }
+      const t = this.textOf(a);
+      const next = this.atoms[k + 1];
+      const ends = CJK_TERMINATORS.has(t) || (TERMINATORS.has(t) && next !== undefined && next.space);
+      // Terminators right before the quote belong to the sentence it closes; any earlier one starts the sentence.
+      if (TERMINATORS.has(t) || CJK_TERMINATORS.has(t)) {
+        if (content && ends) break;
+        if (!content) continue;
+      }
+      if (t === mark) {
+        quotes++;
+        content = true;
+      } else if (!CLOSING.test(t)) content = true;
+    }
+    return quotes % 2 === 1;
+  }
+
   /** True when the boundary before atom i ends a sentence: a terminator (and closers), then whitespace, then more text. */
   private sentenceBoundary(i: number): boolean {
     const atoms = this.atoms;
@@ -92,14 +127,14 @@ class BlockCutter {
       spaced = true;
     }
     // The closing punctuation belongs to the sentence it closes: the cut comes after it, never between it and the terminator.
-    while (j >= 0 && atoms[j]!.span < 0 && !atoms[j]!.space && CLOSERS.has(this.textOf(atoms[j]!))) j--;
+    while (j >= 0 && this.closes(j)) j--;
     if (j < 0) return false;
     const last = atoms[j]!;
     if (last.span >= 0) return false;
     const mark = this.textOf(last);
     if (spaced) return TERMINATORS.has(mark) || CJK_TERMINATORS.has(mark);
     // No whitespace after a CJK terminator: the next text must not be closing punctuation still belonging to this sentence.
-    return CJK_TERMINATORS.has(mark) && !(after.span < 0 && CLOSERS.has(this.textOf(after)));
+    return CJK_TERMINATORS.has(mark) && !this.closes(i);
   }
 
   private wordBoundary(i: number): boolean {
