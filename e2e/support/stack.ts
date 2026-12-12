@@ -116,7 +116,9 @@ export interface User {
  * The name and the message are the stable part.
  */
 export function isNetworkFailure(error: unknown): boolean {
-  return error instanceof Error && error.name === 'TypeError' && /fetch failed/.test(error.message);
+  // No `instanceof Error` either: that is false for an error of the other realm. Read the fields.
+  const e = error as { name?: unknown; message?: unknown } | null;
+  return typeof e === 'object' && e !== null && e.name === 'TypeError' && typeof e.message === 'string' && /fetch failed/.test(e.message);
 }
 
 export async function raw(path: string, init: RequestInit = {}, user?: User): Promise<Response> {
