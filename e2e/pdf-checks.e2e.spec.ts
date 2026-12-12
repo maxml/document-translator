@@ -83,3 +83,54 @@ describe('the language of the result', () => {
     expect(untranslatedSentences(source, 'Середня затримка коротка. У 95% запусків затримка була нижче 4,5 секунди.')).toEqual([]);
   });
 });
+
+// The share bound of the PDF scenario (e2e/pdf.e2e.spec.ts, "is really translated"), written out here because the
+// scenario computes it inline. The allowance must stand for the strings the API reports as kept, not for any source
+// sentence that happens to be in the result: otherwise a translation that silently failed passes as soon as one string
+// is reported.
+function scenarioShareBound(sourceText: string, resultText: string, kept: number): number {
+  const share = cyrillicShare(resultText, ['Mara Quill', 'Google Research']);
+  const englishLetters = untranslatedSentences(sourceText, resultText).join('').replace(/[^\p{L}]/gu, '').length;
+  const allLetters = (resultText.match(/\p{L}/gu) ?? []).length;
+  const allowedShortfall = kept === 0 ? 0 : englishLetters / allLetters;
+  return share + allowedShortfall;
+}
+
+describe('the share bound excuses only English the API reports as kept', () => {
+  const source = [
+    'Quarterly Queue Report',
+    'This report lists how the job queue behaved in the last quarter. The queue holds jobs until a',
+    'worker is free. Workers take 10 minutes per job on average. In 95% of the runs the delay stayed',
+    'below 4.5 seconds. The checkpoints were written at 10-minute intervals. Each run started from an',
+    'empty queue and a cold cache.',
+  ].join('\n');
+  const englishBody = 'This report lists how the job queue behaved in the last quarter. The queue holds jobs until a worker is free. Workers take 10 minutes per job on average. In 95% of the runs the delay stayed below 4.5 seconds. The checkpoints were written at 10-minute intervals. Each run started from an empty queue and a cold cache.';
+
+  it('a result the engine left wholly in English fails the bound when the API reports one string kept', () => {
+    // The engine lays the English out again; nothing was translated, one string was reported.
+    const relaid = `Quarterly Queue Report\n${englishBody.replace(/ (?=The |Workers |In 95|Each )/g, '\n').replace('take 10', 'take10')}`;
+    expect(scenarioShareBound(source, relaid, 1)).toBeLessThan(MIN_SHARE);
+  });
+
+  it('a result half left in English fails the bound when the API reports one string kept', () => {
+    const half = [
+      'Квартальний звіт',
+      'Цей звіт показує, як черга завдань поводилася в останньому кварталі. Черга тримає завдання, доки',
+      'працівник не звільниться. Працівники витрачають у середньому 10 хвилин на завдання.',
+      'In 95% of the runs the delay stayed below 4.5 seconds. The checkpoints were written at',
+      '10-minute intervals. Each run started from an empty queue and a cold cache.',
+    ].join('\n');
+    expect(scenarioShareBound(source, half, 1)).toBeLessThan(MIN_SHARE);
+  });
+
+  it('never counts a letter of the result twice: the allowance holds at most the Latin letters the result has', () => {
+    // A heading without a full stop joins the first sentence, and that sentence also stands alone later in the source.
+    const withHeading = 'Queue Report\nThis report lists the jobs of the quarter.\nNotes\nThe results are stable. This report lists the jobs of the quarter.';
+    const untranslated = withHeading;
+    const excused = untranslatedSentences(withHeading, untranslated).join('').replace(/[^\p{L}]/gu, '').length;
+    const latin = (untranslated.match(/[A-Za-z]/g) ?? []).length;
+    expect(excused).toBeLessThanOrEqual(latin);
+  });
+});
+
+const MIN_SHARE = 0.97;
