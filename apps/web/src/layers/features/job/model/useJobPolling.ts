@@ -52,7 +52,7 @@ export function useJobPolling(id: string, intervalMs = 1500): JobPollingState {
         failures += 1;
         const trouble = isApiError(error)
           ? error
-          : new ApiError({ kind: 'connection', status: 0, code: 'connection_lost', ...connectionLostText() });
+          : new ApiError({ kind: 'connection', status: 0, ...connectionLostText() });
         setState((previous) => ({ status: previous.status, trouble }));
         timer = setTimeout(() => void tick(), Math.min(intervalMs * 2 ** failures, RETRY_CAP_MS));
       }

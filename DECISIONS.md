@@ -359,6 +359,28 @@ The accepted trade-offs are:
 - The output route answers `intake_unavailable` until the intake package provides `getOutput`; the status route reads the rows directly through the port.
 - The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
 
+### The web interface follows a job by its id and holds no session of its own
+
+A person registers or signs in, picks a file, optionally names the source language, names the target language and presses Translate. The form creates the job (`POST /jobs`, multipart, languages in the query, an `Idempotency-Key`) and moves to `/en/jobs/<id>`. That page is the whole state of the job on screen: it asks `GET /jobs/:id` every 1.5 seconds until the state is final, so a reload, a shared link or a second tab shows the same progress. Nothing about the job is kept in the browser.
+
+The session is the API's httpOnly cookie. The page never sees a token: it sends the cookie along (`credentials: include`) and asks `GET /auth/me` to learn who is signed in. A page that needs a session sends a signed out visitor to sign in and brings them back afterwards; the `next` value is followed only when it is a path of this application. The browser needs the API origin at run time, so it reads it once from the web server's `/config` route, which the compose stack fills from `PUBLIC_API_URL`; that origin must be the one the API lists in `CORS_ORIGIN` and `USER_APP_ORIGIN`.
+
+Every refusal is read into one failure model. The message and next step come from the shared error catalogue by code (`errorText` in `packages/shared-types`, which covers all eleven message fragments, because the HTTP lookup `describeError` omits the provider, runtime and translation fragments that a failed job can name). A code the catalogue does not hold is shown with its code and the server's own message. A request that gets no answer is a lost connection: the screen says so, keeps the last progress, retries with a growing pause and recovers by itself. A failed job shows the reason and next step of its `error_code`.
+
+A retry of the same form after a lost connection reuses the idempotency key, so the API answers with the job it already made; any change of the file or a language takes a new key.
+
+The interface takes every element from `packages/ui`. Seven components were added there for it (`RootDocument`, `PageShell`, `Stack`, `Panel`, `Text`, `TextLink`, `Form`), each with its states, stories and contrast pairs. The application defines no element; its root layout returns `RootDocument`. The placeholder screens and their users, health and button code were removed.
+
+The accepted trade-offs are:
+- The interface is English only and its texts are constants next to the screens, not a message catalogue. The routes sit under `/en`.
+- The file input offers Markdown and PDF by a list kept in the web feature, because the API has no route that lists the accepted formats. The API stays the authority: an unsupported file comes back as `unsupported_type`. A route that returns the format registry would let the form follow it.
+- The language lists are fixed in the form, for the same reason. An unsupported pair comes back as the engine's error.
+- The API has no event stream, so progress is polling only. The stage and part fields, the flagged blocks and the improvement and glossary routes of the ticket are not shown, because the API does not serve them yet. The result shows the source language and whether it was given or detected, the improved block count and the low confidence warning.
+- A YouTube link, the Markdown preview, the navigation, job panel and form field slots and the upgrade button of the ticket are not built.
+- The screens are composed in `apps/web` from the interface package, not as screen components in `packages/ui/src/screens`, and there is no screen inventory, so the inventory checks of the ticket do not apply.
+- The download is fetched by the page and saved from a blob, so a refusal of the output route is shown as a message. The browser cannot read `Content-Disposition` across origins unless the API exposes it, so the saved name is built from the job id and the content type until the API does.
+- The Playwright specs against the compose stack are not written; the flows are covered against a mocked API in Vitest.
+
 ### Accounts, sessions and the administrator role
 
 Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.

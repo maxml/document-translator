@@ -1,0 +1,7 @@
+{
+  "ticket": "DT-041",
+  "paths": [
+    "apps/web/src/layers/features/job/ui/JobStatusView.test.tsx",
+    "apps/web/src/layers/shared/api/translator.test.ts"
+  ]
+}

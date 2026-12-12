@@ -31,6 +31,7 @@ export function TranslateForm({ onCreated }: { onCreated: (jobId: string) => voi
   function change<T>(set: (value: T) => void) {
     return (value: T) => {
       key.current = newKey();
+      setProblems({});
       set(value);
     };
   }

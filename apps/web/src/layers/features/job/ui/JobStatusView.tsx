@@ -62,7 +62,7 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
       {status.low_confidence ? (
         <Alert severity="warning" code="low_confidence" title="The translation has low confidence">
           {status.low_confidence_count > 0
-            ? `${status.low_confidence_count} blocks may be translated less accurately. Read the result before you rely on it.`
+            ? `${status.low_confidence_count} ${status.low_confidence_count === 1 ? 'block may' : 'blocks may'} be translated less accurately. Read the result before you rely on it.`
             : 'Some blocks may be translated less accurately. Read the result before you rely on it.'}
         </Alert>
       ) : null}
