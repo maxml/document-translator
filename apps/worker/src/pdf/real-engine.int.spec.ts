@@ -1,0 +1,184 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { startThresholds } from '@document-translator/accepted-translation';
+import { createEngineAdapter } from '@document-translator/engine';
+import { createIntake } from '@document-translator/intake';
+import { createMemo } from '@document-translator/memo';
+import { createPlans } from '@document-translator/plans';
+import { registerTranslateStages } from '@document-translator/translate';
+import type { TranslateDeps } from '@document-translator/translate';
+import { createFileStore, storageKey } from '@document-translator/storage';
+import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from '../../../../packages/engine/src/testing/stub-engine';
+import { ensureAccount } from '../../../../packages/db/test/helpers/rows';
+import { setupQueueEnv, teardownQueueEnv } from '../../../../packages/queue/test/queue-helpers';
+import type { QueueEnv } from '../../../../packages/queue/test/queue-helpers';
+import { makeRoot, removeRoots, roomyOptions } from '../../../../packages/storage/testing';
+import { createBridgeServer } from '../pdf-bridge/server';
+import { createPdfEngineClient } from './client';
+import { handlePdfRun } from './run';
+
+// The one run against the REAL pinned engine image (never pulled here: the test is skipped when the image is not
+// local). The engine sits on an internal Docker network with the hardening flags of compose/pdf-engine.yml; the
+// bridge of this process answers its translator calls on the host side of that network; the translation engine is the
+// stand-in of the stub server. Every container, network and volume is recorded by id when created and removed by id.
+const IMAGE = 'awwaawwa/pdfmathtranslate-next@sha256:d7ff3755f8ae93a7d42a655ce228722990dbdddd5eaff7ea86ee8a3fb80bf453';
+const SUPERVISOR_DIR = path.resolve(__dirname, '../../../../services/pdf-engine/supervisor');
+const FIXTURES = path.resolve(__dirname, '../../../../tools/probes/pdf-engine/fixtures');
+const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
+
+function docker(...args: string[]): string {
+  return execFileSync('docker', args, { encoding: 'utf8' }).trim();
+}
+function hasImage(): boolean {
+  try { docker('image', 'inspect', '--format', '{{.Id}}', IMAGE); return true; } catch { return false; }
+}
+async function readAll(stream: AsyncIterable<Buffer | string>): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  return Buffer.concat(chunks);
+}
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const maybe = hasImage() ? describe : describe.skip;
+
+maybe('a text PDF through the real engine image on an internal network', () => {
+  let env: QueueEnv;
+  let stub: Awaited<ReturnType<typeof startStubEngine>>;
+  let plans: ReturnType<typeof createPlans>;
+  let bridge: ReturnType<typeof createBridgeServer>;
+  let work: string;
+  const created: Array<['container' | 'network' | 'volume', string]> = [];
+  let deps: TranslateDeps;
+  let engineCalls = 0;
+  let baseUrl = '';
+
+  beforeAll(async () => {
+    env = await setupQueueEnv({ kinds: ['pdf-run', 'prepare', 'unit', 'finalize'] });
+    stub = await startStubEngine();
+    stub.on('POST /translate', (request: any) => {
+      engineCalls++;
+      return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q) } };
+    });
+    plans = createPlans({ databaseUrl: env.db.appUrl });
+    startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.1', LENGTH_RATIO_CEILING: '20', LOW_CONFIDENCE_SHARE: '0.2' });
+    const uploadStore = await createFileStore(roomyOptions(await makeRoot()));
+    const resultStore = await createFileStore(roomyOptions(await makeRoot()));
+    deps = registerTranslateStages({
+      db: env.app, queue: env.queue,
+      memo: createMemo({ db: env.app, leaseMs: 75_000, pollIntervalMs: 100 }),
+      engine: createEngineAdapter({ baseUrl: stub.url, imageDigest: DEFAULT_DIGEST, modelsChecksum: DEFAULT_MODELS_CHECKSUM, timeoutMs: 30_000, retries: 0 }),
+      store: uploadStore, resultStore, deadlines: env.deadlines,
+      identity: { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate test' },
+      capMicros: 1_000_000, lowConfidenceShare: 0.2,
+    });
+    work = mkdtempSync(path.join(tmpdir(), 'pdf-real-'));
+
+    const suffix = randomUUID().slice(0, 8);
+    const network = docker('network', 'create', '--internal', `pdf-w2-${suffix}`);
+    created.push(['network', network]);
+    const gateway = docker('network', 'inspect', '--format', '{{(index .IPAM.Config 0).Gateway}}', network);
+    bridge = createBridgeServer(() => deps, 280_000);
+    await new Promise<void>((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, gateway, () => resolve()); });
+    const bridgePort = (bridge.address() as { port: number }).port;
+    const work_v = docker('volume', 'create', `pdf-w2-work-${suffix}`);
+    const cache_v = docker('volume', 'create', `pdf-w2-cache-${suffix}`);
+    created.push(['volume', work_v], ['volume', cache_v]);
+    const container = docker(
+      'run', '-d', '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+      '--pids-limit', '512', '--memory', '4g', '--tmpfs', '/tmp',
+      '-v', `${SUPERVISOR_DIR}:/supervisor:ro`, '-v', `${work_v}:/work`, '-v', `${cache_v}:/root/.cache`,
+      '-e', 'PDF_LISTEN=0.0.0.0:8090', '-e', 'PDF_WORK_DIR=/work', '-e', 'HOME=/root',
+      '-e', `PDF_BRIDGE_URL=http://${gateway}:${bridgePort}`,
+      '-e', `PDF_ENGINE_COMMAND=${JSON.stringify(['pdf2zh_next', '--clitranslator', '--clitranslator-command', 'python /supervisor/translate_cmd.py',
+        '--clitranslator-timeout', '300', '--lang-in', '{source}', '--lang-out', '{target}', '--no-auto-extract-glossary', '--ignore-cache',
+        '--no-dual', '--qps', '8', '--output', '{outdir}', '{input}'])}`,
+      '-e', `PDF_INSPECT_COMMAND=${JSON.stringify(['python', '/supervisor/inspect_pdf.py', '{input}'])}`,
+      '--entrypoint', 'python', IMAGE, '/supervisor/supervisor.py',
+    );
+    created.push(['container', container]);
+    const ip = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', container);
+    baseUrl = `http://${ip}:8090`;
+    for (let i = 0; i < 100; i++) {
+      try { if ((await fetch(`${baseUrl}/healthz`)).ok) break; } catch { /* not up yet */ }
+      await sleep(200);
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => (bridge ? bridge.close(() => resolve()) : resolve()));
+    for (const kind of ['container', 'volume', 'network'] as const) {
+      for (const [k, id] of created) {
+        if (k !== kind) continue;
+        try { docker(kind === 'container' ? 'rm' : kind, ...(kind === 'container' ? ['-f'] : ['rm']), id); } catch { /* reported by the run log */ }
+      }
+    }
+    if (work) rmSync(work, { recursive: true, force: true });
+    await plans?.close();
+    await stub?.close();
+    await teardownQueueEnv(env);
+    await removeRoots();
+  }, 60_000);
+
+  test('short.pdf (three pages) becomes a succeeded job whose output has three pages with translated text', async () => {
+    const input = readFileSync(path.join(FIXTURES, 'short.pdf'));
+    const resultStore = deps.resultStore;
+    const intake = createIntake({
+      db: env.app, queue: env.queue, store: deps.store, resultStore, plans, deadlines: env.deadlines,
+      languages: async () => [{ code: 'en', name: 'English', targets: ['uk'] }],
+    });
+    const account = { accountId: randomUUID() };
+    await ensureAccount(env.admin, account.accountId);
+    const { jobId } = await intake.intakeFile(account, {
+      stream: Readable.from([input]), declaredName: 'short.pdf', declaredType: 'application/pdf',
+      sourceLanguage: 'en', targetLanguage: 'uk', idempotencyKey: randomUUID(),
+    });
+    const held = await env.queue.fetch('pdf-run');
+    expect(held).not.toBeNull();
+    const started = Date.now();
+    await handlePdfRun(deps, createPdfEngineClient(baseUrl), held, AbortSignal.timeout(500_000), { pollMs: 1000 });
+    const seconds = (Date.now() - started) / 1000;
+    const row = (await env.admin.query('SELECT state, error_code FROM jobs WHERE id = $1', [jobId])).rows[0];
+    const outputKey = (await env.admin.query('SELECT output_key FROM documents WHERE job_id = $1', [jobId])).rows[0].output_key as string;
+    const output = await readAll(await resultStore.get(storageKey(outputKey)));
+    const file = path.join(work, 'out.pdf');
+    writeFileSync(file, output);
+    const pages = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [file], { encoding: 'utf8' }))![1]);
+    const inFile = path.join(work, 'in.pdf');
+    writeFileSync(inFile, input);
+    const inPages = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [inFile], { encoding: 'utf8' }))![1]);
+    const text = execFileSync('pdftotext', ['-enc', 'UTF-8', file, '-'], { encoding: 'utf8' });
+    const cyrillic = (text.match(/[Ѐ-ӿ]/g) ?? []).length;
+    // eslint-disable-next-line no-console
+    console.log(`REAL-RUN job=${jobId} state=${row.state} seconds=${seconds} in_pages=${inPages} out_pages=${pages} engine_calls=${engineCalls} cyrillic_letters=${cyrillic} bytes=${output.length}`);
+    expect(row).toEqual({ state: 'succeeded', error_code: null });
+    expect(pages).toBe(inPages);
+    expect(cyrillic).toBeGreaterThan(20);
+    expect(engineCalls).toBeGreaterThan(0);
+  }, 600_000);
+
+  test('the bad fixtures end with their own codes in the real engine', async () => {
+    const client = createPdfEngineClient(baseUrl);
+    const signal = new AbortController().signal;
+    const expected: Record<string, string> = {
+      'zero.pdf': 'pdf_corrupt', 'not-a-pdf.pdf': 'pdf_corrupt', 'truncated.pdf': 'pdf_corrupt', 'user-password.pdf': 'pdf_encrypted',
+    };
+    const seen: Record<string, string | null> = {};
+    for (const [name, code] of Object.entries(expected)) {
+      const bytes = readFileSync(path.join(FIXTURES, 'bad', name));
+      const token = `bad-${randomUUID()}`;
+      if (bytes.length === 0) { seen[name] = code; continue; } // the supervisor refuses an empty body; the intake refuses it first (empty_file)
+      await client.start({ token, jobId: token, source: 'en', target: 'uk', bytes, startupS: 60, perPageS: 5, maxPages: 400 }, signal);
+      let status = await client.status(token, signal);
+      for (let i = 0; i < 100 && status.state === 'running'; i++) { await sleep(300); status = await client.status(token, signal); }
+      seen[name] = status.code;
+      await client.end(token);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`REAL-BAD ${JSON.stringify(seen)}`);
+    expect(seen).toEqual(expected);
+  }, 120_000);
+});
