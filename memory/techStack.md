@@ -164,8 +164,13 @@ Package: worker
 | --- | --- | --- |
 | @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/engine | workspace:^1.0.0 | runtime |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @document-translator/llm | workspace:^1.0.0 | runtime |
+| @document-translator/memo | workspace:^1.0.0 | runtime |
 | @document-translator/plans | workspace:^1.0.0 | runtime |
 | @document-translator/queue | workspace:^1.0.0 | runtime |
+| @document-translator/storage | workspace:^1.0.0 | runtime |
 | @document-translator/translate | workspace:^1.0.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
@@ -283,6 +288,22 @@ Package: @document-translator/intake
 Package: @document-translator/ledger
 
 No dependencies.
+
+## packages/llm
+
+Package: @document-translator/llm
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | development |
+| @document-translator/db | workspace:^1.0.0 | development |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | development |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+| openai | 7.72.0 | runtime |
 
 ## packages/logger
 

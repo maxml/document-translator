@@ -4,6 +4,7 @@ export * from './deadlines';
 export { portsSlice } from './slices/ports';
 export { engineSlice } from './slices/engine';
 export { storageSlice } from './slices/storage';
+export { engineSlice } from './slices/engine';
 export { firstAdminSlice } from './slices/first-admin';
 export { llmSlice } from './slices/llm';
 export { unitsSlice, loadUnitLimit, MIN_UNIT_MAX_CHARS } from './slices/units';

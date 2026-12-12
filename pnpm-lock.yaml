@@ -585,18 +585,27 @@ importers:
       '@document-translator/db':
         specifier: workspace:^1.0.0
         version: link:../../packages/db
+      '@document-translator/engine':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/engine
       '@document-translator/ledger':
         specifier: workspace:^1.0.0
         version: link:../../packages/ledger
       '@document-translator/llm':
         specifier: workspace:^1.0.0
         version: link:../../packages/llm
+      '@document-translator/memo':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/memo
       '@document-translator/plans':
         specifier: workspace:^1.0.0
         version: link:../../packages/plans
       '@document-translator/queue':
         specifier: workspace:^1.0.0
         version: link:../../packages/queue
+      '@document-translator/storage':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/storage
       '@document-translator/translate':
         specifier: workspace:^1.0.0
         version: link:../../packages/translate
