@@ -7,12 +7,16 @@ export interface Relation {
   right: { name: string; value: number; ns: number };
 }
 
+/** The engine ends a request that passed its work limit at its next check, about two seconds later; one more second of slack. */
+export const ENGINE_KILL_DELAY_S = 3;
+
 export const RELATION_IDS: readonly string[] = [
   'heartbeats-in-expiry',
   'fenced-wait-under-heartbeat',
   'fixed-handlers-over-fenced-wait',
   'run-reaper-in-expiry',
   'engine-call-under-lease',
+  'engine-work-ends-before-wait',
   'model-call-in-budget',
   'text-ceiling-in-maximum',
   'translator-under-startup',
@@ -47,6 +51,11 @@ export function listRelations(deadlines: Deadlines): Relation[] {
     ...FIXED_HANDLER_KINDS.map((kind) => relation('fixed-handlers-over-fenced-wait', 'fencedTransactionTimeoutS + FENCED_TX_CONNECTION_WAIT_S', fencedWait, '<', `handler deadline of ${kind}`, deadlines.fixedHandlerDeadlineNs[kind])),
     relation('run-reaper-in-expiry', 'RUN_REAPER_INTERVAL_S', toNs(b.RUN_REAPER_INTERVAL_S), '<=', 'QUEUE_EXPIRY_S', toNs(b.QUEUE_EXPIRY_S)),
     relation('engine-call-under-lease', 'engineCallS', deadlines.engineCallNs, '<', 'MEMO_CLAIM_LEASE_S', toNs(b.MEMO_CLAIM_LEASE_S)),
+    // The engine does not notice a client that went away: it ends a request only after its own work limit and a kill
+    // delay. A text sent at the end of the start window must therefore be ended by the engine before the worker stops
+    // waiting for it, or an abandoned request keeps the engine busy for the next ones. This also refuses a start window
+    // (ENGINE_BACKOFF_S) longer than the timeout, because the work limit and the kill delay are positive.
+    relation('engine-work-ends-before-wait', 'ENGINE_WORK_LIMIT_S (LT_TIMEOUT of the engine) + ENGINE_BACKOFF_S + 3', toNs(b.ENGINE_WORK_LIMIT_S) + toNs(b.ENGINE_BACKOFF_S) + toNs(ENGINE_KILL_DELAY_S), '<=', 'ENGINE_TIMEOUT_S', toNs(b.ENGINE_TIMEOUT_S)),
     relation('model-call-in-budget', 'modelCallS', deadlines.modelCallNs, '<=', 'bridgeImprovementBudgetS', deadlines.bridgeImprovementBudgetNs),
     relation('text-ceiling-in-maximum', 'job deadline of a text file of TEXT_FILE_CEILING_BYTES', deadlines.textJobDeadlineNs(b.TEXT_FILE_CEILING_BYTES), '<=', 'TEXT_JOB_MAX_DEADLINE_S', toNs(b.TEXT_JOB_MAX_DEADLINE_S)),
     relation('translator-under-startup', 'PDF_TRANSLATOR_TIMEOUT_S', toNs(b.PDF_TRANSLATOR_TIMEOUT_S), '<', 'PDF_STARTUP_S', toNs(b.PDF_STARTUP_S)),

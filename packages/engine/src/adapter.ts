@@ -75,6 +75,10 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
   if (!(startWindowMs >= 0 && startWindowMs <= callBudgetMs)) {
     throw new Error('startWindowMs must be a number from 0 to timeoutMs');
   }
+  const latestStartMs = options.latestStartMs ?? callBudgetMs;
+  if (!(latestStartMs >= 0 && latestStartMs <= callBudgetMs)) {
+    throw new Error('latestStartMs must be a number from 0 to timeoutMs');
+  }
   const readSpecVersion = createSpecVersion(async (signal) => parseSpecVersion(await readJson(client, '/spec', signal)));
   const now = options.now ?? Date.now;
   const healthProbe = createHealthProbe({
@@ -85,12 +89,15 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
     translate: async (input, signal) => {
       assertSignal(signal);
       assertTranslateInput(input);
-      const startBy = Date.now() + startWindowMs;
+      const callStart = Date.now();
       return withCallDeadline(signal, callBudgetMs, async (callSignal) => {
         const { text, format, source, target, requestId } = input;
         const languages = parseLanguages(await readJson(client, '/languages', callSignal));
         assertPair(languages, source, target);
         const specVersion = await readSpecVersion(languageFingerprint(languages), callSignal);
+        // The window of the text starts when the text is ready to be sent, so slow reads of the language list and of the
+        // software version do not use it up; the end of the window never passes the latest start of the call.
+        const startBy = Math.min(Date.now() + startWindowMs, callStart + latestStartMs);
         const engineVersion = buildEngineVersion(
           options.imageDigest,
           specVersion,
