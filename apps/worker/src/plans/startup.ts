@@ -1,4 +1,4 @@
-import { loadDeadlines } from '@document-translator/config';
+import { databaseSlice, loadDeadlines, readSlice } from '@document-translator/config';
 import { assertPlansWithinCeilings, createPlans } from '@document-translator/plans';
 
 export const order = 100;
@@ -19,4 +19,17 @@ export async function startup(options: {
   } finally {
     await plans.close();
   }
+}
+
+function appDatabaseUrl(env: Record<string, string | undefined>): string {
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  const c = readSlice(databaseSlice, env);
+  const user = encodeURIComponent(c.APP_DB_USER);
+  const password = encodeURIComponent(c.APP_DB_PASSWORD);
+  return `postgresql://${user}:${password}@${c.DB_HOST}:${c.DB_PORT}/${encodeURIComponent(c.POSTGRES_DB)}`;
+}
+
+/** Entry point the worker calls for every start-up hook: no arguments, configuration comes from the environment. */
+export async function run(): Promise<void> {
+  await startup({ databaseUrl: appDatabaseUrl(process.env) });
 }
