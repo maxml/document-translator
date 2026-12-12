@@ -58,8 +58,23 @@ async function afterEngine(run: RegisteredRun, sourceText: string, accepted: str
 export async function bridgeTranslate(deps: TranslateDeps, token: string | undefined, text: string, signal: AbortSignal): Promise<BridgeAnswer> {
   const run = token === undefined || token === '' ? undefined : runRegistry.get(token);
   if (run === undefined) return { status: 401, reason: 'unknown run token' };
+  // The one place a string can go unanswered: whatever is not a 200 (or throws) is counted on the run, so the handler
+  // cannot take the engine's source-text fallback for a result.
+  try {
+    const answer = await answerString(deps, run, text, signal);
+    if (answer.status !== 200) run.unresolved += 1;
+    return answer;
+  } catch (error) {
+    run.unresolved += 1;
+    throw error;
+  }
+}
+
+async function answerString(deps: TranslateDeps, run: RegisteredRun, text: string, signal: AbortSignal): Promise<BridgeAnswer> {
   if (!(await isActiveAttempt(deps, run))) return { status: 409, reason: 'the run is not the active attempt of its item' };
   if (text.trim() === '') return { status: 200, text };
+  // A string already answered with its source text in this run is not asked of the engine again.
+  if (run.retained.has(text)) return { status: 200, text };
 
   const request: MemoRequest = {
     engineId: deps.identity.engineId,
@@ -74,13 +89,27 @@ export async function bridgeTranslate(deps: TranslateDeps, token: string | undef
   const holder = { itemId: run.held.itemId, retryCount: run.held.retryCount };
   const found = await deps.memo.lookupOrClaim(request, holder, { signal });
   if (found.status === 'hit') {
-    return { status: 200, text: placeholdersMatch(text, found.text) ? await afterEngine(run, text, found.text) : text };
+    if (!placeholdersMatch(text, found.text)) {
+      run.retained.add(text);
+      return { status: 200, text };
+    }
+    return { status: 200, text: await afterEngine(run, text, found.text) };
   }
 
   const claim: Claim = found.claim;
   let stored = false;
   try {
     const subjectId = subjectOf(text);
+    // A string whose engine call was settled as a success but that has no memo entry was answered with its source text
+    // (a refused translation) by an earlier attempt of this job: that is not asked again after a redelivery either.
+    const settled = (await deps.db.$queryRaw`
+      SELECT 1 AS one FROM ledger_events
+      WHERE job_id = ${run.jobId}::uuid AND subject_id = ${subjectId}::text AND stage = 'engine'
+        AND event = 'settled' AND status = 'success' LIMIT 1`) as unknown[];
+    if (settled.length > 0) {
+      run.retained.add(text);
+      return { status: 200, text };
+    }
     const { attempt } = await deps.queue.fencedWrite(run.held, (tx) => reserve(tx, {
       jobId: run.jobId, subjectId, stage: 'engine', estimatedCostMicros: 0, capMicros: deps.capMicros,
     }), { rows: 2 });
@@ -96,6 +125,7 @@ export async function bridgeTranslate(deps: TranslateDeps, token: string | undef
     }
     if ('status' in answer) {
       await deps.queue.fencedWrite(run.held, (tx) => settle(tx, { ...settleInput, status: 'error', errorCode: answer.reason }, { prices }), { rows: 2 });
+      run.retained.add(text);
       return { status: 200, text };
     }
     const verdict = acceptTranslation({
@@ -104,14 +134,15 @@ export async function bridgeTranslate(deps: TranslateDeps, token: string | undef
       sourceLanguage: run.source,
       text: answer.text,
     });
-    const settled = (tx: Parameters<typeof settle>[0]) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
+    const settleSuccess = (tx: Parameters<typeof settle>[0]) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
     if (!verdict.ok || !placeholdersMatch(text, answer.text)) {
       // The call was made and paid for, but a refused answer is never stored in the memo: the engine keeps the source.
-      await deps.queue.fencedWrite(run.held, (tx) => settled(tx), { rows: 2 });
+      await deps.queue.fencedWrite(run.held, (tx) => settleSuccess(tx), { rows: 2 });
+      run.retained.add(text);
       return { status: 200, text };
     }
     await deps.queue.fencedWrite(run.held, async (tx) => {
-      await settled(tx);
+      await settleSuccess(tx);
       await deps.memo.store(tx, claim, answer.text);
     }, { rows: 4 });
     stored = true;

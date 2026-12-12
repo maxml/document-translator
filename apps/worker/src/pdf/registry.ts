@@ -6,6 +6,19 @@ export interface RegisteredRun {
   jobId: string;
   source: string;
   target: string;
+  /**
+   * Strings the engine asked for that the bridge could not answer (an engine failure, a stale attempt, a thrown error).
+   * The engine keeps the source text for such a string and still writes a readable PDF, so the run is not a result
+   * while this is above zero: the handler refuses to store the output and the item is delivered again.
+   */
+  unresolved: number;
+  /** Strings answered with their source text on purpose (a refused translation): by text, so a repeat is not asked again. */
+  retained: Set<string>;
+}
+
+/** A registry entry with nothing counted yet. */
+export function newRun(base: Pick<RegisteredRun, 'held' | 'jobId' | 'source' | 'target'>): RegisteredRun {
+  return { ...base, unresolved: 0, retained: new Set() };
 }
 
 /**

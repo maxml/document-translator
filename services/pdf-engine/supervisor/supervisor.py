@@ -74,6 +74,7 @@ class Run:
         self.aborted = False
         self.lock = threading.RLock()
         self.created = time.time()
+        self.finished = None
 
     def view(self):
         return {"state": self.state, "code": self.code, "pages": self.pages, "pid": self.pid}
@@ -87,12 +88,14 @@ SLOTS = threading.Semaphore(MAX_RUNS)
 def end_child(run):
     """Ends the child of a run by its handle, only while the pid still has the start time recorded at spawn."""
     with run.lock:
+        # Remembered before anything else, under the lock that authorizes a spawn: a run ended before its child exists
+        # (still reading the file) must not start one afterwards.
+        run.aborted = True
         process = run.process
         if process is None or process.poll() is not None:
             return "gone"
         if proc_start_time(run.pid) != run.start_time:
             return "lost"  # the pid belongs to another process now: kill nothing
-        run.aborted = True
         try:
             os.killpg(run.pid, signal.SIGKILL)
         except OSError:
@@ -105,6 +108,7 @@ def finish(run, state, code=None):
         if run.state == "running":
             run.state = state
             run.code = code
+            run.finished = time.time()  # the collection window of a result is counted from here
 
 
 def inspect_pdf(path):
@@ -118,6 +122,9 @@ def inspect_pdf(path):
 
 def work(run, params):
     try:
+        with run.lock:
+            if run.aborted:  # removed before its work began: no directory, no child
+                return finish(run, "failed", "pdf_engine_aborted")
         os.makedirs(run.dir, exist_ok=True)
         source = os.path.join(run.dir, "input.pdf")
         outdir = os.path.join(run.dir, "out")
@@ -170,12 +177,17 @@ def work(run, params):
         check = inspect_pdf(produced)
         if check.get("corrupt") or int(check.get("pages") or 0) != pages:
             return finish(run, "failed", "pdf_output_invalid")
+        # The input had text (a scanned one was refused above): an output with none lost all of it.
+        if not check.get("has_text"):
+            return finish(run, "failed", "pdf_output_invalid")
         run.output = produced
         finish(run, "done")
     except Exception as error:  # nothing may leave a run in `running` with no child
         sys.stderr.write("run %s failed: %r\n" % (run.token, error))
         finish(run, "failed", "pdf_engine_failed")
     finally:
+        if run.aborted:  # a removal that came while this thread still wrote: its files go too
+            shutil.rmtree(run.dir, ignore_errors=True)
         SLOTS.release()
 
 
@@ -185,7 +197,7 @@ REAP_AGE_S = float(os.environ.get("PDF_REAP_AGE_S", "3600"))
 def reap_old(max_age=REAP_AGE_S):
     """Runs nobody collected (a worker that died after the run finished) are removed after an hour."""
     with RUNS_LOCK:
-        old = [run.token for run in RUNS.values() if run.state != "running" and time.time() - run.created > max_age]
+        old = [run.token for run in RUNS.values() if run.state != "running" and run.finished is not None and time.time() - run.finished > max_age]
     for token in old:
         remove(token)
 

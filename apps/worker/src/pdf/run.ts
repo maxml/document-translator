@@ -5,7 +5,7 @@ import { newStorageKey, storageKey } from '@document-translator/storage';
 import type { TranslateDeps } from '@document-translator/translate';
 import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
-import { runRegistry } from './registry';
+import { newRun, runRegistry } from './registry';
 
 // The codes the engine service reports that end the job. Anything else it reports is treated as a failed engine.
 const PERMANENT_CODES = new Set([
@@ -104,14 +104,18 @@ export async function handlePdfRun(
   const bytes = await readUpload(deps, jobId);
   const token = randomUUID();
   const base = deps.deadlines.base;
-  runRegistry.add(token, { held, jobId, source: job.sourceLanguage, target: job.targetLanguage });
+  // The page limit the job was accepted under (a plan's snapshot) bounds the run, within the global ceiling.
+  const limitRows = (await deps.db.$queryRaw`SELECT max_pdf_pages AS "pages" FROM job_limits WHERE job_id = ${jobId}::uuid`) as Array<{ pages: number }>;
+  const maxPages = Math.min(base.PAGE_CEILING, limitRows[0]?.pages ?? base.PAGE_CEILING);
+  const entry = newRun({ held, jobId, source: job.sourceLanguage, target: job.targetLanguage });
+  runRegistry.add(token, entry);
   let output: Buffer;
   try {
     // The token is registered before the request: a translator call can arrive as soon as the child starts.
     for (;;) {
       const started = await client.start({
         token, jobId, source: job.sourceLanguage, target: job.targetLanguage, bytes,
-        startupS: base.PDF_STARTUP_S, perPageS: base.PDF_PER_PAGE_S, maxPages: base.PAGE_CEILING,
+        startupS: base.PDF_STARTUP_S, perPageS: base.PDF_PER_PAGE_S, maxPages,
       }, signal);
       if (started === 'started') break;
       await sleep(busyWaitMs, signal);
@@ -132,6 +136,11 @@ export async function handlePdfRun(
     runRegistry.remove(token);
     await client.end(token);
   }
+  // The engine keeps the source text of a string it got no answer for and still writes a readable PDF. Such a file is
+  // not a result: the item is delivered again, and the memo answers every string already stored.
+  if (entry.unresolved > 0) {
+    throw new Error(`the run left ${entry.unresolved} string(s) without a translation (engine failure); the item is retried`);
+  }
   if (output.length < 8 || output.subarray(0, 5).toString('latin1') !== '%PDF-') return failJob(deps, held, jobId, 'pdf_output_invalid');
 
   const key = newStorageKey();
@@ -146,8 +155,11 @@ export async function handlePdfRun(
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
       try {
-        const event = JSON.stringify({ format: 'pdf', bytes: output.length });
+        // Strings kept in the source language on purpose are surfaced, as on the Markdown path.
+        const kept = entry.retained.size;
+        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: kept });
         await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${documentId}::uuid`;
+        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${kept > 0}, low_confidence_count = ${kept} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
         await deps.queue.complete(tx, held);
