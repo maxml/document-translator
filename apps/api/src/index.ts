@@ -11,6 +11,8 @@ import { createPlans } from '@document-translator/plans';
 import { getDatabase, disconnectDatabase } from './db';
 import { buildServer, getAppMetrics } from './server';
 import { reportError } from './error-reporter';
+import { composeIntake } from './jobs/compose-intake';
+import { apiStartupChecks } from './generated/startup-checks';
 
 // The app's structured logger (structured, one JSON object per line). service/env/version and the
 // level resolve from the environment (SERVICE_NAME/NODE_ENV/APP_VERSION/LOG_LEVEL);
@@ -34,6 +36,11 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  // Start-up checks of every feature run before the process listens; a failed check stops the start.
+  for (const check of apiStartupChecks) {
+    await check.module.startup({ databaseUrl: cfg.DATABASE_URL });
+  }
+
   const database = getDatabase();
   await database.connect();
   const auth = createAuth({ databaseUrl: cfg.DATABASE_URL });
@@ -42,6 +49,10 @@ async function main(): Promise<void> {
     user: process.env.USER_APP_ORIGIN ?? 'http://localhost:3000',
     admin: process.env.ADMIN_APP_ORIGIN ?? 'http://localhost:3100',
   };
+
+  // The real intake behind the routes. A missing or malformed storage or engine setting, or a file store root that
+  // cannot be opened, stops the start here with the variable named.
+  const intake = await composeIntake(cfg.DATABASE_URL);
 
   const app = await buildServer({
     database,
@@ -61,6 +72,7 @@ async function main(): Promise<void> {
     await app.close();
     // Flush and stop the metrics exporter (no-op when metrics are disabled).
     await getAppMetrics(app)?.shutdown();
+    await intake?.close();
     await auth.close();
     await plans.close();
     await disconnectDatabase();

@@ -5,9 +5,6 @@ services:
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     networks: [default, engine-internal]
-    volumes:
-      - uploaded_files:/data/uploads
-      - produced_files:/data/results
     env_file:
       - path: ../.env.example
       - path: ../.env
@@ -21,6 +18,10 @@ services:
       ADMIN_APP_ORIGIN: 'http://localhost:${ADMIN_PORT:-3100}'
       # FIRST_ADMIN_EMAIL and FIRST_ADMIN_PASSWORD reach the container through env_file (.env.example, then .env).
       # They are not repeated here: a ${...} reference would warn on every start when .env is absent.
+    # The two file stores: the paths are STORAGE_UPLOAD_ROOT and STORAGE_RESULT_ROOT of .env.example.
+    volumes:
+      - uploaded_files:/data/uploads
+      - produced_files:/data/results
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:

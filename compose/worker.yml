@@ -6,9 +6,6 @@ services:
     restart: unless-stopped
     networks: [default, engine-internal]
     stop_grace_period: 30s
-    volumes:
-      - uploaded_files:/data/uploads
-      - produced_files:/data/results
     env_file:
       - path: ../.env.example
       - path: ../.env
@@ -16,6 +13,9 @@ services:
     environment:
       NODE_ENV: development
       PORT: '4100'
+    volumes:
+      - uploaded_files:/data/uploads
+      - produced_files:/data/results
     depends_on:
       postgres:
         condition: service_healthy

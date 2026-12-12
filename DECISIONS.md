@@ -317,6 +317,24 @@ The model has one untranslatable kind, `code`, so front matter, fenced and inden
 
 The file is untrusted: 10 MiB size cap, block quote nesting cap of 100, a 20 s time cap checked while parsing, a NUL byte refused as `binary_in_text`, invalid UTF-8 refused as `invalid_utf8` (fatal decoder, never replacement characters). The reader is iterative and every inline search is bounded or remembered, so deep nesting and many links stay linear. Known gaps against full CommonMark: an empty list item (a marker with no text) is read as a paragraph, and a list continuation line is attached to the paragraph above it rather than parsed as a nested block.
 
+### The REST API for jobs creates a job in one request
+
+`POST /jobs` takes the file as a multipart body and the languages as query parameters (`targetLanguage`, optional `sourceLanguage`), requires an `Idempotency-Key` header and answers 202 with a `Location` header that points to the status resource. The file is streamed through a counting stream into the intake function (`intakeFile`), which is the only place that reads it, checks it and writes the job. `GET /jobs/:id` reads the status through the port (`getStatus(account, jobId)`) and `GET /jobs/:id/output` streams the output stored for the job (`getOutput(account, jobId, as)`); the `as` value goes to the intake unchanged. Another account's job and a job that does not exist both answer 404.
+
+The idempotency key is not kept by the API. It is passed to the intake, whose transaction replays the same request under the same key and refuses a different one with `idempotency_conflict` (409), so two files of the same length under one key can never be taken for one request. A replay store in the API process would have been a second, weaker copy of that rule.
+
+The API starts only when its configuration is complete. The two file store roots, the free-space floors, the engine address, the engine image digest and the models checksum are read through the slices of the configuration package; a missing or malformed value stops the start with the variable named, and there is no placeholder value. Both roots are opened before the server listens. The image digest and the checksum of `.env.example` are the pinned ones of this repository, and a test fails when the pinned files and the example drift apart. The intake receives the language list of the engine and nothing else of it. The two file store volumes are mounted at the configured roots in the API and the worker containers, and the images create the roots and give them to the runtime user.
+
+A file that the multipart parser cut at its cap is refused at the stream boundary: the stream fails with `upload_too_large` instead of ending, so the intake never sees a prefix as a whole file and nothing is stored or written.
+
+Operational refusals of the storage and engine packages keep their catalogue code and status (`storage_full` 507, `engine_unavailable` 503); their own messages are not shown.
+
+The accepted trade-offs are:
+- Listing jobs (`GET /jobs`) and cancelling a job (`DELETE /jobs/:id`) are not in this delivery.
+- The separate upload route (`POST /uploads`) is not in this delivery; the file travels with the create request.
+- The output route answers `intake_unavailable` until the intake package provides `getOutput`; the status route reads the rows directly through the port.
+- The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
+
 ### Accounts, sessions and the administrator role
 
 Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.

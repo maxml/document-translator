@@ -121,11 +121,47 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/intake.messages.json"
     },
+    "idempotency_key_in_use": {
+      "message": "A request with this Idempotency-Key is still being processed.",
+      "next_step": "Wait a moment and send the same request again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "idempotency_key_invalid": {
+      "message": "The Idempotency-Key header is not valid.",
+      "next_step": "Use a value of 1 to 255 printable ASCII characters, for example a random UUID.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "idempotency_key_required": {
+      "message": "The Idempotency-Key header is missing.",
+      "next_step": "Send the request again with an Idempotency-Key header that holds a new unique value, and reuse the same value only when you retry the same request.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "idempotency_key_reused": {
+      "message": "This Idempotency-Key was already used for a different request.",
+      "next_step": "Send the new request with a new Idempotency-Key, or repeat the original request unchanged.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
     "input_too_large": {
       "message": "The file is larger than the size this format is read at.",
       "next_step": "Split the file into smaller parts and upload them one by one.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
+    "intake_unavailable": {
+      "message": "The service cannot take new work right now.",
+      "next_step": "Try again in a few minutes. If it keeps happening, tell the operator.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "internal_error": {
+      "message": "The service failed to handle the request.",
+      "next_step": "Try again in a few minutes. If it keeps failing, give the operator the correlation id from this response.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
     },
     "invalid_config": {
       "message": "The gateway was built without a valid timeout, retry count, backoff, cap, model or price.",
@@ -403,11 +439,29 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/engine.messages.json"
     },
+    "unsupported_rendition": {
+      "message": "The output cannot be produced in the requested form.",
+      "next_step": "Leave the as parameter out to get the default output, or use a form the service offers.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
     "unsupported_type": {
       "message": "No supported file format matches this file.",
       "next_step": "Upload a file of one of the accepted types listed in the message.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
+    "upload_missing": {
+      "message": "The request holds no file.",
+      "next_step": "Send the file as a multipart form field in the request.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "upload_too_large": {
+      "message": "The upload is larger than the service accepts.",
+      "next_step": "Upload a smaller file, or split the document into smaller files.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
     }
   }
 }
