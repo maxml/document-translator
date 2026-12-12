@@ -8,4 +8,5 @@ export const formatsErrors = {
   nesting_too_deep: { status: 422 },
   parse_timeout: { status: 422 },
   invalid_format_document: { status: 500 },
+  protected_content_changed: { status: 422 },
 };

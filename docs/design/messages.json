@@ -157,6 +157,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/formats.messages.json"
     },
+    "protected_content_changed": {
+      "message": "A translation changes text that must stay as it is (code, link targets or URLs), or cannot be written without starting a new block.",
+      "next_step": "Translate the block again and keep inline code, link targets and URLs exactly as in the source.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "rate_limited": {
       "message": "Too many attempts. Try again later.",
       "next_step": "Wait a few minutes and try again.",

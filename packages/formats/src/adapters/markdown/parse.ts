@@ -76,12 +76,25 @@ function leadingSpace(text: string): number {
   return i;
 }
 
+/** The width of the leading whitespace in columns: a tab goes to the next multiple of four. `startColumn` is where the text starts on its line. */
+function indentColumns(text: string, startColumn = 0): number {
+  let column = startColumn;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === ' ') column++;
+    else if (text[i] === '\t') column += 4 - (column % 4);
+    else break;
+  }
+  return column - startColumn;
+}
+
 const isBlank = (text: string): boolean => text.trim() === '';
 
-function splitQuote(body: string, maxDepth: number): Quote {
+/** The block quote markers at the start of the line; at most `limit` of them are taken off. */
+function splitQuote(body: string, maxDepth: number, limit = Infinity): Quote {
   let pos = 0;
   let depth = 0;
   for (;;) {
+    if (depth >= limit) break;
     let at = pos;
     while (isSpace(body[at])) at++;
     if (body[at] !== '>') break;
@@ -94,7 +107,7 @@ function splitQuote(body: string, maxDepth: number): Quote {
   return { prefix: body.slice(0, pos), rest: body.slice(pos), depth };
 }
 
-function isFenceOpen(rest: string): { char: string; length: number } | null {
+export function isFenceOpen(rest: string): { char: string; length: number } | null {
   const at = leadingSpace(rest);
   const char = rest[at];
   if (char !== '`' && char !== '~') return null;
@@ -124,7 +137,7 @@ const RAW_HTML = /^<(script|pre|style|textarea)(?:\s|>|$)/i;
 const SINGLE_TAG = /^(?:<[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
 /** The kind of HTML block the line opens: its end condition, or null. `canInterrupt` is false for the kind that cannot interrupt a paragraph. */
-function htmlStart(rest: string, interrupting: boolean): { end: RegExp | null } | null {
+export function htmlStart(rest: string, interrupting: boolean): { end: RegExp | null } | null {
   const at = leadingSpace(rest);
   if (at > 3 || rest[at] !== '<') return null;
   const text = rest.slice(at);
@@ -143,6 +156,8 @@ interface ListMarker {
   /** The text of the line up to where the item text starts. */
   head: string;
   content: string;
+  /** Characters from the line start to the item content, without a task checkbox: the indentation the item's continuation lines have. */
+  offset: number;
 }
 
 function listMarker(rest: string): ListMarker | null {
@@ -162,14 +177,15 @@ function listMarker(rest: string): ListMarker | null {
   let content = end;
   while (isSpace(rest[content])) content++;
   if (content >= rest.length) return null;
+  const offset = content;
   const task = /^\[[ xX]\][ \t]+/.exec(rest.slice(content, content + 8));
   if (task) content += task[0].length;
   if (content >= rest.length || isBlank(rest.slice(content))) return null;
-  return { head: rest.slice(0, content), content: rest.slice(content) };
+  return { head: rest.slice(0, content), content: rest.slice(content), offset };
 }
 
 const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:[ \t]*/;
-const LINK_DEFINITION = /^ {0,3}\[[^\]\n]{1,999}\]:[ \t]*\S/;
+const LINK_DEFINITION = /^ {0,3}\[[^\]\n]{1,999}\]:/;
 
 function cellSegments(rest: string): { start: number; end: number }[] {
   // Pipe positions that are not escaped; the cells are the stretches between them.
@@ -287,6 +303,107 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
     return false;
   };
 
+  /** What a block lives in: the block quotes around it and the indentation of the list items it starts in. */
+  interface Container {
+    depth: number;
+    offset: number;
+  }
+  /** The text of line `j` inside the container (blank for a blank line that does not end it), or null when the line is outside it. */
+  const insideOf = (j: number, container: Container): string | null => {
+    const q = splitQuote(lines[j]!.body, limits.maxQuoteDepth, container.depth);
+    if (q.depth < container.depth) return null;
+    if (isBlank(q.rest)) return '';
+    if (container.offset === 0) return q.rest;
+    const have = indentColumns(q.rest, q.prefix.length);
+    if (have < container.offset) return null;
+    return q.rest.slice(Math.min(container.offset, leadingSpace(q.rest)));
+  };
+  /** The last line of a fenced block that opens on line `from`: the closing fence, or the last line before the container ends. */
+  const fenceEnd = (from: number, fence: { char: string; length: number }, container: Container): number => {
+    let end = from;
+    for (let j = from + 1; j < n; j++) {
+      const inner = insideOf(j, container);
+      if (inner === null) break;
+      if (!isBlank(inner)) end = j;
+      const closing = splitQuote(inner, limits.maxQuoteDepth).rest.trim();
+      if (closing.length >= fence.length && closing.split(fence.char).join('') === '') return j;
+    }
+    return end;
+  };
+  /** The last line of an HTML block that opens on line `from`: its end condition, or the last line before a blank line or the end of the container. */
+  const htmlEnd = (from: number, opener: string, html: { end: RegExp | null }, container: Container): number => {
+    let end = from;
+    if (html.end && html.end.test(opener)) return end;
+    for (let j = from + 1; j < n; j++) {
+      const inner = insideOf(j, container);
+      if (inner === null) break;
+      if (!html.end && isBlank(inner)) break;
+      if (!isBlank(inner)) end = j;
+      if (html.end && html.end.test(inner)) return j;
+    }
+    return end;
+  };
+  /** The last line of an indented code block that starts on line `from` (blank lines inside it stay, blank lines after it do not). */
+  const indentedCodeEnd = (from: number, quote: Quote, codeIndent: number): number => {
+    let end = from;
+    for (let probe = from + 1; probe < n; probe++) {
+      const next = splitQuote(lines[probe]!.body, limits.maxQuoteDepth, quote.depth);
+      if (next.depth !== quote.depth) break;
+      if (isBlank(next.rest)) continue;
+      if (indentColumns(next.rest, next.prefix.length) < codeIndent) break;
+      end = probe;
+    }
+    return end;
+  };
+  /** The last line of a link reference definition that starts on line `from` (destination and title may follow on later lines), or -1 when line `from` does not start one. */
+  const definitionEnd = (from: number, depth: number): number => {
+    const first = splitQuote(lines[from]!.body, limits.maxQuoteDepth, depth);
+    const head = /^ {0,3}\[[^\]\n]{1,999}\]:[ \t]*/.exec(first.rest);
+    if (!head || first.rest.startsWith('[^', leadingSpace(first.rest))) return -1;
+    const sameDepth = (j: number): string | null => {
+      if (j >= n) return null;
+      const q = splitQuote(lines[j]!.body, limits.maxQuoteDepth, depth);
+      return q.depth === depth && !isBlank(q.rest) ? q.rest.trim() : null;
+    };
+    let end = from;
+    let tail = first.rest.slice(head[0].length).trim();
+    const onNextLine = tail === '';
+    if (onNextLine) {
+      const next = sameDepth(from + 1);
+      if (next === null) return -1;
+      tail = next;
+      end = from + 1;
+    }
+    const destination = /^(?:<[^<>\n]*>|\S+)/.exec(tail);
+    if (!destination) return -1;
+    // `[note]:` at the end of a line followed by ordinary text is prose, not a definition
+    if (onNextLine && tail.slice(destination[0].length).trim() !== '' && !/^\s+["'(]/.test(tail.slice(destination[0].length))) return -1;
+    // The title follows the destination on the same line or starts the next line; it may run over several lines.
+    const afterDestination = tail.slice(destination[0].length).trim();
+    let titleLine = end;
+    let title = afterDestination;
+    if (title === '') {
+      const next = sameDepth(end + 1);
+      if (next === null) return end;
+      titleLine = end + 1;
+      title = next;
+    }
+    const opener = title[0];
+    if (opener !== '"' && opener !== "'" && opener !== '(') return end;
+    const closer = opener === '(' ? ')' : opener;
+    let text = title;
+    let skip = 1;
+    for (let j = titleLine; j < Math.min(n, titleLine + 12); j++) {
+      const at = text.indexOf(closer, skip);
+      if (at !== -1) return text.slice(at + 1).trim() === '' ? j : end;
+      const next = sameDepth(j + 1);
+      if (next === null) return end;
+      text = next;
+      skip = 0;
+    }
+    return end;
+  };
+
   while (i < n) {
     if ((steps++ & 255) === 0 && Date.now() - started > limits.maxMillis) {
       throw new FormatError('parse_timeout', `The limit is ${limits.maxMillis} ms.`);
@@ -304,16 +421,37 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
     previousBlank = false;
     const indent = leadingSpace(rest);
 
-    const fence = isFenceOpen(rest);
+    // Outside a list, four columns of indentation after a blank line make code before anything else is looked at (a tab is four columns).
+    if (!listActive && wasBlank && indentColumns(rest, quote.prefix.length) >= 4) {
+      const end = indentedCodeEnd(i, quote, 4);
+      verbatim(raw(i, end));
+      i = end + 1;
+      continue;
+    }
+
+    // A fence or an HTML block can open right after list markers (`- ```js`); it is code like any other and lasts as long as the list item.
+    const container: Container = { depth: quote.depth, offset: 0 };
+    let opener = rest;
+    for (let depth = 0; depth < 50; depth++) {
+      const item = listMarker(opener);
+      if (!item) break;
+      container.offset += item.offset;
+      opener = opener.slice(item.offset);
+    }
+    const inList = container.offset > 0;
+    if (inList) opener = splitQuote(opener, limits.maxQuoteDepth).rest;
+    const fence = isFenceOpen(opener);
+    const itemHtml = inList && !fence ? htmlStart(opener, false) : null;
+    if (inList && (fence || itemHtml)) {
+      const end = fence ? fenceEnd(i, fence, container) : htmlEnd(i, opener, itemHtml!, container);
+      verbatim(raw(i, end));
+      i = end + 1;
+      listActive = true;
+      listIndent = container.offset;
+      continue;
+    }
     if (fence) {
-      let end = n - 1;
-      for (let j = i + 1; j < n; j++) {
-        const inner = splitQuote(lines[j]!.body, limits.maxQuoteDepth).rest.trim();
-        if (inner.length >= fence.length && inner.split(fence.char).join('') === '') {
-          end = j;
-          break;
-        }
-      }
+      const end = fenceEnd(i, fence, container);
       verbatim(raw(i, end));
       i = end + 1;
       if (indent < 2) listActive = false;
@@ -358,12 +496,7 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
 
     const html = htmlStart(rest, false);
     if (html) {
-      let end = i;
-      if (html.end) {
-        while (end < n - 1 && !html.end.test(lines[end]!.body)) end++;
-      } else {
-        while (end + 1 < n && !isBlank(splitQuote(lines[end + 1]!.body, limits.maxQuoteDepth).rest)) end++;
-      }
+      const end = htmlEnd(i, rest, html, container);
       verbatim(raw(i, end));
       i = end + 1;
       if (indent < 2) listActive = false;
@@ -413,24 +546,17 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
       }
     }
 
-    if (LINK_DEFINITION.test(rest) && !rest.startsWith('[^', indent)) {
-      verbatim(line.body + line.eol);
-      i++;
+    const definition = LINK_DEFINITION.test(rest) && !rest.startsWith('[^', indent) ? definitionEnd(i, quote.depth) : -1;
+    if (definition >= 0) {
+      verbatim(raw(i, definition));
+      i = definition + 1;
       continue;
     }
 
+    // Indented code is measured in columns (a tab goes to the next multiple of four), inside block quotes as outside.
     const codeIndent = listActive ? listIndent + 4 : 4;
-    if (indent >= codeIndent && wasBlank && quote.depth === 0) {
-      let end = i;
-      let probe = i + 1;
-      while (probe < n) {
-        const body = lines[probe]!.body;
-        if (isBlank(body)) probe++;
-        else if (leadingSpace(body) >= codeIndent) {
-          end = probe;
-          probe++;
-        } else break;
-      }
+    if (wasBlank && indentColumns(rest, quote.prefix.length) >= codeIndent) {
+      const end = indentedCodeEnd(i, quote, codeIndent);
       verbatim(raw(i, end));
       i = end + 1;
       continue;
