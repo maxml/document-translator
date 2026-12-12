@@ -7,9 +7,14 @@ RUN corepack enable
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile
+# "worker^..." builds the worker's workspace dependencies (by graph, so it cannot go stale),
+# then the worker itself; their dist output is what the worker's tsc resolves against.
+RUN pnpm --filter "worker^..." build
 RUN pnpm --filter worker build
 # Pruned production deployment: production dependencies only, no repository source.
-RUN pnpm --filter worker deploy --prod /out
+# --ignore-scripts: the injected db copy's postinstall `prisma generate` cannot find the repo's
+# tsconfig.base.json there; the client is already compiled into db's dist by the build.
+RUN pnpm --filter worker deploy --prod --ignore-scripts /out
 
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runner
 # Run as an unprivileged user; the application bundle stays root-owned and read-only.

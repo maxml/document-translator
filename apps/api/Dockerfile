@@ -15,7 +15,10 @@ RUN pnpm --filter api build
 # Pruned production deployment: prod-only node_modules with the workspace deps
 # (shared-types, auth) injected, no devDependencies and no repo source. `dist`
 # is gitignored, so pnpm deploy omits it; it is copied explicitly below.
-RUN pnpm --filter api deploy --prod /out
+# --ignore-scripts: deploy installs the injected workspace copies (db) in the pnpm store,
+# where their postinstall `prisma generate` cannot see the repo's tsconfig.base.json. The db
+# client is already generated and compiled into its dist by the build step above.
+RUN pnpm --filter api deploy --prod --ignore-scripts /out
 # Generate the Prisma client into the deployed node_modules. The schema ships
 # with the deployment and prisma is a runtime dependency.
 RUN cd /out && node_modules/.bin/prisma generate
