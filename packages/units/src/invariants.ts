@@ -36,24 +36,19 @@ export function expectedCut(text: string, from: number, maxChars: number): { sen
   const fits = (y: number): boolean => coreLength(a, y) <= maxChars;
   if (fits(n)) return { sentenceOrWord: n === 0 ? 0 : graphemes[n - 1]!.end, min: text.length, max: text.length };
   const endOf = (b: number): number => (b < n ? graphemes[b]!.start : text.length);
-  const isTerminator = (g: string): boolean => ORACLE_TERMINATORS.has(g) || ORACLE_CJK_TERMINATORS.has(g);
-  // A straight quote closes when an odd number of its kind stands between the start of its sentence and it.
-  const closesStraight = (k: number): boolean => {
-    const quote = graphemes[k]!.text;
-    let end = k;
-    while (end > 0 && (isSpace(graphemes[end - 1]!.text) || isTerminator(graphemes[end - 1]!.text) || isPropertyCloser(graphemes[end - 1]!.text))) end--;
-    let start = end;
-    while (start > 0) {
-      const g = graphemes[start - 1]!.text;
-      if (ORACLE_CJK_TERMINATORS.has(g) || (ORACLE_TERMINATORS.has(g) && start < n && isSpace(graphemes[start]!.text))) break;
-      start--;
-    }
-    return graphemes.slice(start, end).filter((g) => g.text === quote).length % 2 === 1;
-  };
-  const isCloser = (k: number): boolean => {
+  // Straight quotes, each kind on its own, alternate open, close, open... over the whole text; a ' between two letters is an apostrophe.
+  const startsWithLetter = (k: number): boolean => k >= 0 && k < n && /^\p{L}/u.test(graphemes[k]!.text);
+  const straightClosing: boolean[] = [];
+  let doubleSeen = 0;
+  let singleSeen = 0;
+  for (let k = 0; k < n; k++) {
     const g = graphemes[k]!.text;
-    return isPropertyCloser(g) || (isStraightQuote(g) && closesStraight(k));
-  };
+    let closing = false;
+    if (g === '"') closing = doubleSeen++ % 2 === 1;
+    else if (g === "'" && !(startsWithLetter(k - 1) && startsWithLetter(k + 1))) closing = singleSeen++ % 2 === 1;
+    straightClosing.push(closing);
+  }
+  const isCloser = (k: number): boolean => isPropertyCloser(graphemes[k]!.text) || (isStraightQuote(graphemes[k]!.text) && straightClosing[k] === true);
   const isSentenceEnd = (b: number): boolean => {
     if (b >= n || isSpace(graphemes[b]!.text)) return false;
     let j = b - 1;

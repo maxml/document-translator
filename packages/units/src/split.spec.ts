@@ -62,6 +62,25 @@ describe('splitting', () => {
     }
   });
 
+  it('keeps the closing quotes of multi-sentence and nested quotations with their sentence (literal ends)', () => {
+    const han = String.fromCodePoint(0x6587);
+    const stop = String.fromCodePoint(0x3002);
+    const firstEnd = (text: string): number => splitDocument(documentOf([blockWith('0', 'paragraph', [text])]), { env: {} })[0]!.end;
+    for (const quote of ['"', "'"]) {
+      expect(firstEnd(`${quote}${han.repeat(39)}${stop}${han.repeat(39)}${stop}${quote}${han.repeat(100)}`)).toBe(82);
+    }
+    expect(firstEnd(`"${'a'.repeat(38)}. ${'b'.repeat(38)}." ${'c'.repeat(100)}`)).toBe(82);
+    expect(firstEnd(`"'${han.repeat(78)}${stop}'"${han.repeat(100)}`)).toBe(83);
+    expect(firstEnd(`${han.repeat(80)}${stop}"${han.repeat(100)}"`)).toBe(81);
+  });
+
+  it('does not count an apostrophe between letters as a quote', () => {
+    const han = String.fromCodePoint(0x6587);
+    const stop = String.fromCodePoint(0x3002);
+    const text = `'don't${han.repeat(70)}${stop}'${han.repeat(100)}`;
+    expect(splitDocument(documentOf([blockWith('0', 'paragraph', [text])]), { env: {} })[0]!.end).toBe(78);
+  });
+
   it('prefers a sentence end to a word start to a grapheme cut, over a document where each is possible', () => {
     const sentences = `${'a'.repeat(60)}. ${'b'.repeat(60)} ${'c'.repeat(60)}`;
     const units = splitDocument(documentOf([blockWith('0', 'paragraph', [sentences])]), { env: {} });
