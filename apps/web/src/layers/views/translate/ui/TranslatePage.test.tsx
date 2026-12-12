@@ -152,24 +152,28 @@ describe('the translate page and the account that is signed in', () => {
   });
 
   it('neither shows nor deletes anything for a cached account while the check that may replace it is pending', async () => {
-    // The tab holds account A from before; the check that runs when the page mounts answers B, late.
-    let asked = 0;
+    // The tab holds account A; another tab signs in as B; the check that runs when this tab is back answers B, late.
+    let hold = false;
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     server.use(
       http.get(`${API}/auth/me`, async () => {
-        asked += 1;
-        if (asked === 1) return HttpResponse.json({ accountId: 'account-a' });
+        if (!hold) return HttpResponse.json({ accountId: 'account-a' });
         await held;
         return HttpResponse.json({ accountId: 'account-b' });
       }),
     );
-    renderWithClient(<TranslatePage />);
+    const { queryClient } = renderWithClient(<TranslatePage />);
     await screen.findByText('Translate a document');
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(forgetOtherAccounts).not.toHaveBeenCalledWith('account-a');
+    await waitFor(() => expect(forgetOtherAccounts).toHaveBeenCalledWith('account-a'));
+    forgetOtherAccounts.mockClear();
+    hold = true;
+    void queryClient.invalidateQueries({ queryKey: ['session'] });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A is cached but no longer confirmed: nothing is deleted on its strength.
+    expect(forgetOtherAccounts).not.toHaveBeenCalled();
     release();
     await waitFor(() => expect(forgetOtherAccounts).toHaveBeenCalledWith('account-b'));
     expect(forgetOtherAccounts).not.toHaveBeenCalledWith('account-a');
