@@ -577,6 +577,56 @@ describe('a key already used is resolved from the bytes and the key alone, befor
     expect(after.jobs - before.jobs).toBe(1);
   });
 
+  // B misses the key lookup, is held at the gate's plan reader, A commits under the key, the plan is downgraded, B resumes.
+  async function raceAtGate(aBody: string | Buffer, bBody: string | Buffer) {
+    const account = await newAccount();
+    const key = randomUUID();
+    let reached!: () => void;
+    const atReader = new Promise<void>((resolve) => { reached = resolve; });
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => { resume = resolve; });
+    let firstCall = true;
+    const heldPlans = {
+      limitsFor: async (id: string) => {
+        if (firstCall) {
+          firstCall = false;
+          reached();
+          await paused;
+        }
+        return plans.limitsFor(id);
+      },
+    };
+    const b = createIntake({ db: env.app, queue: env.queue, store, plans: heldPlans, deadlines: env.deadlines, languages: LANGUAGES });
+    const before = await counts(account.accountId);
+    const settled = b.intakeFile(account, {
+      stream: Readable.from(Buffer.from(bBody)), declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: key,
+    }).then((value) => ({ value }), (error) => ({ error: String((error as { code?: unknown }).code) }));
+    await atReader;
+    const first = await send(account, { idempotencyKey: key }, aBody);
+    await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
+    resume();
+    return { account, first, before, result: await settled };
+  }
+
+  test('B held at the gate plan reader after the key miss, A commits, plan downgraded: B returns A\'s ids', async () => {
+    const body = Buffer.alloc(101, 'a');
+    const { account, first, before, result } = await raceAtGate(body, body);
+    expect(first.created).toBe(true);
+    expect(result).toEqual({ value: { jobId: first.jobId, uploadId: first.uploadId, created: false } });
+    const after = await counts(account.accountId);
+    expect(after).toMatchObject({ jobs: 1, uploads: 1, docs: 1 });
+    expect(after.items - before.items).toBe(1);
+    expect(after.files - before.files).toBe(1);
+  });
+
+  test('the same race with different content under the key gives idempotency_conflict, not the size refusal', async () => {
+    const { account, before, result } = await raceAtGate(small, Buffer.alloc(101, 'a'));
+    expect(result).toEqual({ error: 'idempotency_conflict' });
+    const after = await counts(account.accountId);
+    expect(after).toMatchObject({ jobs: 1, uploads: 1, docs: 1 });
+    expect(after.files - before.files).toBe(1);
+  });
+
   test('an identical retry returns the original ids while the plan reader never answers, with no plan, language or store call', async () => {
     const account = await newAccount();
     const key = randomUUID();
