@@ -13,8 +13,11 @@
 //                   ledger. It measures the raw engine on a crude splitter, and cost is reported as not measured.
 // Nothing here calls the OpenAI API. Whether a stage besides the engine ran is read from the ledger and printed; with
 // --expect the command fails when the observation differs, and also when no ledger was read.
-// Exit codes: 0 ran and every document succeeded; 1 a document failed (or the command could not run); 2 usage;
-// 3 the --expect check failed or could not be made; 4 the output scores no higher than the untranslated input.
+// Exit codes: 0 only when every golden document has its own non-empty, whole translation that scores above its own
+// untranslated copy (no quality number is printed otherwise); 1 a document failed or is missing, a ledger read failed,
+// or the command could not run; 2 usage; 3 the --expect check failed or could not be made; 4 every problem is that an
+// output is not a whole translation (copied, no better than its copy, or incomplete). Each problem names its document
+// on stderr.
 // A second run on the same stack is served from the engine memo, which is shared by all accounts: it shows jobs with
 // no ledger row, and the cost per document is then withheld. Measure cost on a stack whose memo is empty.
 import { execFile } from 'node:child_process';
@@ -23,7 +26,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ledgerSql } from './ledger-sql.mjs';
+import { ledgerSql, parseLedgerRows } from './ledger-sql.mjs';
 import { formatSummary, summarize } from './summary.mjs';
 
 const run = promisify(execFile);
@@ -44,6 +47,7 @@ function parseArgs(argv) {
 
 async function loadGolden() {
   const names = (await readdir(join(GOLDEN, SOURCE))).filter((n) => n.endsWith('.md')).sort();
+  if (names.length === 0) throw new Error('the golden set is empty');
   const items = [];
   for (const name of names) {
     items.push({
@@ -57,18 +61,46 @@ async function loadGolden() {
 
 // ---- engine alone -------------------------------------------------------------------------------------------
 
-async function engineTranslate(engineUrl, text) {
-  const response = await fetch(new URL('/translate', engineUrl), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ q: text, source: SOURCE, target: TARGET, format: 'text' }),
-  });
-  if (!response.ok) throw new Error(`engine answered ${response.status}`);
-  return (await response.json()).translatedText;
+/** The request ran past the deadline of its document (--timeout-s). */
+class DeadlineError extends Error {
+  constructor() {
+    super('timed out');
+  }
+}
+
+/** One request, body included, that is cut off at `deadline` (a performance.now() value): nothing here waits for ever. */
+async function requestBy(deadline, url, init, read) {
+  const remaining = deadline - performance.now();
+  if (remaining <= 0) throw new DeadlineError();
+  try {
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(Math.max(1, Math.ceil(remaining))) });
+    return await read(response);
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') throw new DeadlineError();
+    throw error;
+  }
+}
+
+const timeoutMs = (args) => Number(args['timeout-s'] ?? 600) * 1000;
+
+/** The engine's translation of non-blank text: a non-empty string, or an error. Never `undefined` or blank text. */
+async function engineTranslate(engineUrl, text, deadline) {
+  if (text.trim() === '') return text;
+  const translated = await requestBy(
+    deadline,
+    new URL('/translate', engineUrl),
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: text, source: SOURCE, target: TARGET, format: 'text' }) },
+    async (response) => {
+      if (!response.ok) throw new Error(`engine answered ${response.status}`);
+      return (await response.json())?.translatedText;
+    },
+  );
+  if (typeof translated !== 'string' || translated.trim() === '') throw new Error('engine returned no translatedText');
+  return translated;
 }
 
 /** Crude Markdown walk: fenced code is copied, markers are kept, the text after a marker is translated line by line. */
-async function translateMarkdownByLine(engineUrl, markdown) {
+async function translateMarkdownByLine(engineUrl, markdown, deadline) {
   const out = [];
   let fenced = false;
   for (const line of markdown.split('\n')) {
@@ -84,12 +116,12 @@ async function translateMarkdownByLine(engineUrl, markdown) {
     if (line.startsWith('|')) {
       const cells = line.split('|').slice(1, -1);
       const done = [];
-      for (const cell of cells) done.push(cell.trim() === '' ? cell : ` ${await engineTranslate(engineUrl, cell.trim())} `);
+      for (const cell of cells) done.push(cell.trim() === '' ? cell : ` ${await engineTranslate(engineUrl, cell.trim(), deadline)} `);
       out.push(`|${done.join('|')}|`);
       continue;
     }
     const m = /^(\s*(?:#{1,6}\s+|[-*]\s+|\d+\.\s+))?(.*)$/.exec(line);
-    out.push(`${m[1] ?? ''}${await engineTranslate(engineUrl, m[2])}`);
+    out.push(`${m[1] ?? ''}${await engineTranslate(engineUrl, m[2], deadline)}`);
   }
   return out.join('\n');
 }
@@ -101,9 +133,10 @@ async function measureEngine(items, args) {
     let hypothesis = '';
     let state = 'succeeded';
     try {
-      hypothesis = await translateMarkdownByLine(args['engine-url'], item.source);
+      hypothesis = await translateMarkdownByLine(args['engine-url'], item.source, performance.now() + timeoutMs(args));
     } catch (error) {
       state = `failed: ${error.message}`;
+      hypothesis = '';
     }
     rows.push({ name: item.name, state, latencyMs: Math.round(performance.now() - started), hypothesis, reference: item.reference, source: item.source, jobId: null, ledger: null });
   }
@@ -138,33 +171,47 @@ async function signIn(apiUrl) {
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
-async function translateThroughApi(apiUrl, cookie, item, args) {
+// `progress.id` is set as soon as the job exists, so a later failure still knows which job was created (its ledger rows
+// are read, and a paid call of a failed job is not lost). Every request is cut off at the deadline of the document.
+async function translateThroughApi(apiUrl, cookie, item, args, progress) {
   const form = new FormData();
   form.append('file', new Blob([item.source], { type: 'text/markdown' }), item.name);
   const url = new URL('/jobs', apiUrl);
   url.searchParams.set('targetLanguage', TARGET);
   url.searchParams.set('sourceLanguage', SOURCE);
   const started = performance.now();
-  const created = await fetch(url, { method: 'POST', headers: { cookie, 'idempotency-key': randomUUID() }, body: form });
-  if (created.status !== 202) throw new Error(`create answered ${created.status}: ${await created.text()}`);
-  const { id } = await created.json();
-  const deadline = started + Number(args['timeout-s'] ?? 600) * 1000;
-  let state = 'queued';
-  let lowConfidenceCount;
-  while (!TERMINAL.has(state)) {
-    if (performance.now() > deadline) return { id, state: 'timed_out', latencyMs: Math.round(performance.now() - started), hypothesis: '' };
-    await new Promise((r) => setTimeout(r, Number(args['poll-ms'] ?? 250)));
-    const polled = await fetch(new URL(`/jobs/${id}`, apiUrl), { headers: { cookie } });
-    if (polled.status !== 200) throw new Error(`status answered ${polled.status}`);
-    const body = await polled.json();
-    state = body.state;
-    lowConfidenceCount = typeof body.low_confidence_count === 'number' ? body.low_confidence_count : undefined;
+  const deadline = started + timeoutMs(args);
+  const timedOut = (lowConfidenceCount) => ({ id: progress.id, state: 'timed_out', latencyMs: Math.round(performance.now() - started), hypothesis: '', lowConfidenceCount });
+  try {
+    const { id } = await requestBy(deadline, url, { method: 'POST', headers: { cookie, 'idempotency-key': randomUUID() }, body: form }, async (created) => {
+      if (created.status !== 202) throw new Error(`create answered ${created.status}: ${await created.text()}`);
+      return created.json();
+    });
+    progress.id = id;
+    let state = 'queued';
+    let lowConfidenceCount;
+    while (!TERMINAL.has(state)) {
+      if (performance.now() > deadline) return timedOut(lowConfidenceCount);
+      await new Promise((r) => setTimeout(r, Number(args['poll-ms'] ?? 250)));
+      const body = await requestBy(deadline, new URL(`/jobs/${id}`, apiUrl), { headers: { cookie } }, async (polled) => {
+        if (polled.status !== 200) throw new Error(`status answered ${polled.status}`);
+        return polled.json();
+      });
+      state = body.state;
+      lowConfidenceCount = typeof body.low_confidence_count === 'number' ? body.low_confidence_count : undefined;
+    }
+    const latencyMs = Math.round(performance.now() - started);
+    if (state !== 'succeeded') return { id, state, latencyMs, hypothesis: '', lowConfidenceCount };
+    // The output is fetched in a window of its own: the latency is already measured, the deadline was for the job.
+    const hypothesis = await requestBy(performance.now() + timeoutMs(args), new URL(`/jobs/${id}/output`, apiUrl), { headers: { cookie } }, async (output) => {
+      if (output.status !== 200) throw new Error(`output answered ${output.status}`);
+      return output.text();
+    });
+    return { id, state, latencyMs, hypothesis, lowConfidenceCount };
+  } catch (error) {
+    if (error instanceof DeadlineError) return timedOut(undefined);
+    throw error;
   }
-  const latencyMs = Math.round(performance.now() - started);
-  if (state !== 'succeeded') return { id, state, latencyMs, hypothesis: '', lowConfidenceCount };
-  const output = await fetch(new URL(`/jobs/${id}/output`, apiUrl), { headers: { cookie } });
-  if (output.status !== 200) throw new Error(`output answered ${output.status}`);
-  return { id, state, latencyMs, hypothesis: await output.text(), lowConfidenceCount };
 }
 
 function ledgerConfigured(args) {
@@ -183,24 +230,15 @@ async function readLedger(args, jobId) {
   } else {
     return null;
   }
-  const { stdout } = await run(file, argv);
-  const stages = stdout
-    .split('\n')
-    .filter((l) => l.trim() !== '')
-    .map((l) => {
-      const [stage, attempts, tokensIn, tokensOut, costMicros, unknown, possibly, possiblyMicros] = l.split('|');
-      return {
-        stage,
-        attempts: Number(attempts),
-        tokensIn: Number(tokensIn),
-        tokensOut: Number(tokensOut),
-        costMicros: Number(costMicros),
-        unknownCostAttempts: Number(unknown),
-        possiblyPaidAttempts: Number(possibly),
-        possiblyPaidMicros: Number(possiblyMicros),
-      };
-    });
-  return { stages };
+  let stdout;
+  try {
+    ({ stdout } = await run(file, argv, { timeout: 60000 }));
+  } catch (error) {
+    // The command line holds the connection string, so it is not part of the message kept on the row.
+    const first = String(error.stderr ?? '').split('\n')[0].slice(0, 200);
+    throw new Error(`${file} failed (${error.code ?? error.signal ?? 'unknown'})${first === '' ? '' : `: ${first}`}`);
+  }
+  return { stages: parseLedgerRows(stdout) };
 }
 
 async function measureApi(items, args) {
@@ -209,11 +247,26 @@ async function measureApi(items, args) {
   for (const item of items) {
     // One document that errors out is a failed row, not the end of the run: the rows already measured are kept.
     const started = performance.now();
+    const progress = { id: null };
     let result;
     try {
-      result = await translateThroughApi(args['api-url'], cookie, item, args);
+      result = await translateThroughApi(args['api-url'], cookie, item, args, progress);
     } catch (error) {
-      result = { id: null, state: `error: ${error.message}`, latencyMs: Math.round(performance.now() - started), hypothesis: '' };
+      result = { id: progress.id, state: `error: ${error.message}`, latencyMs: Math.round(performance.now() - started), hypothesis: '' };
+    }
+    // The ledger is read for every job that was created, whatever happened to it afterwards. A read that fails is
+    // recorded on this row and the run goes on: the rows measured so far are kept and saved.
+    let ledger = null;
+    let ledgerError;
+    if (ledgerConfigured(args)) {
+      if (result.id === null) ledger = { stages: [] };
+      else {
+        try {
+          ledger = await readLedger(args, result.id);
+        } catch (error) {
+          ledgerError = `ledger read failed: ${error.message}`;
+        }
+      }
     }
     rows.push({
       name: item.name,
@@ -224,8 +277,8 @@ async function measureApi(items, args) {
       source: item.source,
       jobId: result.id,
       lowConfidenceCount: result.lowConfidenceCount,
-      // A job that was never created has no ledger rows; the read is still "done" so the other rows stay measurable.
-      ledger: result.id === null ? (ledgerConfigured(args) ? { stages: [] } : null) : await readLedger(args, result.id),
+      ledger,
+      ...(ledgerError === undefined ? {} : { ledgerError }),
     });
   }
   return {
@@ -243,22 +296,23 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   let rows;
   let meta;
+  // The golden set is the only authority for the source and the reference of a document, also for saved rows.
+  const items = await loadGolden();
+  const golden = new Map(items.map((g) => [g.name, { source: g.source, reference: g.reference }]));
   if (typeof args.from === 'string') {
     ({ rows, meta } = JSON.parse(await readFile(join(args.from, 'rows.json'), 'utf8')));
-    // Rows saved before the copy baseline existed carry no source text; it is the golden input of the same name.
-    const golden = new Map((await loadGolden()).map((g) => [g.name, g.source]));
-    for (const r of rows) if (typeof r.source !== 'string' && golden.has(r.name)) r.source = golden.get(r.name);
+    if (!Array.isArray(rows)) throw new Error('rows.json has no rows array');
   } else if (args.target === 'api' && typeof args['api-url'] === 'string') {
-    ({ rows, meta } = await measureApi(await loadGolden(), args));
+    ({ rows, meta } = await measureApi(items, args));
   } else if (args.target === 'engine' && typeof args['engine-url'] === 'string') {
-    ({ rows, meta } = await measureEngine(await loadGolden(), args));
+    ({ rows, meta } = await measureEngine(items, args));
   } else {
     console.error('usage: measure.mjs --target api --api-url <url> [--ledger-container <id> --db-user <u> --db-name <d> | --ledger-url <postgres url>] [--expect engine|improved]');
     console.error('       measure.mjs --target engine --engine-url <url>');
     console.error('       measure.mjs --from <dir>');
     process.exit(2);
   }
-  const summary = summarize(rows, meta);
+  const summary = summarize(rows, { ...meta, golden });
   if (typeof args.out === 'string') {
     await mkdir(args.out, { recursive: true });
     await writeFile(join(args.out, 'rows.json'), `${JSON.stringify({ rows, meta }, null, 2)}\n`);
@@ -285,11 +339,11 @@ async function main() {
     console.error(`expected the improvement stage, observed: ${summary.improvement_stage}`);
     process.exit(3);
   }
-  if (summary.failed > 0) process.exit(1);
-  if (summary.quality.above_copy_baseline === false) {
-    console.error('the translation scores no higher than the untranslated input: the output is not a translation');
-    process.exit(4);
-  }
+  // Every problem names its document. Only a run whose problems are all about the output not being a whole translation
+  // exits 4; any other problem (a failed document, a missing row, a failed ledger read) exits 1.
+  for (const p of summary.problems) console.error(`${p.document}: ${p.reason}${p.detail === '' ? '' : ` (${p.detail})`}`);
+  if (summary.problems.some((p) => p.kind !== 'quality')) process.exit(1);
+  if (summary.problems.length > 0) process.exit(4);
 }
 
 main().catch((error) => {

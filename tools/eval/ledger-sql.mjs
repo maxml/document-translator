@@ -1,6 +1,34 @@
 // The ledger query of the measurement command. It is the SQL of `readJobLedger` in packages/ledger/src/reader.ts
 // (per stage, over the reserved rows of one job joined to their settled rows), repeated here because the command
 // has no Prisma client. tools/eval/measure.spec.mjs fails when this text and reader.ts drift apart.
+/**
+ * Decodes the `psql -At -F '|'` output of the query below: one line per stage, a stage name and seven non-negative
+ * integers. A line of any other shape is an error, never a NaN that the summary would add up as a number.
+ */
+export function parseLedgerRows(stdout) {
+  return stdout
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((line) => {
+      const fields = line.split('|');
+      const numbers = fields.slice(1);
+      if (fields.length !== 8 || fields[0] === '' || !numbers.every((n) => /^\d{1,15}$/.test(n))) {
+        throw new Error(`ledger output is not a stage and seven whole numbers: ${JSON.stringify(line.slice(0, 120))}`);
+      }
+      const [attempts, tokensIn, tokensOut, costMicros, unknown, possibly, possiblyMicros] = numbers.map(Number);
+      return {
+        stage: fields[0],
+        attempts,
+        tokensIn,
+        tokensOut,
+        costMicros,
+        unknownCostAttempts: unknown,
+        possiblyPaidAttempts: possibly,
+        possiblyPaidMicros: possiblyMicros,
+      };
+    });
+}
+
 export function ledgerSql(jobId) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(jobId)) throw new Error('job id is not a uuid');
   return `
