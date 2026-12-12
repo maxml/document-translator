@@ -16,12 +16,6 @@ export async function loadJob(db: TxLike, jobId: string): Promise<JobRow | null>
   return rows[0] ?? null;
 }
 
-/** The size of the file the job was admitted with, from its upload row; null when the job has none. */
-export async function uploadBytesOf(db: TxLike, jobId: string): Promise<number | null> {
-  const rows = (await db.$queryRaw`SELECT size::float8 AS "size" FROM uploads WHERE job_id = ${jobId}::uuid`) as Array<{ size: number }>;
-  return rows[0] === undefined ? null : Number(rows[0].size);
-}
-
 export interface StoredDocument {
   documentId: string;
   unitsComplete: boolean;
