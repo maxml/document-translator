@@ -9,6 +9,7 @@ import * as entry6 from '../provider';
 import * as entry7 from '../queue';
 import * as entry8 from '../runtime';
 import * as entry9 from '../storage';
+import * as entry10 from '../translation';
 
 export const errorCatalogue = [
   {
@@ -60,5 +61,10 @@ export const errorCatalogue = [
     id: 'storage',
     path: 'packages/shared-types/src/errors/storage.ts',
     module: entry9,
+  },
+  {
+    id: 'translation',
+    path: 'packages/shared-types/src/errors/translation.ts',
+    module: entry10,
   },
 ] as const;

@@ -166,6 +166,7 @@ Package: worker
 | @document-translator/db | workspace:^1.0.0 | runtime |
 | @document-translator/plans | workspace:^1.0.0 | runtime |
 | @document-translator/queue | workspace:^1.0.0 | runtime |
+| @document-translator/translate | workspace:^1.0.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
 | @nestjs/platform-fastify | ^12.6.3 | runtime |
@@ -419,6 +420,28 @@ Package: @document-translator/testing
 | ts-jest | ^29.4.15 | development |
 | typescript | ~6.0.3 | development |
 | yaml | 2.9.1 | development |
+
+## packages/translate
+
+Package: @document-translator/translate
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/accepted-translation | workspace:^1.0.0 | runtime |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @document-translator/engine | workspace:^1.0.0 | runtime |
+| @document-translator/formats | workspace:^1.0.0 | runtime |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @document-translator/memo | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | runtime |
+| @document-translator/storage | workspace:^1.0.0 | runtime |
+| @document-translator/units | workspace:^1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
 
 ## packages/ui
 

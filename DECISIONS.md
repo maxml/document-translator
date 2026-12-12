@@ -257,6 +257,22 @@ Protected spans are replaced in the engine text by a placeholder (`U+27E6`, a nu
 
 Not done, on purpose: grouping small adjacent blocks into one unit (the ticket's default). One engine answer would have to be split back into blocks, which the engine does not support reliably, so each unit belongs to exactly one block and the output is placed without searching for seams. Unit ids are the content hash of block id, offsets, size setting and text, so the same document and settings give the same ids.
 
+### Translation stage
+
+The package `packages/translate` has three handlers: prepare (parse, split, store the document, blocks and units, enqueue one unit item per unit, in fenced batches of at most `FENCED_TX_ROWS` rows, the last batch marking the document complete and finishing the item), unit (memo lookup, one engine call under a ledger reservation, unit check, then result, settlement, memo entry and event in one fenced write that first locks the job row so the final `unit_done` event reports every unit done) and finalize (join units, check each block through `AcceptedTranslation`, write the output under a key of this attempt, and in one fenced write name the key, set the quality figures and move the job to `succeeded`). The worker makes one call, `registerTranslateStages(deps)`, before it exposes the handlers.
+
+Output cleanup never deletes an object that committed state may name: the stored object is removed only when the transaction certainly rolled back (the write threw inside it, or the fence refused the attempt). After a rejection of unknown outcome, such as a dropped connection during COMMIT, the object stays; at worst an unreferenced object is left behind.
+
+A block whose joined units fail the block check keeps its source text, is listed with its reason and unit positions in the `output_stored` event (`flagged`), and its unit answers are removed from the memo so the rejected candidate is not served again. The low confidence share is flagged blocks over translatable blocks, never over units. A unit that waited for another caller's engine call records `shared_call`.
+
+Memo invalidation is a compare-and-delete (`memo.evict(tx, key, expectedText)`): finalize drops the memo entries of every unit of a kept-source or flagged block, and only while an entry still holds the candidate that job rejected, so a newer accepted answer under the same key survives a redelivered finalize. Known limit: a second identical job can reuse the rejected answers before the first job's eviction runs; its own finalize rejects the same block the same way. A job evicts only the entries it produced from the engine itself (unit `textSource` is `engine`); an entry it consumed as `memo` or `shared_call` was accepted elsewhere and is never evicted by this job.
+
+Known limit: a unit answer is written to the memo when the unit passes, before its block is accepted; until that job's finalize evicts it, an identical job can reuse it, and that job's own finalize rejects the same block the same way (no wrong output, possibly one more engine call later).
+
+Not in this delivery: source language detection. A job without a source language is refused at intake with the existing typed refusal (`source_language_required`); the translation stage does not detect. Reason: the deadline and the minimal end-to-end scope.
+
+Not in this delivery: post-engine steps and request contributions from other packages (repair steps, terminology). The unit stage sends the engine answer straight to the unit check, and the memo key carries a fixed `no-hint` glossary. Reason: the deadline and the minimal end-to-end scope.
+
 ### Internal document structure
 
 The package `packages/document-model` holds the one shape every format converts into: `Document { meta, blocks }` and `Block { id, kind, text, timing?, locator, protectedSpans, translatable, translations }`. It has no dependency on a format library, the database client or NestJS (a spec reads its imports and manifest to prove it). The block kinds are `heading`, `paragraph`, `list_item`, `table_cell`, `code`, `caption_segment` and `other`.

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { assertFenced } from '@document-translator/ledger';
 import type { FencedTx, TxLike } from '@document-translator/ledger';
 import { MemoError } from './errors';
-import { readHit, releaseClaim, storeEntry, tryClaim } from './claims';
+import { evictEntry, peekEntry, readHit, releaseClaim, storeEntry, tryClaim } from './claims';
 import { assertWellFormedRequest, memoKey, splitBoundary } from './key';
 import type { MemoRequest } from './key';
 
@@ -21,14 +21,26 @@ export interface Claim {
   key: string;
 }
 
+/**
+ * `waited` is true on a hit that was reached after the lookup waited on another caller's claim (or found the entry
+ * written while it claimed); it is absent on a hit that was there at once. The two are told apart at the one place
+ * that builds the result, so a caller can record that the answer came from a call it shared.
+ */
 export type LookupResult =
-  | { status: 'hit'; text: string }
+  | { status: 'hit'; text: string; waited?: true }
   | { status: 'claimed'; claim: Claim; text: string };
 
 export interface Memo {
   lookupOrClaim(request: MemoRequest, holder: Holder, options?: LookupOptions): Promise<LookupResult>;
   store(tx: FencedTx, claim: Claim, text: string): Promise<{ text: string }>;
   release(claim: Claim): Promise<void>;
+  /** The text an entry holds now (no hit counted), or null. */
+  peek(key: string): Promise<string | null>;
+  /**
+   * Invalidation of a rejected candidate: compare-and-delete. The entry is removed only if it still holds exactly
+   * `expectedText`; a replacement stored by another job under the same key stays. Returns whether it deleted.
+   */
+  evict(tx: FencedTx, key: string, expectedText: string): Promise<boolean>;
 }
 
 const MAX_RETRY_COUNT = 2 ** 31 - 1;
@@ -122,10 +134,11 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
     const { lead, core, trail } = splitBoundary(request.text);
     if (core === '') return { status: 'hit', text: request.text };
     const key = memoKey(request);
+    let waited = false;
     for (;;) {
       if (signal?.aborted) throw abortReason(signal);
       const stored = await readHit(db, key);
-      if (stored !== null) return { status: 'hit', text: lead + stored + trail };
+      if (stored !== null) return { status: 'hit', text: lead + stored + trail, ...(waited ? { waited: true as const } : {}) };
       if (signal?.aborted) throw abortReason(signal);
       const claimId = randomUUID();
       const won = await tryClaim(db, {
@@ -141,10 +154,11 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
         const late = await readHit(db, key);
         if (late !== null) {
           await releaseClaim(db, key, claimId);
-          return { status: 'hit', text: lead + late + trail };
+          return { status: 'hit', text: lead + late + trail, waited: true };
         }
         return { status: 'claimed', claim: { id: claimId, key }, text: core };
       }
+      waited = true;
       await wait(key, signal);
     }
   }
@@ -171,5 +185,21 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
     await releaseClaim(db, claim.key, claim.id);
   }
 
-  return { lookupOrClaim, store, release };
+  async function peek(key: string): Promise<string | null> {
+    if (typeof key !== 'string' || key === '') throw invalid('key must be a non-empty string');
+    return peekEntry(db, key);
+  }
+
+  async function evict(tx: FencedTx, key: string, expectedText: string): Promise<boolean> {
+    try {
+      assertFenced(tx);
+    } catch {
+      throw new MemoError('not_fenced', 'evict requires a fenced transaction');
+    }
+    if (typeof key !== 'string' || key === '') throw invalid('key must be a non-empty string');
+    if (typeof expectedText !== 'string') throw invalid('expectedText must be a string');
+    return evictEntry(tx, key, expectedText);
+  }
+
+  return { lookupOrClaim, store, release, peek, evict };
 }

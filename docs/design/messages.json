@@ -49,6 +49,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "empty_document": {
+      "message": "The document has no text to translate.",
+      "next_step": "Upload a document that contains text.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
+    },
     "empty_file": {
       "message": "The file is empty.",
       "next_step": "Choose a file that has some text in it and upload it again.",
@@ -384,6 +390,12 @@
       "next_step": "Upload a smaller file, or split the text into several files.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/plans.messages.json"
+    },
+    "translation_output_failed": {
+      "message": "The translated document could not be written or stored.",
+      "next_step": "Try the translation again, and if this keeps happening, report the document.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
     },
     "translations_at_once_limit": {
       "message": "You already have as many translations in progress as your plan allows. A translation in progress has to finish first.",

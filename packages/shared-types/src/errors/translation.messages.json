@@ -1,0 +1,10 @@
+{
+  "empty_document": {
+    "message": "The document has no text to translate.",
+    "next_step": "Upload a document that contains text."
+  },
+  "translation_output_failed": {
+    "message": "The translated document could not be written or stored.",
+    "next_step": "Try the translation again, and if this keeps happening, report the document."
+  }
+}
