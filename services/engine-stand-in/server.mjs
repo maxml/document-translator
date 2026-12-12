@@ -41,6 +41,10 @@ const MAX_LOGGED_BODY = 4096;
 // 2 s. A client that aborts a large request therefore finds it still in flight.
 const sizeDelayMs = (q) => (typeof q === 'string' ? Math.min(2000, Math.ceil(q.length / 100) * 2) : 0);
 
+// The marker's short name of each target language, written in that language's script (non-Latin text is built
+// from code points). Any other code names itself.
+const NATIVE_NAME = { uk: String.fromCodePoint(0x443, 0x43a), de: 'de', en: 'en' };
+
 const json = (status, payload) => ({ status, json: payload });
 const bad = (error) => json(400, { error });
 
@@ -56,8 +60,9 @@ function translate(body) {
   const to = LANGUAGES.find((entry) => entry.code === target);
   if (typeof target !== 'string' || !to) return bad(`${String(target)} is not supported`);
   if (from && !from.targets.includes(target)) return bad(`${target} is not a target of source`);
-  // The same input and target always give the same output; the marker names the target language.
-  return json(200, { translatedText: `[stand-in ${target}] ${q}` });
+  // The same input and target always give the same output; the marker names the target language in the
+  // target's own script, so the product's script check accepts the answer.
+  return json(200, { translatedText: `[stand-in ${target} ${NATIVE_NAME[target] ?? target}] ${q}` });
 }
 
 function answer(route, body) {
