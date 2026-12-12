@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readdir, realpath, rm, stat, statfs, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, realpath, rm, stat, statfs, readFile, utimes } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import * as path from 'node:path';
 import type { Readable } from 'node:stream';
@@ -36,7 +36,7 @@ const LEASE_MS = 60000;
 const HEARTBEAT_MS = 10000;
 const RUNNING_CHECK_BYTES = 1048576;
 
-type Owner = { host: string; pid: number; start: string | null };
+const OWNER_NAME = /^([0-9a-f]{12})-(\d+)-(\w+)$/;
 
 async function processStart(pid: number): Promise<string | null> {
   try {
@@ -49,39 +49,37 @@ async function processStart(pid: number): Promise<string | null> {
 
 const heartbeats = new Map<string, NodeJS.Timeout>();
 
-// Every process that opens a store on a root records who it is (host, pid, start time) in
-// `.nest-storage/owners` and refreshes the record while it lives, so another process can tell a live
-// writer from a dead one.
+const HOST = createHash('sha256').update(hostname()).digest('hex').slice(0, 12);
+let selfName: string | undefined;
+
+// Every process that opens a store on a root records who it is as an empty directory named
+// `<host hash>-<pid>-<start time>` in `.nest-storage/owners` (a directory, so the volume holds no extra file)
+// and refreshes its modification time while it lives, so another process can tell a live writer from a dead one.
 async function registerOwner(root: string): Promise<void> {
-  const self: Owner = { host: hostname(), pid: process.pid, start: await processStart(process.pid) };
-  const dir = path.join(root, '.nest-storage', 'owners');
-  const file = path.join(dir, `${createHash('sha256').update(self.host).digest('hex').slice(0, 12)}-${self.pid}.json`);
+  selfName ??= `${HOST}-${process.pid}-${(await processStart(process.pid)) ?? 'na'}`;
+  const dir = path.join(root, '.nest-storage', 'owners', selfName);
   await mkdir(dir, { recursive: true });
-  await writeFile(file, JSON.stringify(self));
   if (heartbeats.has(root)) return;
   const timer = setInterval(() => {
+    const now = new Date();
     mkdir(dir, { recursive: true })
-      .then(() => writeFile(file, JSON.stringify(self)))
+      .then(() => utimes(dir, now, now))
       .catch(() => undefined);
   }, HEARTBEAT_MS);
   timer.unref();
   heartbeats.set(root, timer);
 }
 
-async function isLiveForeignOwner(file: string): Promise<boolean> {
-  let owner: Owner;
-  let modified: number;
+async function isLiveForeignOwner(ownersDir: string, name: string): Promise<boolean> {
+  const parsed = OWNER_NAME.exec(name);
+  if (parsed === null || name === selfName) return false;
+  const [, host, pid, start] = parsed;
+  if (host === HOST && start !== 'na') return (await processStart(Number(pid))) === start;
   try {
-    owner = JSON.parse(await readFile(file, 'utf8')) as Owner;
-    modified = (await stat(file)).mtimeMs;
+    return Date.now() - (await stat(path.join(ownersDir, name))).mtimeMs < LEASE_MS;
   } catch {
     return false;
   }
-  if (owner.host === hostname() && owner.pid === process.pid) return false;
-  if (owner.host === hostname() && owner.start !== null && typeof owner.pid === 'number') {
-    return (await processStart(owner.pid)) === owner.start;
-  }
-  return Date.now() - modified < LEASE_MS;
 }
 
 // The sweep removes only a temporary file that is stale (not written for staleMs) or whose owner is gone:
@@ -93,9 +91,8 @@ async function sweepTempDir(root: string, tempDir: string, staleMs: number): Pro
   const ownersDir = path.join(root, '.nest-storage', 'owners');
   let foreignLive = false;
   for (const entry of await listDirectory(ownersDir)) {
-    const file = path.join(ownersDir, entry.name);
-    if (await isLiveForeignOwner(file)) foreignLive = true;
-    else if (!file.endsWith(`-${process.pid}.json`)) await rm(file, { force: true });
+    if (await isLiveForeignOwner(ownersDir, entry.name)) foreignLive = true;
+    else if (entry.name !== selfName) await rm(path.join(ownersDir, entry.name), { recursive: true, force: true });
   }
   const now = Date.now();
   for (const entry of await readdir(tempDir)) {
