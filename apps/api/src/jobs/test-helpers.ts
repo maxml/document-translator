@@ -10,15 +10,15 @@ import { createFileStore, newStorageKey, type FileStore } from '@document-transl
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
 import { intakeHolder } from './intake.holder';
-import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor } from './intake.port';
-import { readStatus } from './real-intake';
+import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor, RecentJob } from './intake.port';
+import { listRecentJobs, readStatus } from './real-intake';
 
 export interface Account { accountId: string; email: string; password: string; cookie: string }
 
 /** The stand-in for the intake package: it stores uploads on a real file store and writes real job rows. */
 export class FakeIntake implements IntakePort {
   readonly uploads: { accountId: string; bytes: Buffer; name: string; type: string | undefined }[] = [];
-  readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string }>();
+  readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string; outputType?: string }>();
   readonly calls = { submit: 0 };
   readonly requests: { request: Omit<IntakeFileRequest, 'stream'>; account: string }[] = [];
 
@@ -43,13 +43,14 @@ export class FakeIntake implements IntakePort {
   }
 
   /** The worker's part: the job runs to the end and its output is stored. */
-  async finish(jobId: string, output: Buffer, filename: string): Promise<void> {
+  async finish(jobId: string, output: Buffer, filename: string, contentType = 'text/markdown; charset=utf-8'): Promise<void> {
     const key = newStorageKey();
     await this.results.put(key, Readable.from([output]));
     const job = this.jobs.get(jobId);
     if (job === undefined) throw new Error('unknown job');
     job.outputKey = key.value;
     job.outputName = filename;
+    job.outputType = contentType;
     await this.fixture.moveJob(jobId, 'succeeded');
   }
 
@@ -61,10 +62,14 @@ export class FakeIntake implements IntakePort {
     if (as !== undefined && as !== 'md') {
       return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
     }
-    return { storageKey: job.outputKey, filename: job.outputName ?? 'out.md', contentType: 'text/markdown; charset=utf-8' };
+    return { storageKey: job.outputKey, filename: job.outputName ?? 'out.md', contentType: job.outputType ?? 'text/markdown; charset=utf-8' };
   }
 
-  readonly statusCalls: { account: string; jobId: string }[] = [];
+  listRecent(account: IntakeAccount, limit: number): Promise<RecentJob[]> {
+    return listRecentJobs(this.db, account.accountId, limit);
+  }
+
+  readonly statusCalls:{ account: string; jobId: string }[] = [];
 
   /** The status of the stored rows, read by the same function the real port uses. */
   async getStatus(account: IntakeAccount, jobId: string): Promise<IntakeStatus | null> {

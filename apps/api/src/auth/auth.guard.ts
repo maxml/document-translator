@@ -23,7 +23,15 @@ const CORS_RESPONSE_HEADERS = [
   'access-control-expose-headers',
 ] as const;
 
-type GuardedRequest = AuthenticatedRequest & { method: string; routeOptions?: { url?: string } };
+/** The token of an `Authorization: Bearer <token>` header, or null when the header is absent or of another scheme. */
+export function bearerTokenOf(header: string | string[] | undefined): string | null {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value !== 'string') return null;
+  const match = /^Bearer[ \t]+(\S+)$/i.exec(value.trim());
+  return match === null ? null : match[1]!;
+}
+
+type GuardedRequest =AuthenticatedRequest & { method: string; routeOptions?: { url?: string } };
 type AudienceName = 'user' | 'admin';
 
 @Injectable()
@@ -35,6 +43,8 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // A tool call inside the MCP endpoint is not a request of its own: the endpoint's request was guarded already.
+    if (context.getType<string>() !== 'http') return true;
     const http = context.switchToHttp();
     const request = http.getRequest<GuardedRequest>();
     const audience = this.audienceOf(context);
@@ -55,8 +65,27 @@ export class AuthGuard implements CanActivate {
     const pattern = request.routeOptions?.url;
     if (typeof pattern === 'string' && PUBLIC_ROUTES.includes(`${request.method} ${pattern}`)) return true;
 
+    // A bearer token is a second credential for the user audience, resolved by the same guard so a blocked account
+    // is refused here exactly as with a session. It is not accepted for the administrator audience.
+    const bearer = audience === 'user' ? bearerTokenOf(request.headers.authorization) : null;
+    if (bearer !== null) {
+      request.principal = await this.resolveBearer(bearer);
+      request.credential = 'token';
+      return true;
+    }
     request.principal = await this.resolve(cookie, audience);
+    request.credential = 'session';
     return true;
+  }
+
+  private async resolveBearer(token: string): Promise<Principal> {
+    try {
+      return await this.auth.resolveToken(token);
+    } catch (error: unknown) {
+      if (error instanceof AuthError) throw error;
+      // A database failure is never read as permission.
+      throw new AuthError('unauthenticated');
+    }
   }
 
   private audienceOf(context: ExecutionContext): AudienceName {

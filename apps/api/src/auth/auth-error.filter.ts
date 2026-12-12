@@ -14,6 +14,8 @@ export class AuthErrorFilter implements ExceptionFilter {
     if (code === 'rate_limited' && exception.retryAfterSeconds !== undefined) {
       response.header('Retry-After', String(exception.retryAfterSeconds));
     }
+    // A 401 names the scheme the caller can send (RFC 9110), so an MCP client knows to present a bearer token.
+    if (AUTH_ERROR_STATUS[code].status === 401) response.header('WWW-Authenticate', 'Bearer');
     response.status(AUTH_ERROR_STATUS[code].status).send({ code, message: authErrorMessage(code) });
   }
 }

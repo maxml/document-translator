@@ -13,14 +13,14 @@ import {
 } from '@nestjs/common';
 import type { Readable } from 'node:stream';
 import type { FileStore } from '@document-translator/storage';
-import { storageKey } from '@document-translator/storage';
 import type { AuthenticatedRequest } from '../auth/audience';
 import { ProblemError, ProblemFilter } from '../problem';
 import { callerAccount } from './account';
 import { contentDisposition } from './content-disposition';
 import { INTAKE } from './intake.providers';
 import { CeilingStream, uploadCeilingBytes } from './upload-limit';
-import { isRefusal, type IntakePort } from './intake.port';
+import type { IntakePort } from './intake.port';
+import { openOutput } from './open-output';
 import { RESULT_STORE } from './tokens';
 import { statusView } from './status.view';
 
@@ -46,10 +46,6 @@ interface ReplyLike {
 }
 
 type Request = AuthenticatedRequest;
-
-function refuse(result: { refusal: { code: string; detail?: string } }): never {
-  throw new ProblemError(result.refusal.code, result.refusal.detail);
-}
 
 const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 
@@ -142,15 +138,10 @@ export class JobsController {
     if (status.state !== 'succeeded') {
       throw new ProblemError('output_not_ready', `The job is ${status.state}, so there is no output to download yet.`);
     }
-    const found = await this.intake.getOutput(callerAccount(request), id, as);
-    if (isRefusal(found)) refuse(found);
-    const stream =
-      found.stream ??
-      (found.storageKey === undefined ? undefined : await (await this.results()).get(storageKey(found.storageKey)));
-    if (stream === undefined) throw new ProblemError('output_not_ready', 'The output has no stored file yet.');
-    return new StreamableFile(stream, {
-      type: found.contentType,
-      disposition: contentDisposition(found.filename),
+    const opened = await openOutput(this.intake, this.results, callerAccount(request), id, as);
+    return new StreamableFile(opened.stream, {
+      type: opened.contentType,
+      disposition: contentDisposition(opened.filename),
     });
   }
 }
