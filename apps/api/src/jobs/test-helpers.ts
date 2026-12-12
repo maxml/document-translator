@@ -118,7 +118,7 @@ export async function startJobsFixture(): Promise<JobsFixture> {
   const auth: Auth = await createAuth({ databaseUrl: fixture.db.appUrl, loginRate: { perAccount: 1000, perAddress: 1000, windowMs: 60000 } });
   const { buildServer } = require('../server');
   const app: NestFastifyApplication = await buildServer({
-    database, auth, origins, corsOrigin: `${origins.user},${origins.admin}`, logLevel: 'error', env: {}, plans: fixture.plans,
+    database, auth, origins, corsOrigin: `${origins.user},${origins.admin}`, logLevel: 'silent', env: {}, plans: fixture.plans,
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = String(await app.getUrl()).replace('[::1]', '127.0.0.1');
