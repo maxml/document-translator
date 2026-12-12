@@ -17,7 +17,7 @@ const open = async (): Promise<DbClient> => (await loadDb()).createDbClient({ ur
 const statusOf = async (client: DbClient, id: string) => (await loadDb()).getJobStatus(client, await accountOf(mig, id), id);
 const append = (c: PgClient, id: string, n: number) =>
   c.query('SELECT append_job_event($1::uuid, $2, $3::jsonb)', [id, 'progress', JSON.stringify({ n })]);
-const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0 };
+const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, strings: { asked: 0, answered: 0 } };
 
 async function seed(jobId: string, units: Array<Record<string, unknown>>): Promise<string> {
   const doc = await insertDocument(mig, jobId);
@@ -39,6 +39,30 @@ describe('job status query and UTC sessions', () => {
   afterAll(async () => {
     await mig.end();
     await db.drop();
+  });
+
+  it('a job without units (a PDF job) reports the strings its engine asked and had answered, counted from the ledger', async () => {
+    const id = await insertJob(mig, {});
+    const none = await statusOf(await open(), id);
+    expect(none?.strings).toEqual({ asked: 0, answered: 0 });
+    const event = (subject: string, kind: 'reserved' | 'settled', status: string | null, code: string | null, attempt = 1) =>
+      mig.query(
+        'INSERT INTO ledger_events (job_id, subject_id, stage, attempt, event, status, error_code) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)',
+        [id, subject, 'engine', attempt, kind, status, code],
+      );
+    for (const subject of ['a', 'b', 'c']) await event(subject, 'reserved', null, null);
+    await event('a', 'settled', 'success', null);
+    await event('b', 'settled', 'success', 'kept_source');
+    // an earlier attempt of the same string that failed, then the redelivery that answered it: one string, counted once
+    await event('c', 'settled', 'error', 'engine_unavailable');
+    await event('c', 'reserved', null, null, 2);
+    const client = await open();
+    const status = await statusOf(client, id);
+    expect(status?.units).toEqual([]);
+    expect(status?.strings).toEqual({ asked: 3, answered: 2 });
+    await event('c', 'settled', 'success', null, 2);
+    expect((await statusOf(client, id))?.strings).toEqual({ asked: 3, answered: 3 });
+    await client.$disconnect();
   });
 
   it('status after a restart equals what was written', async () => {
@@ -77,7 +101,7 @@ describe('job status query and UTC sessions', () => {
     expect(third.rows).toHaveLength(1);
     const expected = {
       state: 'checking', errorCode: null,
-      improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3,
+      improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3, strings: { asked: 0, answered: 0 },
       units: [
         { state: 'dead', count: 1, failureCount: 3, deliveryCount: 5, deadReasons: ['delivery_limit'], textSources: ['shared_call'] },
         { state: 'done', count: 2, failureCount: 0, deliveryCount: 2, deadReasons: [], textSources: ['engine', 'memo'] },

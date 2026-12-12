@@ -191,6 +191,28 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect(runRegistry.size()).toBe(0);
   });
 
+  test('a run logs its start and its end with the job id and a run id, and the status counts its strings, with no document text in the log', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Private sentence', 'Another private one']]));
+    const lines: string[] = [];
+    const spy = jest.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stdout.write);
+    try {
+      await runItem();
+    } finally {
+      spy.mockRestore();
+    }
+    const events = lines.join('').split('\n').filter((line) => line.startsWith('{"time"')).map((line) => JSON.parse(line));
+    expect(events.map((e) => e.event)).toEqual(['pdf_run_started', 'pdf_run_ended']);
+    for (const e of events) expect(e).toMatchObject({ job_id: jobId, run_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(events[0].run_id).toBe(events[1].run_id);
+    expect(events[1]).toMatchObject({ asked: 2, kept: 0 });
+    expect(lines.join('')).not.toContain('Private');
+    const status = (await env.admin.query(
+      "SELECT count(DISTINCT subject_id) FILTER (WHERE event = 'reserved')::int AS asked, count(DISTINCT subject_id) FILTER (WHERE event = 'settled' AND status = 'success')::int AS answered FROM ledger_events WHERE job_id = $1 AND stage = 'engine'",
+      [jobId])).rows[0];
+    expect(status).toEqual({ asked: 2, answered: 2 });
+  });
+
   test('a run that starts again after a kill does not repeat the engine call of a string already stored', async () => {
     const input = pdf([['Alpha beta', 'Gamma delta', 'Alpha beta']]);
     const { jobId } = await submit(input);

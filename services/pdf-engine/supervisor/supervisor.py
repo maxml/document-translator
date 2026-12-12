@@ -17,6 +17,7 @@ The command it runs comes from the environment of the service (nothing here know
   PDF_ENGINE_COMMAND   JSON array; "{input}", "{outdir}", "{source}", "{target}" are replaced
   PDF_INSPECT_COMMAND  JSON array; "{input}" is replaced; prints {"pages", "corrupt", "encrypted", "has_text"}
 """
+import hashlib
 import json
 import os
 import shutil
@@ -117,12 +118,23 @@ def end_child(run):
         return "killed"
 
 
+def log(event, run, **fields):
+    """One JSON line on stdout per event of a run: ids and numbers only, never document text. The run is named by a
+    digest of its token (the worker writes the same one), so the two logs line up and the token stays secret."""
+    line = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "event": event, "job_id": run.job,
+            "run_id": hashlib.sha256(run.token.encode("utf-8")).hexdigest()[:12]}
+    line.update(fields)
+    sys.stdout.write(json.dumps(line) + "\n")
+    sys.stdout.flush()
+
+
 def finish(run, state, code=None):
     with run.lock:
         if run.state == "running":
             run.state = state
             run.code = code
             run.finished = time.time()  # the collection window of a result is counted from here
+            log("pdf_engine_run_ended", run, state=state, code=code, pages=run.pages, seconds=round(run.finished - run.created))
 
 
 def inspect_pdf(path):
@@ -181,6 +193,7 @@ def work(run, params):
         if not info.get("has_text"):
             return finish(run, "failed", "pdf_scanned")
         deadline = params["startup"] + pages * params["per_page"]
+        log("pdf_engine_run_started", run, pages=pages, deadline_s=deadline)
         command = [
             part.replace("{input}", source).replace("{outdir}", outdir)
             .replace("{source}", params["source"]).replace("{target}", params["target"])

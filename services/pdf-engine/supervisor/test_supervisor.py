@@ -101,6 +101,36 @@ class SupervisorRules(unittest.TestCase):
         self.assertFalse(os.path.exists(run.dir), "the files of a removed run were left behind")
         self.assertLess(time.time() - started, 2.5)
 
+    def test_a_run_logs_its_start_and_its_end_with_ids_and_numbers_and_no_document_text(self):
+        import contextlib
+        import hashlib
+        import io
+        import json
+        out = io.StringIO()
+        run = new_run("logged-run", job="job-42")
+        with contextlib.redirect_stdout(out):
+            supervisor.work(run, params(pdf(["Confidential sentence one"], ["Second page text"])))
+        lines = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([line["event"] for line in lines], ["pdf_engine_run_started", "pdf_engine_run_ended"])
+        digest = hashlib.sha256(b"logged-run").hexdigest()[:12]
+        for line in lines:
+            self.assertEqual((line["job_id"], line["run_id"]), ("job-42", digest))
+        self.assertEqual(lines[0]["pages"], 2)
+        self.assertEqual((lines[1]["state"], lines[1]["code"], lines[1]["pages"]), ("done", None, 2))
+        self.assertNotIn("Confidential", out.getvalue())
+        self.assertNotIn("logged-run", out.getvalue())  # the token itself is never written
+
+    def test_a_failed_run_logs_its_code(self):
+        import contextlib
+        import io
+        import json
+        out = io.StringIO()
+        run = new_run("logged-fail", job="job-43")
+        with contextlib.redirect_stdout(out):
+            supervisor.work(run, params(b"not a pdf"))
+        ended = [json.loads(line) for line in out.getvalue().splitlines()][-1]
+        self.assertEqual((ended["event"], ended["state"], ended["code"]), ("pdf_engine_run_ended", "failed", "pdf_corrupt"))
+
     def test_an_output_that_lost_all_its_text_is_not_a_result(self):
         os.environ["STAND_IN_MODE"] = "blank_output"
         run = new_run("blank")
