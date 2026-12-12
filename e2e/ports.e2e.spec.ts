@@ -17,6 +17,10 @@ describe('host ports of the e2e stack', () => {
   it('puts the PDF engine network on the range the harness chose, not on the default', () => {
     const chosen = pdfNetworkEnv();
     expect(chosen.PDF_NETWORK_SUBNET).not.toBe('10.88.88.0/24');
-    expect(renderedPdfNetwork()).toEqual({ subnet: chosen.PDF_NETWORK_SUBNET, workerAddress: chosen.PDF_NETWORK_WORKER_ADDRESS });
+    expect(renderedPdfNetwork()).toEqual({
+      subnet: chosen.PDF_NETWORK_SUBNET,
+      workerAddress: chosen.PDF_NETWORK_WORKER_ADDRESS,
+      autoRange: chosen.PDF_NETWORK_AUTO_RANGE,
+    });
   });
 });

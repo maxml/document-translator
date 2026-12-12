@@ -84,13 +84,14 @@ function holdPort(): Promise<{ port: number; release: () => Promise<void> }> {
 }
 
 /** The PDF engine network range and the worker's address on it as compose renders them with the harness environment; starts nothing. */
-export function renderedPdfNetwork(): { subnet: string | undefined; workerAddress: string | undefined } {
+export function renderedPdfNetwork(): { subnet: string | undefined; workerAddress: string | undefined; autoRange: string | undefined } {
   const json = JSON.parse(compose(['config', '--format', 'json'])) as {
-    networks?: Record<string, { ipam?: { config?: { subnet?: string }[] } }>;
+    networks?: Record<string, { ipam?: { config?: { subnet?: string; ip_range?: string }[] } }>;
     services: Record<string, { networks?: Record<string, { ipv4_address?: string } | null> }>;
   };
   return {
     subnet: json.networks?.['pdf-internal']?.ipam?.config?.[0]?.subnet,
+    autoRange: json.networks?.['pdf-internal']?.ipam?.config?.[0]?.ip_range,
     workerAddress: json.services.worker?.networks?.['pdf-internal']?.ipv4_address,
   };
 }

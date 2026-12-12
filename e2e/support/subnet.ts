@@ -1,6 +1,6 @@
 // The PDF engine's internal network has a fixed address range (compose/pdf-engine.yml), so two stacks on one host cannot
 // both use the default. An e2e stack picks a range no Docker network of the host holds and passes it to compose as
-// PDF_NETWORK_SUBNET and PDF_NETWORK_WORKER_ADDRESS.
+// PDF_NETWORK_SUBNET, PDF_NETWORK_WORKER_ADDRESS and PDF_NETWORK_AUTO_RANGE (the three belong together).
 import { execFileSync } from 'node:child_process';
 
 interface Cidr {
@@ -32,6 +32,8 @@ const DEFAULT_SUBNET = '10.88.88.0/24';
 export interface PdfNetwork {
   PDF_NETWORK_SUBNET: string;
   PDF_NETWORK_WORKER_ADDRESS: string;
+  /** Where Docker takes addresses for containers without a fixed one: the upper half, so it never holds the worker. */
+  PDF_NETWORK_AUTO_RANGE: string;
 }
 
 /** A /24 inside 10.64.0.0/10 that overlaps none of `taken`, and the worker address in it (the .2, as in the default). */
@@ -42,7 +44,11 @@ export function pickPdfNetwork(taken: readonly string[], random: () => number = 
     const subnet = `10.${second}.${third}.0/24`;
     // The default range of the compose files stays out: a stack started by hand on the same host may hold it.
     if ([...taken, DEFAULT_SUBNET].some((t) => overlaps(t, subnet))) continue;
-    return { PDF_NETWORK_SUBNET: subnet, PDF_NETWORK_WORKER_ADDRESS: `10.${second}.${third}.2` };
+    return {
+      PDF_NETWORK_SUBNET: subnet,
+      PDF_NETWORK_WORKER_ADDRESS: `10.${second}.${third}.2`,
+      PDF_NETWORK_AUTO_RANGE: `10.${second}.${third}.128/25`,
+    };
   }
   throw new Error('No free address range for the PDF engine network was found among the Docker networks of this host.');
 }

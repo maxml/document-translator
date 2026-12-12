@@ -77,7 +77,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
   let intake: ReturnType<typeof createIntake>;
   let engineCalls = 0;
   // What the translation engine stub does: translate, fail with a 500, or answer with the source text (a refused answer).
-  let engineBehavior: 'prefix' | 'error' | 'echo' = 'prefix';
+  let engineBehavior: 'prefix' | 'error' | 'echo' | 'same' = 'prefix';
   const client = { current: createPdfEngineClient('http://127.0.0.1:1') };
 
   beforeAll(async () => {
@@ -86,6 +86,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     stub.on('POST /translate', (request: any) => {
       engineCalls++;
       if (engineBehavior === 'error') return { status: 500, json: { error: 'engine down' } };
+      if (engineBehavior === 'same') return { status: 200, json: { translatedText: String((request.body as any).q) } };
       // A refused answer: the placeholder of the source is lost, so the bridge keeps the source text.
       if (engineBehavior === 'echo' && String((request.body as any).q).includes('{v')) return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q).replace(/\{v\d+\}/g, '') } };
       return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q) } };
@@ -389,6 +390,26 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
       engineBehavior = 'prefix';
       expect(await bridgeTranslate(deps, token, 'Same paragraph', AbortSignal.timeout(20_000))).toMatchObject({ status: 200 });
       expect([...entry.unresolved]).toEqual(['Same paragraph']);
+    } finally {
+      engineBehavior = 'prefix';
+      runRegistry.remove(token);
+    }
+  });
+
+  test('an answer equal to its source sentence is not a translation: it is kept and counted, a one-word name stays accepted', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Counted']]));
+    const held = await env.queue.fetch('pdf-run');
+    const entry = newRun({ held, jobId, source: 'en', target: 'uk' });
+    const token = `bridge-${randomUUID()}`;
+    runRegistry.add(token, entry);
+    try {
+      engineBehavior = 'same';
+      const sentence = 'The queue holds jobs until a worker is free.';
+      expect(await bridgeTranslate(deps, token, sentence, AbortSignal.timeout(20_000))).toEqual({ status: 200, text: sentence });
+      expect([...entry.retained]).toEqual([sentence]);
+      expect(await bridgeTranslate(deps, token, 'Quill', AbortSignal.timeout(20_000))).toMatchObject({ status: 200 });
+      expect([...entry.retained]).toEqual([sentence]);
     } finally {
       engineBehavior = 'prefix';
       runRegistry.remove(token);

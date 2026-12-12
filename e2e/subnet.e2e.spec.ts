@@ -25,6 +25,14 @@ describe('PDF engine network range of the e2e stack', () => {
     expect(chosen.PDF_NETWORK_WORKER_ADDRESS).toBe(`${base}.2`);
   });
 
+  it('sets the three settings together: the automatic range is inside the subnet and does not hold the worker', () => {
+    const chosen = pickPdfNetwork([]);
+    const base = chosen.PDF_NETWORK_SUBNET.replace(/\.0\/24$/, '');
+    expect(chosen.PDF_NETWORK_AUTO_RANGE).toBe(`${base}.128/25`);
+    expect(overlaps(chosen.PDF_NETWORK_SUBNET, chosen.PDF_NETWORK_AUTO_RANGE)).toBe(true);
+    expect(overlaps(chosen.PDF_NETWORK_AUTO_RANGE, `${chosen.PDF_NETWORK_WORKER_ADDRESS}/32`)).toBe(false);
+  });
+
   it('refuses to answer when every range is taken', () => {
     expect(() => pickPdfNetwork(['10.0.0.0/8'])).toThrow(/No free address range/);
   });
