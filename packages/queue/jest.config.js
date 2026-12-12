@@ -22,6 +22,9 @@ module.exports = {
     '^@document-translator/shared-types$': path.join(src('shared-types'), 'index.ts'),
     '^@document-translator/plans$': path.join(src('plans'), 'index.ts'),
     '^@document-translator/queue$': path.join(src('queue'), 'index.ts'),
+    '^@document-translator/queue/liveness$': path.join(src('queue'), 'liveness/index.ts'),
+    '^@document-translator/shared-types/errors/(.*)$': path.join(src('shared-types'), 'errors/$1'),
+    '^@document-translator/document-model/unchecked$': path.join(src('document-model'), 'unchecked.ts'),
     // The worker main file (loaded by the discovery test) imports the translation stage and what it needs.
     '^@document-translator/accepted-translation$': path.join(src('accepted-translation'), 'index.ts'),
     '^@document-translator/document-model/unchecked$': path.join(src('document-model'), 'unchecked.ts'),
