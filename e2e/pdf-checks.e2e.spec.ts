@@ -74,7 +74,7 @@ describe('the language of the result', () => {
 
   it('finds a kept sentence the engine laid out again, once for every time the translation holds it', () => {
     // The source wraps the sentence over two lines; the result wraps it elsewhere and drops the space at its wrap.
-    const source = 'The mean delay is short. In 95% of the runs the\ndelay stayed below 4.5 seconds.\nMara Quill';
+    const source = 'The mean delay is short. In 95% of the runs the delay stayed below 4.5\nseconds.\nMara Quill';
     const relaid = 'Середня затримка коротка. In 95%of the runs the delay\nstayed below 4.5 seconds.\nMara Quill';
     expect(untranslatedLines(source, relaid)).toEqual([]);
     expect(untranslatedSentences(source, relaid)).toEqual(['In 95% of the runs the delay stayed below 4.5 seconds.']);
