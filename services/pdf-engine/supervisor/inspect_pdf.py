@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reads a PDF with PyMuPDF (inside the engine image) and prints one JSON line:
-{"pages": N, "corrupt": bool, "encrypted": bool, "has_text": bool}. It never raises."""
+{"pages": N, "corrupt": bool, "encrypted": bool, "has_text": bool, "text_pages": [bool per page]}. It never raises."""
 import json
 import sys
 
@@ -18,10 +18,8 @@ def main(path):
             result["encrypted"] = True
             return result
         result["pages"] = document.page_count
-        for page in document:
-            if page.get_text("text").strip():
-                result["has_text"] = True
-                break
+        result["text_pages"] = [bool(page.get_text("text").strip()) for page in document]
+        result["has_text"] = any(result["text_pages"])
     except Exception:
         result["corrupt"] = True
     finally:

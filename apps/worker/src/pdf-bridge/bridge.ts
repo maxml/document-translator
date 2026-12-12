@@ -18,7 +18,10 @@ export type BridgeAnswer =
 export type PostEngineStep = (input: { jobId: string; source: string; target: string; sourceText: string; text: string }) => Promise<string>;
 export const postEngineSteps: PostEngineStep[] = [];
 
-const PLACEHOLDER = /\{v\d+\}/g;
+/** The error code a settled engine call carries when its answer was refused and the string kept its source text. */
+export const KEPT_SOURCE = 'kept_source';
+
+const PLACEHOLDER =/\{v\d+\}/g;
 
 /** Placeholders in equal placeholders out: the same `{vN}` tokens with the same counts. */
 export function placeholdersMatch(source: string, answer: string): boolean {
@@ -62,10 +65,11 @@ export async function bridgeTranslate(deps: TranslateDeps, token: string | undef
   // cannot take the engine's source-text fallback for a result.
   try {
     const answer = await answerString(deps, run, text, signal);
-    if (answer.status !== 200) run.unresolved += 1;
+    if (answer.status !== 200) run.unresolved.add(text);
+    else run.unresolved.delete(text);
     return answer;
   } catch (error) {
-    run.unresolved += 1;
+    run.unresolved.add(text);
     throw error;
   }
 }
@@ -73,6 +77,7 @@ export async function bridgeTranslate(deps: TranslateDeps, token: string | undef
 async function answerString(deps: TranslateDeps, run: RegisteredRun, text: string, signal: AbortSignal): Promise<BridgeAnswer> {
   if (!(await isActiveAttempt(deps, run))) return { status: 409, reason: 'the run is not the active attempt of its item' };
   if (text.trim() === '') return { status: 200, text };
+  run.asked.add(text);
   // A string already answered with its source text in this run is not asked of the engine again.
   if (run.retained.has(text)) return { status: 200, text };
 
@@ -102,12 +107,13 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     const subjectId = subjectOf(text);
     // The same string asked at once was answered with its source text while this call waited for the claim.
     if (run.retained.has(text)) return { status: 200, text };
-    // A string whose engine call was settled as a success but that has no memo entry was answered with its source text
-    // (a refused translation) by an earlier attempt of this job: that is not asked again after a redelivery either.
+    // A string whose engine call was settled with the explicit kept-source marker was answered with its source text (a
+    // refused translation) by an earlier attempt of this job: that is not asked again after a redelivery either. An
+    // accepted translation settles without the marker, so a lost memo entry never turns one into kept source.
     const settled = (await deps.db.$queryRaw`
       SELECT 1 AS one FROM ledger_events
       WHERE job_id = ${run.jobId}::uuid AND subject_id = ${subjectId}::text AND stage = 'engine'
-        AND event = 'settled' AND status = 'success' LIMIT 1`) as unknown[];
+        AND event = 'settled' AND status = 'success' AND error_code = ${KEPT_SOURCE}::text LIMIT 1`) as unknown[];
     if (settled.length > 0) {
       run.retained.add(text);
       return { status: 200, text };
@@ -117,6 +123,9 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     }), { rows: 2 });
     const settleInput = { jobId: run.jobId, subjectId, stage: 'engine', attempt } as const;
     const prices = { [deps.identity.modelVersion]: { inputMicrosPerMillion: 0, outputMicrosPerMillion: 0 } };
+    // The call was made and answered, but its answer is not used: settled as made (cost 0) with the explicit marker.
+    const settleKept = (tx: Parameters<typeof settle>[0]) =>
+      settle(tx, { ...settleInput, status: 'success', errorCode: KEPT_SOURCE, model: deps.identity.modelVersion }, { prices });
     let answer;
     try {
       answer = await deps.engine.translate({ text: found.text, format: 'text', source: run.source, target: run.target, requestId: run.held.itemId }, signal);
@@ -128,7 +137,7 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     if ('status' in answer) {
       // The engine answered, and its answer is a refusal of this string: the call is settled as made (cost 0), so the
       // string is known as kept in the source language and is not asked again, also after a redelivery.
-      await deps.queue.fencedWrite(run.held, (tx) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices }), { rows: 2 });
+      await deps.queue.fencedWrite(run.held, (tx) => settleKept(tx), { rows: 2 });
       run.retained.add(text);
       return { status: 200, text };
     }
@@ -141,7 +150,7 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     const settleSuccess = (tx: Parameters<typeof settle>[0]) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
     if (!verdict.ok || !placeholdersMatch(text, answer.text)) {
       // The call was made and paid for, but a refused answer is never stored in the memo: the engine keeps the source.
-      await deps.queue.fencedWrite(run.held, (tx) => settleSuccess(tx), { rows: 2 });
+      await deps.queue.fencedWrite(run.held, (tx) => settleKept(tx), { rows: 2 });
       run.retained.add(text);
       return { status: 200, text };
     }

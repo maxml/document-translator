@@ -75,6 +75,14 @@ class Run:
         self.lock = threading.RLock()
         self.created = time.time()
         self.finished = None
+        self.touched = None
+
+    def touch(self):
+        """A worker asked about this run: it is alive and collecting, so the window restarts."""
+        self.touched = time.time()
+
+    def idle_since(self):
+        return max(self.finished or 0, self.touched or 0) or None
 
     def view(self):
         return {"state": self.state, "code": self.code, "pages": self.pages, "pid": self.pid}
@@ -120,6 +128,16 @@ def inspect_pdf(path):
         return {"corrupt": True, "pages": 0, "encrypted": False, "has_text": False}
 
 
+def text_lost(before, after):
+    """True when a page of the input that had text has none in the output. The inspector reports `text_pages` (one
+    boolean per page); without it the whole document counts as one page."""
+    was = before.get("text_pages")
+    now = after.get("text_pages")
+    if not isinstance(was, list) or not isinstance(now, list) or len(was) != len(now):
+        return bool(before.get("has_text")) and not after.get("has_text")
+    return any(had and not has for had, has in zip(was, now))
+
+
 def work(run, params):
     try:
         with run.lock:
@@ -152,6 +170,7 @@ def work(run, params):
         ]
         env = dict(os.environ)
         env["PDF_RUN_TOKEN"] = run.token
+        env["PDF_RUN_DIR"] = run.dir
         with run.lock:
             if run.aborted:
                 return finish(run, "failed", "pdf_engine_aborted")
@@ -177,9 +196,14 @@ def work(run, params):
         check = inspect_pdf(produced)
         if check.get("corrupt") or int(check.get("pages") or 0) != pages:
             return finish(run, "failed", "pdf_output_invalid")
-        # The input had text (a scanned one was refused above): an output with none lost all of it.
-        if not check.get("has_text"):
+        # A page of the input that had text must still have text in the output (a page that was scanned may stay empty).
+        if text_lost(info, check):
             return finish(run, "failed", "pdf_output_invalid")
+        # A string the translator command could not get answered stays in its source language in an otherwise readable
+        # file: such a run is not a result, and the worker may ask again.
+        failures = os.path.join(run.dir, "translator-failures")
+        if os.path.isdir(failures) and os.listdir(failures):
+            return finish(run, "failed", "pdf_translator_failed")
         run.output = produced
         finish(run, "done")
     except Exception as error:  # nothing may leave a run in `running` with no child
@@ -197,7 +221,7 @@ REAP_AGE_S = float(os.environ.get("PDF_REAP_AGE_S", "3600"))
 def reap_old(max_age=REAP_AGE_S):
     """Runs nobody collected (a worker that died after the run finished) are removed after an hour."""
     with RUNS_LOCK:
-        old = [run.token for run in RUNS.values() if run.state != "running" and run.finished is not None and time.time() - run.finished > max_age]
+        old = [run.token for run in RUNS.values() if run.state != "running" and run.idle_since() is not None and time.time() - run.idle_since() > max_age]
     for token in old:
         remove(token)
 
@@ -248,11 +272,16 @@ class Handler(BaseHTTPRequestHandler):
         run = RUNS.get(token) if token else None
         if run is None:
             return self.send(404, {"error": "unknown run"})
+        run.touch()
         if url.path.endswith("/output"):
             if run.state != "done" or run.output is None:
                 return self.send(409, {"error": "no output"})
-            with open(run.output, "rb") as handle:
-                return self.send(200, handle.read(), "application/pdf")
+            try:
+                with open(run.output, "rb") as handle:
+                    body = handle.read()
+            except OSError:  # removed between the lookup and the open
+                return self.send(404, {"error": "unknown run"})
+            return self.send(200, body, "application/pdf")
         return self.send(200, run.view())
 
     def do_DELETE(self):

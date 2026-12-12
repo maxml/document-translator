@@ -95,9 +95,45 @@ class SupervisorRules(unittest.TestCase):
         supervisor.reap_old()
         self.assertIn("slow-done", supervisor.RUNS, "a result nobody could have collected yet was removed")
         self.assertTrue(os.path.exists(run.output))
-        time.sleep(2.2)  # past the window, counted from the end
+        time.sleep(1.5)
+        run.touch()  # a worker asks about the run: it is collecting, the window restarts
+        time.sleep(1.0)  # 2.5 s after the end, 1.0 s after the ask
+        supervisor.reap_old()
+        self.assertIn("slow-done", supervisor.RUNS, "a run a worker is still asking about was removed")
+        time.sleep(2.2)  # nobody asks any more: past the window
         supervisor.reap_old()
         self.assertNotIn("slow-done", supervisor.RUNS)
+
+    def test_a_text_page_that_lost_its_text_is_not_a_result_but_a_scanned_page_may_stay_empty(self):
+        os.environ["STAND_IN_MODE"] = "drop_second_page"
+        run = new_run("partial")
+        supervisor.work(run, params(pdf(["First page"], ["Second page"])))
+        self.assertEqual((run.state, run.code), ("failed", "pdf_output_invalid"))
+        os.environ["STAND_IN_MODE"] = ""
+        mixed = new_run("mixed")
+        supervisor.work(mixed, params(pdf(["First page"], [])))  # the second page has no text layer, as a scan
+        self.assertEqual((mixed.state, mixed.code), ("done", None))
+
+    def test_a_string_the_translator_command_could_not_get_answered_makes_the_run_no_result(self):
+        # The bridge cannot be reached: the command fails before any bridge sees the string, the engine keeps the source.
+        saved = (supervisor.ENGINE_COMMAND, os.environ.get("PDF_BRIDGE_URL"))
+        supervisor.ENGINE_COMMAND = [
+            "python3", STAND_IN, "engine", "--clitranslator", "--clitranslator-command",
+            "python3 %s" % os.path.join(HERE, "translate_cmd.py"), "--clitranslator-timeout", "30",
+            "--lang-in", "{source}", "--lang-out", "{target}", "--output", "{outdir}", "{input}",
+        ]
+        os.environ["PDF_BRIDGE_URL"] = "http://127.0.0.1:1"
+        try:
+            run = new_run("no-bridge")
+            supervisor.work(run, params(pdf(["Hello world"])))
+        finally:
+            supervisor.ENGINE_COMMAND = saved[0]
+            if saved[1] is None:
+                os.environ.pop("PDF_BRIDGE_URL", None)
+            else:
+                os.environ["PDF_BRIDGE_URL"] = saved[1]
+        self.assertEqual((run.state, run.code), ("failed", "pdf_translator_failed"))
+        self.assertIsNone(run.output)
 
     def test_a_translated_text_pdf_is_a_result(self):
         run = new_run("plain")

@@ -87,7 +87,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
       engineCalls++;
       if (engineBehavior === 'error') return { status: 500, json: { error: 'engine down' } };
       // A refused answer: the placeholder of the source is lost, so the bridge keeps the source text.
-      if (engineBehavior === 'echo') return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q).replace(/\{v\d+\}/g, '') } };
+      if (engineBehavior === 'echo' && String((request.body as any).q).includes('{v')) return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q).replace(/\{v\d+\}/g, '') } };
       return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q) } };
     });
     plans = createPlans({ databaseUrl: env.db.appUrl });
@@ -336,6 +336,44 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect(await outputText(jobId)).toContain('Echo {v0} string');
     expect(await outputEvent(jobId)).toMatchObject({ format: 'pdf', kept_source: 1 });
     expect((await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0]).toEqual({ low_confidence: true, low_confidence_count: 1 });
+  });
+
+  test('an accepted translation whose memo entry is gone is translated again after a redelivery, never answered with its source text', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Memo lost one', 'Memo lost two']]));
+    const held = await env.queue.fetch('pdf-run');
+    writeFileSync(modeFile, 'hang_after');
+    const first = new AbortController();
+    const attempt = handlePdfRun(deps, client.current, held, first.signal, { pollMs: 100, busyWaitMs: 100 }).catch((e) => e);
+    const before = engineCalls;
+    for (let i = 0; i < 100 && engineCalls - before < 2; i++) await sleep(100);
+    await sleep(500);
+    first.abort(new Error('worker killed'));
+    expect(await attempt).toBeInstanceOf(Error);
+    await env.admin.query('DELETE FROM translation_memo');
+    writeFileSync(modeFile, 'normal');
+    await handlePdfRun(deps, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 });
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    const text = await outputText(jobId);
+    expect(text).toContain(PREFIX + 'Memo lost one');
+    expect(text).toContain(PREFIX + 'Memo lost two');
+    expect(await outputEvent(jobId)).toMatchObject({ kept_source: 0 });
+  });
+
+  test('the low-confidence flag of a PDF follows the configured share of distinct strings, as on the Markdown path', async () => {
+    writeFileSync(modeFile, 'normal');
+    engineBehavior = 'echo';
+    let jobId: string;
+    try {
+      // One of six distinct strings is kept in the source language: 1/6 is below the share of 0.2.
+      jobId = (await submit(pdf([['Share one', 'Share two', 'Share three', 'Share four', 'Share five', 'Share {v0} six']]))).jobId;
+      await runItem();
+    } finally {
+      engineBehavior = 'prefix';
+    }
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    expect(await outputEvent(jobId)).toMatchObject({ kept_source: 1 });
+    expect((await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0]).toEqual({ low_confidence: false, low_confidence_count: 1 });
   });
 
   test('a PDF with more pages than the limit the job was accepted under ends the job with pdf_too_many_pages', async () => {

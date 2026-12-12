@@ -127,6 +127,9 @@ export async function handlePdfRun(
         const code = status.code ?? 'pdf_engine_failed';
         // A run the service ended itself because a newer run of the job replaced it: this delivery is stale.
         if (code === 'pdf_engine_aborted') throw new RunLostError(token);
+        // A string the engine's translator command could not get answered: not a result, and not the document's fault.
+        // The item is delivered again, and the memo answers every string already stored.
+        if (code === 'pdf_translator_failed') throw new Error('the engine ended with strings its translator command could not get answered; the item is retried');
         return failJob(deps, held, jobId, PERMANENT_CODES.has(code) ? code : 'pdf_engine_failed');
       }
       await sleep(pollMs, signal);
@@ -138,8 +141,8 @@ export async function handlePdfRun(
   }
   // The engine keeps the source text of a string it got no answer for and still writes a readable PDF. Such a file is
   // not a result: the item is delivered again, and the memo answers every string already stored.
-  if (entry.unresolved > 0) {
-    throw new Error(`the run left ${entry.unresolved} string(s) without a translation (engine failure); the item is retried`);
+  if (entry.unresolved.size > 0) {
+    throw new Error(`the run left ${entry.unresolved.size} string(s) without a translation (engine failure); the item is retried`);
   }
   if (output.length < 8 || output.subarray(0, 5).toString('latin1') !== '%PDF-') return failJob(deps, held, jobId, 'pdf_output_invalid');
 
@@ -159,7 +162,7 @@ export async function handlePdfRun(
         const kept = entry.retained.size;
         const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: kept });
         await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${documentId}::uuid`;
-        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${kept > 0}, low_confidence_count = ${kept} WHERE id = ${jobId}::uuid`;
+        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${entry.asked.size > 0 && kept / entry.asked.size > deps.lowConfidenceShare}, low_confidence_count = ${kept} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
         await deps.queue.complete(tx, held);

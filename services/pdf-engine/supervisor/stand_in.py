@@ -17,6 +17,7 @@ import threading
 import time
 
 STRING = re.compile(rb"\(((?:[^()\\]|\\.)*)\)\s*Tj")
+STREAM = re.compile(rb"stream\n(.*?)\nendstream", re.S)
 
 
 def inspect(path):
@@ -30,7 +31,11 @@ def inspect(path):
     if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
         return {"pages": 0, "corrupt": True, "encrypted": False, "has_text": False}
     pages = len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", data))
-    return {"pages": pages, "corrupt": pages == 0, "encrypted": False, "has_text": bool(STRING.search(data))}
+    result = {"pages": pages, "corrupt": pages == 0, "encrypted": False, "has_text": bool(STRING.search(data))}
+    streams = STREAM.findall(data)  # one content stream per page in the fixtures
+    if len(streams) == pages:
+        result["text_pages"] = [bool(STRING.search(stream)) for stream in streams]
+    return result
 
 
 def engine(argv):
@@ -84,6 +89,17 @@ def engine(argv):
         return 0
     if mode == "blank_output":  # a readable PDF with every page and none of the text
         out = STRING.sub(b"", data)
+    elif mode == "drop_second_page":  # the text of every page but the second one survives
+        seen = []
+
+        def page(match):
+            seen.append(1)
+            body = match.group(0)
+            if len(seen) == 2:
+                return STRING.sub(b"", body)
+            return STRING.sub(lambda m: b"(" + answers.get(m.group(1), m.group(1)) + b") Tj", body)
+
+        out = STREAM.sub(page, data)
     else:
         out = STRING.sub(lambda m: b"(" + answers.get(m.group(1), m.group(1)) + b") Tj", data)
     name = os.path.splitext(os.path.basename(source))[0]
