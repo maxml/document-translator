@@ -25,10 +25,17 @@ export function statusView(id: string, status: IntakeStatus): StatusView {
     if (group.state === 'done') done += group.count;
     if (group.state === 'dead') dead += group.count;
   }
+  // A job without units (a PDF job) shows its strings: answered of asked so far. The total is not final while the engine
+  // may still ask, so no percentage is shown until the job has succeeded.
+  const byStrings = total === 0 && status.strings.asked > 0;
+  if (byStrings) {
+    total = status.strings.asked;
+    done = status.strings.answered;
+  }
   return {
     id,
     state: status.state,
-    percent: total === 0 ? null : status.state === 'succeeded' ? 100 : Math.floor((done * 100) / total),
+    percent: total === 0 || (byStrings && status.state !== 'succeeded') ? null : status.state === 'succeeded' ? 100 : Math.floor((done * 100) / total),
     units: { done, dead, total },
     source_language: status.sourceLanguage,
     source_language_origin: status.sourceLanguageOrigin,

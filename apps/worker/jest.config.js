@@ -14,6 +14,7 @@ module.exports = {
   moduleNameMapper: {
     '^@document-translator/shared-types/errors/(.*)$': require('node:path').resolve(__dirname, '../../packages/shared-types/src/errors/$1'),
     '^@document-translator/document-model/unchecked$': require('node:path').resolve(__dirname, '../../packages/document-model/src/unchecked.ts'),
+    '^@document-translator/([a-z-]+)/([a-z-]+)$': require('node:path').resolve(__dirname, '../../packages/$1/src/$2'),
     '^@document-translator/([a-z-]+)$': require('node:path').resolve(__dirname, '../../packages/$1/src/index.ts'),
   },
   testTimeout: 60000,
