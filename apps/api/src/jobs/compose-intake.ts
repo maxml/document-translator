@@ -47,8 +47,8 @@ export async function composeIntake(
   await queue.start({ work: false });
   const engine = createEngineAdapter({
     baseUrl: engineSettings.TRANSLATE_ENGINE_URL,
-    imageDigest: engineSettings.ENGINE_IMAGE_DIGEST,
-    modelsChecksum: engineSettings.ENGINE_MODELS_CHECKSUM,
+    imageDigest: engineSettings.TRANSLATE_ENGINE_IMAGE_DIGEST,
+    modelsChecksum: engineSettings.TRANSLATE_ENGINE_MODELS_CHECKSUM,
     timeoutMs: 10_000,
     retries: 1,
   });

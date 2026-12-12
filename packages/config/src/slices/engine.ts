@@ -16,14 +16,14 @@ const asHttpUrl = (raw: string): string => {
 
 const asImageDigest = (raw: string): string => {
   if (!/^sha256:[0-9a-f]{64}$/.test(raw)) {
-    throw new Error('Invalid ENGINE_IMAGE_DIGEST: expected "sha256:" followed by 64 lower-case hex digits');
+    throw new Error('Invalid TRANSLATE_ENGINE_IMAGE_DIGEST: expected "sha256:" followed by 64 lower-case hex digits');
   }
   return raw;
 };
 
 const asModelsChecksum = (raw: string): string => {
   if (!/^[0-9a-f]{64}$/.test(raw)) {
-    throw new Error('Invalid ENGINE_MODELS_CHECKSUM: expected 64 lower-case hex digits');
+    throw new Error('Invalid TRANSLATE_ENGINE_MODELS_CHECKSUM: expected 64 lower-case hex digits');
   }
   return raw;
 };
@@ -36,12 +36,12 @@ export const engineSlice = defineSlice({
     parse: asHttpUrl,
     local: 'http://translate-engine:5000',
   },
-  ENGINE_IMAGE_DIGEST: {
+  TRANSLATE_ENGINE_IMAGE_DIGEST: {
     comment: 'Digest of the translation engine image, as pinned in compose/translate-engine.yml; part of the engine version of every translation',
     parse: asImageDigest,
     local: 'sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2',
   },
-  ENGINE_MODELS_CHECKSUM: {
+  TRANSLATE_ENGINE_MODELS_CHECKSUM: {
     comment: 'SHA-256 of services/translate-engine/models.lock; part of the engine version of every translation',
     parse: asModelsChecksum,
     local: '9a641a160ecdce0333519ff203dfb37bd5d4f6b3c556b19e173a27c2c9bf7bab',

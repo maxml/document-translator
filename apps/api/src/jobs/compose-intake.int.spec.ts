@@ -37,8 +37,8 @@ describe('the production composition of the intake', () => {
     const env = await shippedEnvironment();
     expect(env.STORAGE_UPLOAD_ROOT).toBe('/data/uploads');
     expect(env.STORAGE_RESULT_ROOT).toBe('/data/results');
-    expect(env.ENGINE_IMAGE_DIGEST).toMatch(/^sha256:[0-9a-f]{64}$/);
-    expect(env.ENGINE_MODELS_CHECKSUM).toMatch(/^[0-9a-f]{64}$/);
+    expect(env.TRANSLATE_ENGINE_IMAGE_DIGEST).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(env.TRANSLATE_ENGINE_MODELS_CHECKSUM).toMatch(/^[0-9a-f]{64}$/);
     const roots = { STORAGE_UPLOAD_ROOT: join(dir, 'shipped', 'uploads'), STORAGE_RESULT_ROOT: join(dir, 'shipped', 'results') };
     const composed = await composeIntake(db.appUrl, { ...env, ...roots });
     try {
@@ -60,9 +60,9 @@ describe('the production composition of the intake', () => {
   });
 
   test.each([
-    ['ENGINE_IMAGE_DIGEST', 'unknown'],
-    ['ENGINE_IMAGE_DIGEST', 'sha256:' + 'A'.repeat(64)],
-    ['ENGINE_MODELS_CHECKSUM', 'unknown'],
+    ['TRANSLATE_ENGINE_IMAGE_DIGEST', 'unknown'],
+    ['TRANSLATE_ENGINE_IMAGE_DIGEST', 'sha256:' + 'A'.repeat(64)],
+    ['TRANSLATE_ENGINE_MODELS_CHECKSUM', 'unknown'],
     ['TRANSLATE_ENGINE_URL', 'not a url'],
     ['STORAGE_UPLOAD_ROOT', '   '],
   ])('a malformed %s=%j stops the start naming the variable, with no intake left behind', async (name, value) => {

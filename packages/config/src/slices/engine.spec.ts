@@ -47,10 +47,10 @@ describe('the engine slice declares the engine address and no duration', () => {
 
   it('names the variable when an engine identity value is malformed', () => {
     const cases: Array<[string, string]> = [
-      ['ENGINE_IMAGE_DIGEST', 'unknown'],
-      ['ENGINE_IMAGE_DIGEST', 'sha256:ABC'],
-      ['ENGINE_MODELS_CHECKSUM', 'unknown'],
-      ['ENGINE_MODELS_CHECKSUM', 'A'.repeat(64)],
+      ['TRANSLATE_ENGINE_IMAGE_DIGEST', 'unknown'],
+      ['TRANSLATE_ENGINE_IMAGE_DIGEST', 'sha256:ABC'],
+      ['TRANSLATE_ENGINE_MODELS_CHECKSUM', 'unknown'],
+      ['TRANSLATE_ENGINE_MODELS_CHECKSUM', 'A'.repeat(64)],
       ['TRANSLATE_ENGINE_URL', 'ftp://engine'],
     ];
     for (const [name, value] of cases) {
@@ -65,8 +65,8 @@ describe('the engine slice declares the engine address and no duration', () => {
     expect(pinned).toBeDefined();
     const lock = readFileSync(join(root, 'services', 'translate-engine', 'models.lock'));
     const identity = read({});
-    expect(identity['ENGINE_IMAGE_DIGEST']).toBe(pinned);
-    expect(identity['ENGINE_MODELS_CHECKSUM']).toBe(createHash('sha256').update(lock).digest('hex'));
+    expect(identity['TRANSLATE_ENGINE_IMAGE_DIGEST']).toBe(pinned);
+    expect(identity['TRANSLATE_ENGINE_MODELS_CHECKSUM']).toBe(createHash('sha256').update(lock).digest('hex'));
   });
 
   it('documents every variable with a non-empty comment', () => {
