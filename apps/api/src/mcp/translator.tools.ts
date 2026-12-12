@@ -99,14 +99,13 @@ export function keptInSource(count: number, total = 0): { kept_in_source_languag
   // Every part kept: the result is the source, and "some parts" would tell the person it is mostly translated.
   if (total > 0 && count >= total) {
     return {
-      kept_in_source_language: `Nothing was translated: all ${count} blocks of the document stayed in the source language, because no translation passed the checks. The result is the original text.`,
+      kept_in_source_language: 'Nothing was translated: every part of the text stayed in the source language, so the file is the original text.',
     };
   }
+  // The same words as the web page, so both doors tell the person the same thing.
+  const noun = count === 1 ? 'part of the text' : 'parts of the text';
   return {
-    kept_in_source_language:
-      count === 1
-        ? '1 block of the document stayed in the source language: its translation did not pass the checks, so the original text was kept there. Read the result before relying on it.'
-        : `${count} blocks of the document stayed in the source language: their translation did not pass the checks, so the original text was kept there. Read the result before relying on it.`,
+    kept_in_source_language: `${count} ${noun} could not be translated and ${count === 1 ? 'stays' : 'stay'} in the source language in the translated file.`,
   };
 }
 

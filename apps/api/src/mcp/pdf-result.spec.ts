@@ -88,12 +88,12 @@ describe('get_translation says in words when blocks stayed in the source languag
     const [first] = await answerTexts(withKept(3));
     const body = JSON.parse(first!) as Record<string, unknown>;
     expect(body.low_confidence_count).toBe(3);
-    expect(String(body.kept_in_source_language)).toMatch(/3 blocks? .*stayed in the source language/);
+    expect(String(body.kept_in_source_language)).toBe('3 parts of the text could not be translated and stay in the source language in the translated file.');
   });
 
   test('one block is named in the singular', async () => {
     const [first] = await answerTexts(withKept(1));
-    expect(String(JSON.parse(first!).kept_in_source_language)).toMatch(/^1 block of the document stayed in the source language/);
+    expect(String(JSON.parse(first!).kept_in_source_language)).toBe('1 part of the text could not be translated and stays in the source language in the translated file.');
   });
 
   test('a result with nothing kept carries no such sentence', async () => {
@@ -112,8 +112,8 @@ describe('get_translation says in words when blocks stayed in the source languag
     };
     const [first] = await answerTexts(new TranslatorTools(intake, async () => { throw new Error('not used'); }));
     const sentence = String(JSON.parse(first!).kept_in_source_language);
-    expect(sentence).toMatch(/nothing was translated/i);
-    expect(sentence).toMatch(/\b4\b/);
+    // The same sentence the web page shows for a job in which every part stayed in the source language.
+    expect(sentence).toBe('Nothing was translated: every part of the text stayed in the source language, so the file is the original text.');
     expect(sentence).not.toMatch(/some/i);
   });
 
@@ -133,7 +133,7 @@ describe('get_translation says in words when blocks stayed in the source languag
     };
     const rows = (JSON.parse(answer.content[0]!.text) as { translations: Array<Record<string, unknown>> }).translations;
     expect(rows[0]).toMatchObject({ job_id: 'a', low_confidence_count: 3 });
-    expect(String(rows[0]!.kept_in_source_language)).toMatch(/3 blocks .*stayed in the source language/);
+    expect(String(rows[0]!.kept_in_source_language)).toBe('3 parts of the text could not be translated and stay in the source language in the translated file.');
     expect(rows[1]).toMatchObject({ job_id: 'b', low_confidence_count: 0 });
     expect(rows[1]).not.toHaveProperty('kept_in_source_language');
     expect(rows[2]).not.toHaveProperty('kept_in_source_language');
@@ -150,7 +150,7 @@ describe('get_translation says in words when blocks stayed in the source languag
       throw new Error('not used');
     });
     const [first] = await answerTexts(tools);
-    expect(String(JSON.parse(first!).kept_in_source_language)).toMatch(/2 blocks .*stayed in the source language/);
+    expect(String(JSON.parse(first!).kept_in_source_language)).toBe('2 parts of the text could not be translated and stay in the source language in the translated file.');
   });
 });
 
