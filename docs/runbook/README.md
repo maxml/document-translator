@@ -135,7 +135,7 @@ The user sees a fixed message and next step for each code (catalogues in `packag
 | `pdf_engine_failed` (502) | The PDF engine ran and produced no output file, or the service reported something that is not one of the codes above. | Section 7: the engine's log of the run and the service log. |
 | `pdf_engine_timeout` (504) | The run outlived its deadline: the start-up allowance (`PDF_STARTUP_S`, 360) plus `PDF_PER_PAGE_S` (15) for each page. | A large file is a user matter. If small files time out, the engine service is slow or starved: section 7. |
 | `pdf_output_invalid` (502) | The engine's output did not open, its page count differs from the input, or a page that had text has none. | Report the document; section 7 for the engine log. |
-| `provider_unavailable`, `provider_timeout`, `provider_quota`, `provider_refused`, `provider_invalid_request`, `provider_not_configured`, `provider_aborted` | The model provider, in the repair stage. They never fail a job: the machine translation stands and the repair record says why (`improvements.note`). | Provider status, quota, key (`OPENAI_API_KEY`). Section 5 has the query. |
+| `provider_unavailable`, `provider_timeout`, `provider_quota`, `provider_refused`, `provider_invalid_request`, `provider_not_configured`, `provider_aborted` | The model provider, in the repair stage. They never fail a job: the machine translation stands and the repair record says why (`improvements.note`). | Provider status, quota, key (`OPENAI_API_KEY`). Section 5 has the query. When the provider answered with an HTTP error, `improvements.note` carries what it said after the reason, for example `provider_invalid_request status=400 code=model_not_found type=invalid_request_error param=model`; the worker log has the same in an `improve_provider_failure` line. |
 
 ## 5. Money: the ledger
 
@@ -176,6 +176,13 @@ What the repair did with a job's flagged units or strings, and why it did not im
 SELECT outcome, note, count(*) AS records, sum(turns) AS turns
 FROM improvements WHERE job_id = '<job id>'::uuid
 GROUP BY outcome, note ORDER BY records DESC;
+```
+
+When the provider itself refused a request, the note is the reason followed by what the provider said, in short fields only: `status` (the HTTP status), `code`, `type` and `param` of its error object, whichever it sent. For example `provider_invalid_request status=400 code=model_not_found type=invalid_request_error param=model` means the model name in the settings is wrong, and `provider_invalid_request status=401 code=invalid_api_key` means the key is. The provider's message text, its headers and the key are never stored, because the message can repeat document text. The same fields are in the job's `improvement` event (`note`) and in one worker log line per failed string, `{"event":"improve_provider_failure","job_id":...,"provider_status":400,"provider_code":"model_not_found","provider_type":"invalid_request_error","provider_param":"model",...}` on the worker's stderr. To list the provider refusals of a job:
+
+```sql
+SELECT subject_id, note FROM improvements
+WHERE job_id = '<job id>'::uuid AND note LIKE 'provider\_%' ORDER BY subject_id;
 ```
 
 ## 6. Restart after a crash

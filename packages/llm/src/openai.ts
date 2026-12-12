@@ -142,8 +142,12 @@ function usageOf(value: unknown): Partial<TokenUsage> | undefined {
 
 function toProviderError(error: unknown, signal: AbortSignal): Error {
   if (error instanceof APIError && typeof error.status === 'number') {
+    // The status and the error object's code, type and param travel on; the message, the headers and the body never do.
     return Object.assign(new Error('provider answered with status ' + error.status), {
       status: error.status,
+      providerCode: error.code,
+      providerType: error.type,
+      providerParam: error.param,
     });
   }
 

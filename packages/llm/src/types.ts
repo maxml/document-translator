@@ -19,6 +19,11 @@ export type ProviderAnswer =
   // A 200 that carries no usable completion: terminal, never retried; usage is what the provider billed.
   | { kind: 'unusable'; usage?: Partial<TokenUsage> };
 export interface ModelProvider { complete(request: ProviderRequest, options: ProviderOptions): Promise<ProviderAnswer> }
+/**
+ * What the provider said about a refused request, in short strings only: the HTTP status and the error `code`, `type` and
+ * `param` of its error object. Never the message (it can echo input text), never a header, never the key.
+ */
+export interface ProviderFailureDetail { status: number; code?: string; type?: string; param?: string }
 export type FailureCode = 'provider_unavailable' | 'provider_timeout' | 'provider_quota' | 'provider_invalid_request' | 'provider_refused';
 export type FencedWrite = <T>(held: unknown, fn: (tx: FencedTx) => Promise<T>, options: { rows: number }) => Promise<T>;
 export interface GatewayConfig { provider: ModelProvider | null; fencedWrite: FencedWrite; model: string; prices: Record<string, ModelPrice>; capMicros: number; timeoutMs: number; retries: number; backoffMs: number }
@@ -37,6 +42,6 @@ export interface CallInput {
 }
 export type CallResult =
   | { ok: true; text: string; toolCalls: ToolCall[]; attempt: number; attempts: number; usage: Partial<TokenUsage>; costMicros: number | null }
-  | { ok: false; code: FailureCode | 'provider_not_configured' | 'budget_exceeded' | 'provider_aborted'; attempts: number };
+  | { ok: false; code: FailureCode | 'provider_not_configured' | 'budget_exceeded' | 'provider_aborted'; attempts: number; detail?: ProviderFailureDetail };
 export type Readiness = { model_provider: { status: 'ok' } | { status: 'degraded'; error: 'provider_not_configured' } };
 export interface Gateway { complete(input: CallInput): Promise<CallResult>; readiness(): Readiness }
