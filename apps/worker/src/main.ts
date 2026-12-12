@@ -2,7 +2,7 @@ import { createDbClient } from '@document-translator/db';
 import { assertDeadlines, loadDeadlines } from '@document-translator/config';
 import { createQueue, QueueError } from '@document-translator/queue';
 import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queue';
-import { bindFencedWrite, currentGateway } from './llm/startup';
+import { bindFencedWrite, currentGateway } from './llm/context';
 import { workerHandlers } from './generated/handlers';
 import { workerStartupHooks } from './generated/startup-hooks';
 import { startRuntime } from './runtime';
@@ -89,7 +89,11 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
   const onTerm = (): void => {
     void running.stop().then(() => process.exit(0));
   };
-  process.once('SIGTERM', onTerm);
+  // `on`, not `once`: the listener stays while the release runs. A library that also listens for SIGTERM and exits
+  // the process when it is the only listener left (the OpenAI Agents SDK's tracing does, process.exit(0) after its
+  // own clean-up) would otherwise end the worker before the item in hand is released. A repeated signal is harmless:
+  // stop() returns the same promise.
+  process.on('SIGTERM', onTerm);
 
   const stop = async (): Promise<void> => {
     let failed = false;

@@ -68,6 +68,7 @@ export async function buildTranslateDeps(input: {
             gateway: input.gateway,
             db,
             maxTurns: base.TURN_CAP_PER_BLOCK,
+            log: (line) => { process.stderr.write(`${JSON.stringify(line)}\n`); },
             // One unit may use its whole turn allowance; each turn is bounded by the gateway's own call timeout.
             runTimeoutMs: Math.floor((base.TURN_CAP_PER_BLOCK * deadlines.modelCallNs) / 1e6),
           }),

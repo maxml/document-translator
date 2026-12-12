@@ -2,7 +2,7 @@ import { Agent, MaxTurnsExceededError, Runner, tool } from '@openai/agents';
 import type { Model } from '@openai/agents';
 import { z } from 'zod';
 import { createGatewayModel, ModelCallFailed } from '@document-translator/llm';
-import type { Gateway } from '@document-translator/llm';
+import type { Gateway, ProviderFailureDetail } from '@document-translator/llm';
 import type { TxLike } from '@document-translator/ledger';
 import type { AcceptResult, PostEngineInput, PostEngineResult, PostEngineStep } from '@document-translator/translate';
 import { flagReason } from './flag';
@@ -18,6 +18,8 @@ export interface ImproveOptions {
   /** Hard bound on the time of one unit's run, in milliseconds; the deadlines of the unit handler leave room for it. */
   runTimeoutMs: number;
   maxOutputTokens?: number;
+  /** Receives one JSON-able line when the provider refused a request; the worker writes it to its log. */
+  log?: (line: Record<string, unknown>) => void;
 }
 
 const STAGE = 'improve';
@@ -34,9 +36,20 @@ const INSTRUCTIONS = [
   'If the machine translation is already right, make no edit. Answer "done" when finished.',
 ].join(' ');
 
+/** The note of a gateway failure: the reason first, then what the provider said when it answered (`status=400 code=model_not_found`). */
+export function noteOf(failure: string, detail: ProviderFailureDetail | null): string {
+  if (detail === null) return failure;
+  const parts = [`status=${detail.status}`];
+  if (detail.code !== undefined) parts.push(`code=${detail.code}`);
+  if (detail.type !== undefined) parts.push(`type=${detail.type}`);
+  if (detail.param !== undefined) parts.push(`param=${detail.param}`);
+  return `${failure} ${parts.join(' ')}`;
+}
+
 interface RunState {
   proposal: string | null;
   failure: string | null;
+  detail: ProviderFailureDetail | null;
   turns: number;
 }
 
@@ -127,7 +140,7 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       if (input.signal.aborted) throw error;
       return result(input, reason, { outcome: 'skipped', improvedText: null, note: 'turn_store_unavailable', turns: 0 });
     }
-    const state: RunState = { proposal: null, failure: null, turns: 0 };
+    const state: RunState = { proposal: null, failure: null, detail: null, turns: 0 };
     const names = namesToKeep(input.sourceText, input.candidate);
     // The one judgement of a text: the unit check, and the names the engine carried over must still be there. Nothing
     // reaches the unit unless it passes here, whichever tool or step asks.
@@ -159,7 +172,10 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
         try {
           return await gatewayModel.getResponse(request);
         } catch (error) {
-          if (error instanceof ModelCallFailed) state.failure = timeout.aborted && error.code === 'provider_aborted' ? 'run_timeout' : error.code;
+          if (error instanceof ModelCallFailed) {
+            state.failure = timeout.aborted && error.code === 'provider_aborted' ? 'run_timeout' : error.code;
+            state.detail = error.detail ?? null;
+          }
           throw error;
         }
       },
@@ -186,10 +202,19 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
     if (edit !== null && edit !== input.candidate && judge(edit).ok) {
       return result(input, reason, { outcome: 'improved', improvedText: edit, note: null, turns: state.turns });
     }
+    const note = state.failure === null ? 'no_accepted_edit' : noteOf(state.failure, state.detail);
+    if (state.failure !== null && state.detail !== null) {
+      // Ids, codes and numbers only: the line an operator reads when the record is not at hand.
+      options.log?.({
+        time: new Date().toISOString(), event: 'improve_provider_failure', job_id: input.jobId, subject_id: input.unitId,
+        failure: state.failure, provider_status: state.detail.status, provider_code: state.detail.code ?? null,
+        provider_type: state.detail.type ?? null, provider_param: state.detail.param ?? null, note,
+      });
+    }
     return result(input, reason, {
       outcome: state.failure === null ? 'kept_engine' : 'skipped',
       improvedText: null,
-      note: state.failure ?? 'no_accepted_edit',
+      note,
       turns: state.turns,
     });
   };

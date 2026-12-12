@@ -1,5 +1,5 @@
 import { defineStage, priceCost, reserve, settle } from '@document-translator/ledger';
-import { classifyFailure } from './classify';
+import { classifyFailure, detailOf } from './classify';
 import { assertConfig } from './config';
 import { computeCostMicros } from './cost';
 import { GatewayError } from './errors';
@@ -11,6 +11,7 @@ import type {
   GatewayConfig,
   ModelProvider,
   ProviderAnswer,
+  ProviderFailureDetail,
   Readiness,
 } from './types';
 
@@ -18,7 +19,7 @@ type SettleRecord = Parameters<typeof settle>[1];
 type FailureResult = Extract<CallResult, { ok: false }>;
 type SendOutcome =
   | { kind: 'answer'; answer: ProviderAnswer }
-  | { kind: 'failure'; code: FailureCode | 'provider_aborted'; answered: boolean };
+  | { kind: 'failure'; code: FailureCode | 'provider_aborted'; answered: boolean; detail?: ProviderFailureDetail };
 
 const SERVED_STAGES: readonly string[] = ['improve', 'chat'];
 
@@ -29,8 +30,8 @@ function inputBound(input: CallInput): number {
   return Math.max(input.estimatedInputTokens, Buffer.byteLength(input.prompt, 'utf8') + REQUEST_OVERHEAD_TOKENS);
 }
 
-function fail(code: FailureResult['code'], attempts: number): CallResult {
-  return { ok: false, code, attempts };
+function fail(code: FailureResult['code'], attempts: number, detail?: ProviderFailureDetail): CallResult {
+  return { ok: false, code, attempts, ...(detail === undefined ? {} : { detail }) };
 }
 
 function ignore(): void {
@@ -161,7 +162,8 @@ async function sendOnce(
       callerAborted: input.signal?.aborted === true,
       timedOut,
     });
-    return { kind: 'failure', code: failure.code, answered: failure.answered };
+    const detail = detailOf(error);
+    return { kind: 'failure', code: failure.code, answered: failure.answered, ...(detail === undefined ? {} : { detail }) };
   } finally {
     clearTimeout(timer);
     input.signal?.removeEventListener('abort', onCallerAbort);
@@ -290,7 +292,7 @@ async function runAttempts(
       };
     }
     if (!isRetryable(outcome.code) || attempts > config.retries) {
-      return fail(outcome.code, attempts);
+      return fail(outcome.code, attempts, outcome.detail);
     }
     await waitBackoff(config.backoffMs, input.signal);
     if (input.signal?.aborted === true) return fail('provider_aborted', attempts);
