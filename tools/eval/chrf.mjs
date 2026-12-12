@@ -2,10 +2,10 @@
 // Character n-grams of order 1 to 6 with whitespace removed, beta 2 (recall counts twice as much as precision),
 // no word n-grams. The corpus score adds the n-gram counts of all documents first and divides once, so a long
 // document weighs more than a short one. This is our own implementation of the published definition. It was compared
-// with sacrebleu 2.6.0 (default chrF settings, a throwaway Python environment) on the saved golden-set rows: corpus
-// score 59.24 there against 59.2 here, every per-document score and the copy baseline equal to one decimal. The
-// two differ in the third decimal because sacrebleu smooths an order with no match by a tiny epsilon. The tests pin
-// two such values.
+// with sacrebleu 2.6.0 (default chrF settings) on the saved golden-set rows by tools/eval/sacrebleu-check.py; its
+// output is docs/evidence/quality/engine-alone-20261212/sacrebleu-check.json: corpus 59.245 there against 59.2 here,
+// each of the seven per-document scores equal to one decimal, copy baseline 8.15 there against 8.1 here (it differs
+// in the second decimal). sacrebleu smooths an order with no match by a tiny epsilon. The tests pin two further pairs.
 
 export const MAX_ORDER = 6;
 export const BETA = 2;

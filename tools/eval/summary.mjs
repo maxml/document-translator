@@ -165,7 +165,7 @@ function improvementStage(rows, expected) {
   const seen = rows.every((r) => stagesOf(r).some((s) => s.stage === 'engine' && s.attempts > 0));
   return seen
     ? 'did not run: the ledger has engine calls for every job and no call outside the engine stage'
-    : 'not measured (the ledger read holds no engine call for at least one job, so it cannot show that another stage did not run)';
+    : 'not measured (the ledger read holds no engine call for at least one job, so the absence of other stages is not shown)';
 }
 
 function costOf(rows, succeeded, expected) {

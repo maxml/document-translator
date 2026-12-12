@@ -18,14 +18,29 @@ If readiness says `db: down`, nothing else matters until the database is back: t
 
 ## 2. Follow one request
 
-Every log line is one JSON object. A line carries only fields from a closed list (`packages/logger/src/fields.ts`): `ts`, `level`, `service`, `env`, `msg`, `trace_id`, `span_id`, `name`, `reqId`, `requestId`, `http.method`, `http.route`, `http.status`, `http.duration_ms`, `err.name`, `err.code`, `err.stack`, `err.message` and a few more. A value that does not fit its rule is written as `[redacted]` and the key stays, so you can see a field was there. Document text, tokens and keys are not logged. Messages are fixed texts from a registry, so search by `msg` or by `err.code`, not by free text.
+Every log line is one JSON object with `ts`, `level`, `service` and `msg`, and an error code nested as `"err":{"code":"..."}`. The two services write it differently.
+
+The API writes through the logger package (`packages/logger`). A line carries only fields from a closed list (`packages/logger/src/fields.ts`); a value that does not fit its rule is written as `[redacted]` and the key stays, so you can see a field was there. Document text, tokens and keys are not logged. Messages are fixed texts from a registry, so search by `msg` or by the code, not by free text. The API reports a failed request as `application/problem+json` with a `code`; the same code is in `err.code` of the log line. The user's `Idempotency-Key` is not logged, so find the job through the database (section 3).
+
+The worker writes its own lines to stderr (`apps/worker/src/runtime/log-line.ts`): the same four fields, then `event` (equal to `msg`), `itemId`, `kind`, and for a unit `jobId` and `unitId`, and `err.code` where the event has a code. The worker does not use the closed field list and its lines are not redacted by it; they carry ids, event names, codes and, for the three events that report an infrastructure error (`failure_not_recorded`, `fetch_failed`, `job_reaper_failed`), the error's message, never document text. Level `error` is a failure an operator acts on, `warn` an event that is normal under contention (`stale_attempt`: a worker wrote after its item was taken, and was refused). The events:
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `handler_failed` | error | A handler threw. `err.code` is the thrown error's code, or `handler_failed` when it had none. The unit is retried until the failure maximum. |
+| `handler_deadline_exceeded` | error | A handler ran past its deadline and was cancelled. |
+| `unit_dead` | error | The unit is dead and the job fails with `unit_dead`; `reason` is `handler_failed`, `handler_deadline_exceeded` or `delivery_limit`. |
+| `failure_not_recorded` | error | A failure could not be written to the database (it is in `message`). The item comes back after its expiry. |
+| `fetch_failed` | error | The worker could not fetch from the queue. |
+| `job_reaper_failed` | error | The sweep that fails jobs past their deadline could not run. |
+| `stale_attempt` | warn | A write was refused because the item belongs to another attempt. Usually harmless. |
 
 ```
 docker compose logs --no-log-prefix api worker | grep '"level":"error"'
-docker compose logs --no-log-prefix api worker | grep '"err.code":"unit_dead"'
+docker compose logs --no-log-prefix worker | grep '"event":"unit_dead"'
+docker compose logs --no-log-prefix api worker | grep '"code":"engine_bad_output"'
 ```
 
-The API reports a failed request as `application/problem+json` with a `code`; the same code is in `err.code` of the log line. The user's `Idempotency-Key` is not logged, so find the job through the database (section 3).
+The first line finds failures in both services; the second finds the dead units of the worker with their job and unit ids; the third finds one code wherever it is logged. Only the lines written after this change carry these fields.
 
 ## 3. What is the job doing
 
@@ -102,9 +117,9 @@ The user sees a fixed message and next step for each code (catalogues in `packag
 | `job_deadline_exceeded` | The job outlived the deadline stored at acceptance. | If many jobs fail this way, the worker or the engine is slow or down: sections 1 and 3. A single large file is a user matter. |
 | `unit_dead` | A unit hit its failure maximum or delivery cap. The reason is in `units.dead_reason`. | Read the reason in the dead-unit query. |
 | `handler_deadline_exceeded` (dead reason) | A handler ran past its deadline and was cancelled. | The engine is slow: check `docker compose logs translate-engine` and its health. |
-| `handler_failed` (dead reason) | The handler threw. The unit is retried until the failure maximum. | Find `err.code` in the worker logs at the time. |
+| `handler_failed` (dead reason) | The handler threw. The unit is retried until the failure maximum. | Find the worker's `handler_failed` events for the job (`jobId`) and read `err.code`. |
 | `delivery_limit` (dead reason) | The item was delivered more times than allowed without finishing, typically a worker that keeps being killed. | Look for restarts of the worker (OOM, kill) in `docker compose ps` and the host log. |
-| `engine_unavailable` / `engine_timeout` / `engine_bad_output` | The translation engine did not answer, was too slow, or answered with something the response check refused. | Engine container health and logs. `engine_bad_output` on single blocks is expected now and then: the block keeps its source text and counts in `low_confidence_count`, the job still succeeds. |
+| `engine_unavailable` / `engine_timeout` / `engine_bad_output` | The translation engine did not answer, was too slow, or answered with something the response check refused. | Engine container health and logs. These three are errors of the call, not refused answers: the unit is retried and, after the failure maximum, marked dead, and the job fails with `unit_dead` (worker events `handler_failed` with the code, then `unit_dead`). `engine_bad_output` means the engine answered without `translatedText` or with an empty one for a non-empty text. An answer that arrives but fails the response check (a lost number or marker, a list of language names, the wrong script) is a different thing: the block keeps its source text, counts in `low_confidence_count`, and the job still succeeds. |
 | `unsupported_language_pair` | The engine has no model for the pair. Only English, Ukrainian and German are installed. | None: the user picks another pair. |
 | `storage_full`, `storage_write_failed` | The file store volume has no room or a write failed. | `docker system df`, the free space of the volume, then the API and worker logs. |
 | `translation_output_failed` | The translated document could not be written or stored. | Worker log for the job; storage first. |
@@ -143,7 +158,7 @@ WHERE r.job_id = '<job id>'::uuid AND r.event = 'reserved'
 GROUP BY r.stage ORDER BY r.stage;
 ```
 
-A job stops spending when it reaches its cap (`LLM_JOB_CAP_MICROS`), so a runaway bill is bounded per job, not per day.
+The job cap (`LLM_JOB_CAP_MICROS`) bounds what is reserved before a call, using the call's estimate; it is not a hard ceiling on the money spent. A settled call can cost more than its estimate, so a job can end above the cap (`packages/ledger/src/review-probes.int.spec.ts` pins this: "the cap bounds estimates"). No paid stage runs today, so nothing has been spent this way yet. There is no daily cap.
 
 ## 6. Restart after a crash
 

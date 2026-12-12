@@ -36,7 +36,7 @@ The upload form and the MCP tool both take an optional source language. When it 
 
 ### Memoized requests, no translation memory
 
-The same request to the engine is never sent twice: results are stored under a key built from the text hash, the language pair, the engine and its version. A retried job after a container kill finds its finished blocks there and pays nothing for them.
+An accepted result is stored under a key built from the text hash, the language pair, the engine and its version, and the same request is not sent to the engine again while that result is in the memo. A retried job after a container kill finds its finished blocks there and pays nothing for them. Two cases do send the same text twice: an answer that failed the acceptance check is not stored, so the next job sends it again, and a call that was killed in flight is resent once.
 
 A store of translated paragraphs that is searched for near matches was rejected. It needs matching rules, invalidation and maintenance that cost more than sending the text again.
 
