@@ -15,6 +15,7 @@ import { ProblemError } from '../problem';
 function context(): ExecutionContext {
   const request = { headers: { cookie: 'dt_user_session=abc' }, method: 'GET', routeOptions: { url: '/jobs/:id' } };
   return {
+    getType: () => 'http',
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({ removeHeader: () => undefined }) }),
     getHandler: () => () => undefined,
     getClass: () => class {},
