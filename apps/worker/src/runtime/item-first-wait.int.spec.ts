@@ -54,8 +54,9 @@ describe('runItem with a database whose first query never settles', () => {
     await jest.advanceTimersByTimeAsync(1);
     // The deadline ended the wait: the failure was recorded and the item went back to the queue.
     await jest.advanceTimersByTimeAsync(deadlines.base.STOP_GRACE_PERIOD_S * 1000 + 5_000);
-    await running;
+    // Checked before awaiting, so a runItem that hangs on the database fails here and does not wait for the test timeout.
     expect(settled).toBe(true);
+    await running;
     expect(queries.length).toBeGreaterThan(0);
     expect(writes.length).toBeGreaterThan(0);
     expect(handle).not.toHaveBeenCalled();
