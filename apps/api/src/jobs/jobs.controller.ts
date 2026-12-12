@@ -32,7 +32,6 @@ interface MultipartPart {
   file: Readable & { truncated?: boolean };
   filename: string;
   mimetype: string;
-  fields: Record<string, { value?: unknown } | undefined>;
 }
 
 type CreateRequest = AuthenticatedRequest & {
@@ -40,10 +39,10 @@ type CreateRequest = AuthenticatedRequest & {
   file(): Promise<MultipartPart | undefined>;
 };
 
-// The key and the language fields of a create: a field that precedes the file part, or a query parameter.
-function fieldOf(request: CreateRequest, part: MultipartPart, name: string): string | undefined {
-  const sent = part.fields[name]?.value;
-  const value = typeof sent === 'string' ? sent : request.query[name];
+// The language fields of a create are query parameters: the idempotency fingerprint covers the query, and a field
+// inside the streamed multipart body would be read only after the interceptor had decided.
+function fieldOf(request: CreateRequest, name: string): string | undefined {
+  const value = request.query[name];
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -107,11 +106,11 @@ export class JobsController {
     }
     const part = await request.file();
     if (part === undefined) throw new ProblemError('upload_missing', 'The request has no file part.');
-    const targetLanguage = fieldOf(request, part, 'targetLanguage');
+    const targetLanguage = fieldOf(request, 'targetLanguage');
     if (targetLanguage === undefined || targetLanguage.trim() === '') {
-      throw new ProblemError('invalid_input', 'The targetLanguage field is missing; send it before the file part or as a query parameter.');
+      throw new ProblemError('invalid_input', 'The targetLanguage query parameter is missing.');
     }
-    const sourceLanguage = fieldOf(request, part, 'sourceLanguage');
+    const sourceLanguage = fieldOf(request, 'sourceLanguage');
     // The file is streamed to the intake, never held whole in the API; the ceiling stops an endless body.
     const limited = part.file.pipe(new CeilingStream(ceiling));
     part.file.on('error', (error) => limited.destroy(error));

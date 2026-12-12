@@ -99,11 +99,10 @@ describe('the create route over the real intake package', () => {
 
   async function post(file: { name: string; content: string }, key: string, fields: Record<string, string>) {
     const form = new FormData();
-    for (const [name, value] of Object.entries(fields)) form.append(name, value);
     form.append('file', new Blob([file.content], { type: 'text/markdown' }), file.name);
     const headers: Record<string, string> = { cookie: `dt_user_session=${cookie}` };
     if (key !== '') headers['idempotency-key'] = key;
-    const res = await fetch(`${base}/jobs`, { method: 'POST', headers, body: form });
+    const res = await fetch(`${base}/jobs?${new URLSearchParams(fields).toString()}`, { method: 'POST', headers, body: form });
     const text = await res.text();
     return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : undefined };
   }
@@ -144,7 +143,7 @@ describe('the create route over the real intake package', () => {
     ['an unknown target language', { name: 'README.md', content: README }, { targetLanguage: 'xx' }, 422, 'unsupported_language'],
     ['the same source and target language', { name: 'README.md', content: README }, { targetLanguage: 'uk', sourceLanguage: 'uk' }, 422, 'same_language'],
     ['an empty file', { name: 'README.md', content: '' }, { targetLanguage: 'uk' }, 400, 'empty_file'],
-    ['a file of a type no one reads', { name: 'photo.png', content: 'not text' }, { targetLanguage: 'uk' }, 415, 'unsupported_type'],
+    ['a file of a type no one reads', { name: 'notes.docx', content: 'PK' }, { targetLanguage: 'uk' }, 415, 'unsupported_type'],
     ['binary bytes in a text file', { name: 'README.md', content: `abc${String.fromCharCode(0)}def` }, { targetLanguage: 'uk' }, 422, 'binary_in_text'],
   ])('%s is refused with its own code and creates nothing', async (_name, file, fields, status, code) => {
     const before = (await env.admin.query('SELECT count(*)::int AS n FROM jobs WHERE account_id = $1', [accountId])).rows[0].n;

@@ -146,12 +146,10 @@ export async function startJobsFixture(): Promise<JobsFixture> {
     },
     submit(cookie, file, options = {}) {
       const form = new FormData();
-      // the fields go before the file part, so the streaming reader sees them first
-      const fields: Record<string, string> = { targetLanguage: 'uk', ...(options.fields ?? {}) };
-      for (const [name, value] of Object.entries(fields)) form.append(name, value);
       form.append('file', new Blob([file.content], { type: file.type ?? 'text/markdown' }), file.name);
       const key = options.key ?? randomUUID();
-      return fx.http('POST', '/jobs', {
+      const query = new URLSearchParams({ targetLanguage: 'uk', ...(options.fields ?? {}) }).toString();
+      return fx.http('POST', `/jobs?${query}`, {
         cookie,
         headers: key === '' ? {} : { 'idempotency-key': key },
         body: form,
