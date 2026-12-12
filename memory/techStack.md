@@ -172,6 +172,12 @@ Package: worker
 | tsx | ^4.23.15 | development |
 | typescript | ~6.0.3 | development |
 
+## packages/accepted-translation
+
+Package: @document-translator/accepted-translation
+
+No dependencies.
+
 ## packages/auth
 
 Package: @document-translator/auth

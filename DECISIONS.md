@@ -331,6 +331,20 @@ The entry gate of DT-002 does not exist yet. Until it does, the files of this ti
 
 The lockfile gained the `packages/ui` importer, which the new workspace package needs. It is outside the paths this ticket owns and is its own commit.
 
+### Accepted translation check
+
+The package `packages/accepted-translation` is the one door through which a translated text reaches a block. `acceptTranslation({ block, language, sourceLanguage, text })` returns an `AcceptedTranslation` or a rejection; the class constructor needs a module-private token, so the function is the only producer, and a rejection's `retry(text)` calls the same function against the same block. `attachAccepted(document, accepted)` is the only way a stage writes the text into the document model; it refuses a block whose source text differs from the one the check compared. The package imports only the document model and the config package (a spec reads its imports).
+
+The check compares, as multisets and so independent of order, the numbers, unit symbols, identifiers (a name with a digit, a version, snake case), URLs and addresses, code spans, placeholders and tags, the stretches the adapter marked as protected spans, and the Markdown structure markers (heading level, list and quote markers, table pipes and separator row, fences, `**`, `__`, `~~`, link and image syntax). An empty answer, the source copied back and an answer in the wrong script are refused, and so is a length outside the ratio bounds. Every refusal carries a reason code and a `{message, next_step}` pair, and lists per class what is missing and what was added.
+
+Numbers are read by the convention of each side's language from one table (English `.` decimal and `,` thousands, Ukrainian `,` decimal and space thousands, German `,` decimal and `.` thousands) and compared by value; a source number copied unchanged into the target is accepted; a pair with a language outside the table compares numbers as written. Unit symbols must survive as symbols; spelled forms are not recognised, so `km` answered as the Ukrainian word for kilometre is refused. This is the default of the ticket and stays until the quality run says it rejects many good translations.
+
+Length ratio: the thresholds are absolute, floor 0.6 and ceiling 1.6, judged only for an input of at least 40 characters, with an empty answer refused at any size. They are working values and marked unverified in the config slice `packages/config/src/slices/translate.ts`, the only place that defines them (with the low-confidence share, 0.2). The record 0019 proposes fractions of a per-pair reference ratio, but says the method to establish that reference is not measured, so this ticket keeps the absolute bounds of the research report. The ratio only catches fragments and runaway repetition that keep every digit; the digits check is the main guard (176 of 183 failing rows of the sweep).
+
+Known limits, kept visible in the specs: a spurious word between kept digits (`NIST AI 100- 1`) passes, and a word added next to a kept number (`port 3000 seconds`) passes.
+
+`attachTranslation` of the document model still takes any string. Stages must attach through `attachAccepted`; closing the model's own entry point belongs to a change of that package.
+
 ### Plans and the limits of an account
 
 Every account is on one plan. A plan is a row of `plans` with a name and four limits: the largest PDF in bytes, the largest text file in bytes, the largest page count and the number of translations an account may have in flight. The migration (folder `20261211130000_plans`, dated after the accounts folder) seeds `free` with 26214400 bytes, 170000 bytes, 400 pages and 2, and never changes or re-inserts a row on a re-run. `accounts.plan_name` defaults to `free` and references `plans`, so an account created without a plan is on `free` in the statement that creates it, and a plan that an account uses cannot be deleted. The application role reads plans and cannot write them and cannot change the plan of an account: a plan changes in the database by the migrator or an operator, and no route changes one.
