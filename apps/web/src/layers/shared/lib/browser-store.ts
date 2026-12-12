@@ -128,6 +128,21 @@ export async function recalledLanguages(): Promise<RememberedLanguages | undefin
   }
 }
 
+/** Drops one remembered job, for example one the API no longer shows to this account. */
+export async function forgetJob(id: string): Promise<void> {
+  const database = await open();
+  if (database === undefined) return;
+  try {
+    const transaction = database.transaction(JOBS, 'readwrite');
+    transaction.objectStore(JOBS).delete(id);
+    await settled(transaction);
+  } catch {
+    // Best effort.
+  } finally {
+    database.close();
+  }
+}
+
 /**
  * Keeps the remembered jobs of one account and drops every other account's. A session can end without a sign out (it
  * expires, or another tab signs out), and the next person to sign in on this browser must not inherit, or leave on

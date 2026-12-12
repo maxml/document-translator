@@ -261,14 +261,18 @@ export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatu
  * owner, so a status that comes back between two identical answers of /auth/me proves the job is that account's; if
  * the person at the cookie changed meanwhile (another tab signed out and in) nothing is claimed.
  */
-export async function verifiedOwner(jobId: string): Promise<string | undefined> {
+export async function verifiedOwner(jobId: string): Promise<string | null | undefined> {
   try {
     const before = await currentAccount();
     await getJob(jobId);
     const after = await currentAccount();
-    return before.accountId === after.accountId ? before.accountId : undefined;
-  } catch {
-    return undefined;
+    return before.accountId === after.accountId ? before.accountId : null;
+  } catch (error) {
+    // null: the API answered and the job is not this account's (or there is no session): no point asking again.
+    // undefined: no answer was had (a lost connection, a 429, a 5xx): the caller may try again.
+    return isApiError(error) && error.kind === 'problem' && error.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status)
+      ? null
+      : undefined;
   }
 }
 

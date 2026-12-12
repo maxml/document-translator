@@ -105,6 +105,39 @@ describe('the translate page and the account that is signed in', () => {
     expect(rememberJob).not.toHaveBeenCalled();
   });
 
+  it('a transient failure of the check of the owner does not lose the list entry: it is tried again', async () => {
+    let asked = 0;
+    server.use(
+      http.get(`${API}/auth/me`, () => HttpResponse.json({ accountId: 'account-a' })),
+      http.get(`${API}/jobs/job-9`, () => {
+        asked += 1;
+        return asked === 1 ? problem('intake_unavailable', 503) : HttpResponse.json(jobStatus({ id: 'job-9', state: 'queued' }));
+      }),
+      created(),
+    );
+    renderWithClient(<TranslatePage />);
+    const user = await fillForm();
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
+    await waitFor(() => expect(rememberJob).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-9', accountId: 'account-a' })), {
+      timeout: 5000,
+    });
+    expect(asked).toBe(2);
+  });
+
+  it('the file one person chose is never offered to the next account that appears in the same tab', async () => {
+    let current = 'account-a';
+    server.use(http.get(`${API}/auth/me`, () => HttpResponse.json({ accountId: current })));
+    const { queryClient } = renderWithClient(<TranslatePage />);
+    await fillForm();
+    expect(screen.getByText('b.md')).toBeInTheDocument();
+    // The same account revalidating keeps what was chosen.
+    await queryClient.invalidateQueries({ queryKey: ['session'] });
+    expect(screen.getByText('b.md')).toBeInTheDocument();
+    current = 'account-b';
+    await queryClient.invalidateQueries({ queryKey: ['session'] });
+    await waitFor(() => expect(screen.queryByText('b.md')).not.toBeInTheDocument());
+  });
+
   it('moves to the job at once, whatever the checks of its owner are doing', async () => {
     let hang = false;
     server.use(

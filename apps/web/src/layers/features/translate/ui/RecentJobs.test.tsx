@@ -3,13 +3,15 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/utils';
 import { server } from '@/test/msw/server';
-import { API, jobStatus } from '@/test/msw/handlers';
+import { API, jobStatus, problem } from '@/test/msw/handlers';
 import type { RememberedJob } from '@/layers/shared/lib';
 import { RecentJobs } from './RecentJobs';
 
 const reads = new Map<string, Promise<RememberedJob[]>>();
+const forgetJob = vi.fn(() => Promise.resolve());
 vi.mock('@/layers/shared/lib', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/layers/shared/lib')>()),
+  forgetJob: (id: string) => (forgetJob as (id: string) => Promise<void>)(id),
   recentJobs: (accountId: string) => reads.get(accountId) ?? Promise.resolve([]),
 }));
 
@@ -31,6 +33,23 @@ describe('the list of recent translations', () => {
     expect(await screen.findByText('confidential-of-a.md')).toBeInTheDocument();
     rerender(<RecentJobs accountId="b" />);
     expect(screen.queryByText('confidential-of-a.md')).not.toBeInTheDocument();
+  });
+
+  it('shows no file name for a job the API refuses to this account, and drops it from the browser', async () => {
+    server.use(http.get(`${API}/jobs/:id`, () => problem('job_not_found', 404)));
+    reads.set('a', Promise.resolve([row('j1', 'a', 'refused-to-a.md')]));
+    renderWithClient(<RecentJobs accountId="a" />);
+    await waitFor(() => expect(forgetJob).toHaveBeenCalledWith('j1'));
+    expect(screen.queryByText('refused-to-a.md')).not.toBeInTheDocument();
+  });
+
+  it('shows no file name for a job the API has not answered about', async () => {
+    server.use(http.get(`${API}/jobs/:id`, () => problem('intake_unavailable', 503)));
+    reads.set('a', Promise.resolve([row('j1', 'a', 'unknown-to-a.md')]));
+    renderWithClient(<RecentJobs accountId="a" />);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByText('unknown-to-a.md')).not.toBeInTheDocument();
+    expect(forgetJob).not.toHaveBeenCalled();
   });
 
   it('shows only rows of the account it was asked for, even if the store hands back more', async () => {

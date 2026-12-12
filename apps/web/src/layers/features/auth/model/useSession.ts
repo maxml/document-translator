@@ -11,7 +11,7 @@ export type SessionState =
   | { status: 'failed'; error: ApiError };
 
 /** Who is signed in, read from the httpOnly session cookie by asking the API; the browser holds no token. */
-export function useSession(): { session: SessionState; retry: () => void } {
+export function useSession(): { session: SessionState; confirmed: boolean; retry: () => void } {
   const query = useQuery({
     queryKey: queryKeys.session.me(),
     queryFn: currentAccount,
@@ -33,7 +33,8 @@ export function useSession(): { session: SessionState; retry: () => void } {
   } else {
     session = { status: 'loading' };
   }
-  // `confirmed` is true only while no check is in flight: a cached answer may be another person's (another tab signed
-  // out and in), so anything that shows or deletes an account's data waits for it.
-  return { session, confirmed: !query.isFetching, retry: () => void query.refetch() };
+  // `confirmed` is true only when the latest check answered and none is in flight: a cached answer may be another
+  // person's (another tab signed out and in), and after a failed check it stays unconfirmed. Anything that deletes
+  // an account's data waits for it.
+  return { session, confirmed: query.isSuccess && !query.isFetching, retry: () => void query.refetch() };
 }

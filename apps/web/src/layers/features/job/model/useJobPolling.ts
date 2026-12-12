@@ -20,7 +20,17 @@ export interface JobPollingState {
 }
 
 const RETRY_CAP_MS = 10_000;
-const RETRY_AFTER_CAP_MS = 30_000;
+const RETRY_AFTER_CAP_MS = 300_000;
+
+/**
+ * The pause before the next ask after a failure: it grows with the failures up to a ceiling, and a server that says
+ * when to come back (Retry-After) is never asked sooner than that, up to five minutes.
+ */
+export function retryDelayMs(failures: number, intervalMs: number, retryAfterSeconds?: number): number {
+  const grown = Math.min(intervalMs * 2 ** failures, RETRY_CAP_MS);
+  const asked = Math.max(0, retryAfterSeconds ?? 0) * 1000;
+  return Math.min(Math.max(grown, asked), RETRY_AFTER_CAP_MS);
+}
 // A refusal that says "not now" rather than "no": the job is still there, so polling carries on.
 const RETRYABLE: ReadonlySet<number> = new Set([408, 425, 429]);
 
@@ -57,9 +67,7 @@ export function useJobPolling(id: string, intervalMs = 1500): JobPollingState {
           ? error
           : new ApiError({ kind: 'connection', status: 0, ...connectionLostText() });
         setState((previous) => ({ status: previous.status, trouble }));
-        // A server that says when to come back is obeyed (within a ceiling); otherwise the pause grows.
-        const asked = (trouble.retryAfterSeconds ?? 0) * 1000;
-        timer = setTimeout(() => void tick(), Math.min(Math.max(Math.min(intervalMs * 2 ** failures, RETRY_CAP_MS), asked), RETRY_AFTER_CAP_MS));
+        timer = setTimeout(() => void tick(), retryDelayMs(failures, intervalMs, trouble.retryAfterSeconds));
       }
     }
 

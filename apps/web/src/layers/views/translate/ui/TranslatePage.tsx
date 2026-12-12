@@ -9,16 +9,34 @@ import { verifiedOwner } from '@/layers/shared/api';
 import { forgetOtherAccounts, paths, rememberJob, rememberLanguages } from '@/layers/shared/lib';
 import { AppFrame } from '@/layers/widgets/app-frame';
 
+const OWNER_TRIES = 4;
+const OWNER_PAUSE_MS = 1000;
+
+/** Remembers the job under the account the API proves owns it, trying again when the proof itself could not be had. */
+async function rememberWhenOwned(id: string, request: { fileName: string; sourceLanguage: string; targetLanguage: string }) {
+  for (let attempt = 1; attempt <= OWNER_TRIES; attempt += 1) {
+    const owner = await verifiedOwner(id);
+    if (owner === null) return;
+    if (owner !== undefined) {
+      await rememberJob({ id, accountId: owner, ...request, createdAt: Date.now() });
+      return;
+    }
+    if (attempt < OWNER_TRIES) await new Promise((resolve) => setTimeout(resolve, OWNER_PAUSE_MS));
+  }
+}
+
 function Translator() {
   const router = useRouter();
   const { session, confirmed } = useSession();
-  // Only an answer no check is waiting to replace is an account: a cached one may be another person's, and what is
-  // shown or deleted on its strength would be the wrong account's.
-  const accountId = session.status === 'signed-in' && confirmed ? session.accountId : undefined;
-  // A session can end without a sign out; whoever signs in next must not inherit the previous person's list.
+  const accountId = session.status === 'signed-in' ? session.accountId : undefined;
+  // A session can end without a sign out; whoever signs in next must not inherit the previous person's list. Only an
+  // answer that no check is waiting to replace may delete anything: a cached one may be another person's, and a
+  // deletion on its strength would remove the account that is really signed in. What is shown needs no such wait:
+  // the list shows a file name only for a job the API itself confirms for the cookie.
+  const confirmedAccountId = confirmed ? accountId : undefined;
   useEffect(() => {
-    if (accountId !== undefined) void forgetOtherAccounts(accountId);
-  }, [accountId]);
+    if (confirmedAccountId !== undefined) void forgetOtherAccounts(confirmedAccountId);
+  }, [confirmedAccountId]);
   return (
     <Stack gap="large">
       <Text variant="title">Translate a document</Text>
@@ -27,15 +45,15 @@ function Translator() {
         close this one and come back to it.
       </Text>
       <TranslateForm
+        // A different account is a different form: the file the previous person chose is never offered to the next.
+        key={accountId ?? 'none'}
         onCreated={(id, request) => {
           // The page moves on at once: nothing here may hold it. The server holds the job; this browser keeps only a
           // pointer to it and the last pair, in IndexedDB, written in the background and only under an account the
           // API proves owns this job (a cache another tab may have outdated proves nothing).
           router.push(paths.job(id));
           void rememberLanguages({ sourceLanguage: request.sourceLanguage, targetLanguage: request.targetLanguage });
-          void verifiedOwner(id).then((owner) =>
-            owner === undefined ? undefined : rememberJob({ id, accountId: owner, ...request, createdAt: Date.now() }),
-          );
+          void rememberWhenOwned(id, request);
         }}
       />
       {accountId === undefined ? null : <RecentJobs accountId={accountId} />}

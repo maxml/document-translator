@@ -90,7 +90,8 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
     methods: ['GET', 'HEAD', 'POST', 'DELETE'],
     // The web app lives on another origin and names the downloaded file from this header; a browser hides it from
     // script across origins unless the API exposes it.
-    exposedHeaders: ['Content-Disposition'],
+    // Retry-After lets the page wait as long as a refusal (429, 503) asks before it asks again.
+    exposedHeaders: ['Content-Disposition', 'Retry-After'],
   });
 
   const openApiConfig = new DocumentBuilder()

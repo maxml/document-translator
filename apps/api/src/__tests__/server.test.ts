@@ -48,6 +48,7 @@ describe('NestJS server', () => {
     expect(res.headers['access-control-allow-origin']).toBe(origins.user);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
     expect(String(res.headers['access-control-expose-headers']).toLowerCase()).toContain('content-disposition');
+    expect(String(res.headers['access-control-expose-headers']).toLowerCase()).toContain('retry-after');
     await app.close();
   });
 

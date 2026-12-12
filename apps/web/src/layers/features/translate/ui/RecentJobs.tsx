@@ -4,19 +4,25 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Panel, Stack, Text, TextLink } from '@document-translator/ui';
 import { STATE_LABEL, getJob, isApiError } from '@/layers/shared/api';
-import { paths, recentJobs, type RememberedJob } from '@/layers/shared/lib';
+import { forgetJob, paths, recentJobs, type RememberedJob } from '@/layers/shared/lib';
 
 function Row({ job }: { job: RememberedJob }) {
   // One ask of the API per row, so a list of finished jobs does not keep asking.
   const status = useQuery({
-    queryKey: ['recent-job', job.id],
+    queryKey: ['recent-job', job.accountId, job.id],
     queryFn: ({ signal }) => getJob(job.id, signal),
     retry: false,
     refetchOnWindowFocus: false,
   });
-  let state = 'Checking...';
-  if (status.isSuccess) state = STATE_LABEL[status.data.state] ?? status.data.state;
-  else if (status.isError) state = isApiError(status.error) && status.error.status === 404 ? 'No longer available' : 'State unknown';
+  const gone = status.isError && isApiError(status.error) && status.error.status === 404;
+  // The API answers a job only to its owner. A file name is therefore shown only for a job the API has just
+  // confirmed for the account at the cookie; a job it refuses (another account's, or gone) is dropped from the list
+  // and from this browser, and a job it has not answered about is not shown at all.
+  useEffect(() => {
+    if (gone) void forgetJob(job.id);
+  }, [gone, job.id]);
+  if (!status.isSuccess) return null;
+  const state = STATE_LABEL[status.data.state] ?? status.data.state;
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-2">
       <TextLink href={paths.job(job.id)}>{job.fileName}</TextLink>
