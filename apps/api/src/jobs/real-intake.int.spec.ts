@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { EngineError } from '../../../../packages/engine/src/errors';
-import { README, startRealFixture, type RealFixture } from './real-fixture';
+import { README, startRealFixture, type RealFixture } from './test/real-fixture';
 
 // The routes of the API on top of the REAL intake package: the file goes through the release gate, the job row,
 // the document and the first queue item are written by the intake itself. Nothing here is a test double.

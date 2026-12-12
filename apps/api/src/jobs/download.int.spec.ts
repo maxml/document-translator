@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { startRealFixture, README, type RealFixture } from './real-fixture';
+import { startRealFixture, README, type RealFixture } from './test/real-fixture';
 import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from '../../../../packages/engine/src/testing/stub-engine';
 import { startThresholds } from '../../../../packages/accepted-translation/src';
 import { createEngineAdapter } from '../../../../packages/engine/src';
