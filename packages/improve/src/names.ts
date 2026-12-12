@@ -3,7 +3,7 @@ const squash = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowe
 
 /** A word starts a sentence when only whitespace or a mark that opens a block or ends a sentence precedes it. */
 function startsSentence(text: string, index: number): boolean {
-  return /(?:^|[.!?…:;]["')\]]*\s+|\n\s*)(?:[#>*\-+\d.)\s]*)$/u.test(text.slice(0, index));
+  return /(?:^|[.!?…:;]["')\]”’»]*\s+|\n\s*)(?:[#>*\-+\d.)\s"'“‘«„(\[_]*)$/u.test(text.slice(0, index));
 }
 
 /**

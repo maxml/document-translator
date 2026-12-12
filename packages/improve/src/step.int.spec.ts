@@ -321,6 +321,31 @@ describe('an optional stage that cannot do its work', () => {
     expect(record.engine_text).not.toContain('\u0000');
   });
 
+  it('does not fail the unit when the record itself cannot be written: the fallback result and the job still commit', async () => {
+    await env.admin.query('ALTER TABLE improvements RENAME TO improvements_away');
+    let jobId: string;
+    try {
+      jobId = await runWith({ provider: null });
+    } finally {
+      await env.admin.query('ALTER TABLE improvements_away RENAME TO improvements');
+    }
+    expect((await jobOf(jobId)).state).toBe('succeeded');
+    expect((await unitOf(jobId)).flag).toBe('kept_source');
+    expect(await improvementOf(jobId)).toBeUndefined();
+  });
+
+  it('stores a paid turn whose text carries a NUL character, so that a delivery after a death does not pay for it again', async () => {
+    const provider = createFakeProvider([
+      { kind: 'success', text: 'thin\u0000king', toolCalls: [{ id: 'c1', name: 'propose_edit', arguments: JSON.stringify({ text: GOOD_EDIT }) }] },
+      done,
+    ]);
+    const jobId = await runWith({ provider });
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+    const turns = (await env.admin.query('SELECT turn_index, answer FROM improve_turns WHERE job_id=$1 ORDER BY 1', [jobId])).rows;
+    expect(turns.map((row) => row.turn_index)).toEqual([0, 1]);
+    expect(turns[0].answer.text).toBe('thinking');
+  });
+
   it('never lets an edit with a NUL character become the unit text', async () => {
     const provider = createFakeProvider([call('c1', 'propose_edit', { text: GOOD_EDIT + '\u0000' }), done]);
     const jobId = await runWith({ provider });

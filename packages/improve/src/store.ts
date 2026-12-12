@@ -27,9 +27,11 @@ export async function loadTurns(db: TxLike, jobId: string, unitId: string): Prom
 
 /** Runs in the fenced write of the gateway's settlement. */
 export async function storeTurn(tx: TxLike, jobId: string, unitId: string, turn: number, answer: StoredTurn): Promise<void> {
+  // A NUL character in a string cannot be stored in jsonb, and a paid answer must always be storable: it is removed.
+  const stored = JSON.stringify(answer, (_key, value: unknown) => (typeof value === 'string' ? value.replaceAll('\u0000', '') : value));
   await tx.$executeRaw`
     INSERT INTO improve_turns (job_id, subject_id, turn_index, answer)
-    VALUES (${jobId}::uuid, ${unitId}, ${turn}::int, ${JSON.stringify(answer)}::jsonb)
+    VALUES (${jobId}::uuid, ${unitId}, ${turn}::int, ${stored}::jsonb)
     ON CONFLICT DO NOTHING`;
 }
 
@@ -38,6 +40,19 @@ export async function storeTurn(tx: TxLike, jobId: string, unitId: string, turn:
  * event that the status reader passes on. A record that exists is never replaced.
  */
 export async function writeRecord(tx: QueueFencedTx, record: ImprovementRecord): Promise<void> {
+  // The record is optional, the unit result that shares this transaction is not: a failing statement of the record must
+  // roll back to here and leave the transaction usable, or the unit could never be written.
+  await tx.$executeRaw`SAVEPOINT improvement_record`;
+  try {
+    await insertRecord(tx, record);
+  } catch {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT improvement_record`;
+    return;
+  }
+  await tx.$executeRaw`RELEASE SAVEPOINT improvement_record`;
+}
+
+async function insertRecord(tx: QueueFencedTx, record: ImprovementRecord): Promise<void> {
   const inserted = (await tx.$queryRaw`
     INSERT INTO improvements (job_id, unit_id, reason, engine_text, outcome, improved_text, note, turns)
     VALUES (${record.jobId}::uuid, ${record.unitId}::uuid, ${record.reason}, ${record.engineText}, ${record.outcome},
