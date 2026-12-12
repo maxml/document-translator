@@ -125,7 +125,13 @@ async function sendOnce(
     if (input.signal?.aborted === true) controller.abort();
     if (controller.signal.aborted) throw abortError();
     const pending = provider.complete(
-      { model: config.model, prompt: input.prompt, maxOutputTokens: input.maxOutputTokens },
+      {
+        model: config.model,
+        prompt: input.prompt,
+        maxOutputTokens: input.maxOutputTokens,
+        ...(input.messages === undefined ? {} : { messages: input.messages }),
+        ...(input.tools === undefined ? {} : { tools: input.tools }),
+      },
       { signal: controller.signal, timeoutMs: config.timeoutMs },
     );
     pending.catch(ignore);
@@ -195,10 +201,22 @@ function settleAttempt(
   outcome: SendOutcome,
 ): Promise<void> {
   const record = settleRecord(config, input, attempt, outcome);
+  const store = input.inSettleTx;
+  const completed = outcome.kind === 'answer' && outcome.answer.kind === 'completed' ? outcome.answer : null;
   return config.fencedWrite(
     input.held,
-    (tx) => settle(tx, record, { prices: config.prices }),
-    { rows: 1 },
+    async (tx) => {
+      await settle(tx, record, { prices: config.prices });
+      if (store !== undefined && completed !== null) {
+        await store(tx, {
+          text: completed.text,
+          toolCalls: completed.toolCalls ?? [],
+          usage: completed.usage ?? {},
+          attempt,
+        });
+      }
+    },
+    { rows: store === undefined ? 1 : 2 },
   );
 }
 
@@ -240,6 +258,7 @@ async function runAttempts(
       return {
         ok: true,
         text: answer.text,
+        toolCalls: answer.toolCalls ?? [],
         attempt,
         attempts,
         usage: answer.usage ?? {},

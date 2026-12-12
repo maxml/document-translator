@@ -588,6 +588,9 @@ importers:
       '@document-translator/engine':
         specifier: workspace:^1.0.0
         version: link:../../packages/engine
+      '@document-translator/improve':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/improve
       '@document-translator/ledger':
         specifier: workspace:^1.0.0
         version: link:../../packages/ledger
@@ -770,6 +773,40 @@ importers:
         specifier: ^30.5.2
         version: 30.5.2(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.16.30(@swc/helpers@0.5.24))(@types/node@26.6.11)(typescript@6.0.3))
 
+  packages/improve:
+    dependencies:
+      '@document-translator/ledger':
+        specifier: workspace:^1.0.0
+        version: link:../ledger
+      '@document-translator/llm':
+        specifier: workspace:^1.0.0
+        version: link:../llm
+      '@document-translator/translate':
+        specifier: workspace:^1.0.0
+        version: link:../translate
+      '@openai/agents':
+        specifier: 0.23.2
+        version: 0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@swc/jest':
+        specifier: 0.2.39
+        version: 0.2.39(@swc/core@1.16.30(@swc/helpers@0.5.24))
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      jest:
+        specifier: ^30.5.2
+        version: 30.5.2(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.16.30(@swc/helpers@0.5.24))(@types/node@26.6.11)(typescript@6.0.3))
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+
   packages/intake:
     dependencies:
       '@document-translator/auth':
@@ -826,9 +863,15 @@ importers:
       '@document-translator/ledger':
         specifier: workspace:^1.0.0
         version: link:../ledger
+      '@openai/agents':
+        specifier: 0.23.2
+        version: 0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
       openai:
         specifier: 7.72.0
-        version: 7.72.0(undici@8.14.1)(zod@4.6.7)
+        version: 7.72.0(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@document-translator/config':
         specifier: workspace:^1.0.0
@@ -3024,6 +3067,14 @@ packages:
   '@microsoft/tsdoc@0.17.1':
     resolution: {integrity: sha512-VHyYyyoH63jFoO3shpw9Zfijk5v/9p/VrClW35z0/q6ooK7sSmxpzOkS4iZPxs3vO4XtBW4H38HRAKkAMIK7DA==}
 
+  '@modelcontextprotocol/client@2.5.0':
+    resolution: {integrity: sha512-timRBD/kfCcYsLoo8IVonaNJmMx5HHBe74gpdCqShZwykkW9XyhUXbvO6M6Fq1KYrs3bOnJ8VKw36hji8lSscQ==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/core@2.5.0':
+    resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
+    engines: {node: '>=20'}
+
   '@msw/url@0.1.3':
     resolution: {integrity: sha512-IvN0kCVRFtr12gBS3Nk8PRqjWjE/80ydze2DNQ0Z74ZjnMDWibVoaYFqGv9vR2LoiUfcVgEVaBWLFyp15M5YJg==}
 
@@ -3665,12 +3716,39 @@ packages:
   '@open-draft/until@3.0.1':
     resolution: {integrity: sha512-s7/9ELP4aP9YZtW7RJaa0Xf3RISaRH9+EFN18FtykJYRHGNrl8f9ymvoNXzjhrjmftFvkQudtuDU9RYhk0xs3A==}
 
+  '@openai/agents-core@0.23.2':
+    resolution: {integrity: sha512-f4JeEOymIhCqhXm/QvuBSACGPL6Jt7KENuSv8qP/yz+OocNhn6gJvagaMk/E3zYMQZzYWMBnrg5OKpxavBJ9BQ==}
+    peerDependencies:
+      zod: ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
+
+  '@openai/agents-openai@0.23.2':
+    resolution: {integrity: sha512-O7FoOyMsFggCAoNYgv5+fOCEZPQJD0A6/gzqNQolfbu/riv6BqjpfMYNwhcprMccE7NLHD+8A+wvhjZfUTil6w==}
+    peerDependencies:
+      zod: ^4.0.0
+
+  '@openai/agents-realtime@0.23.2':
+    resolution: {integrity: sha512-bL0i0uz8wCj02SkVN71/dAVpIEYO656p9tywdGE/MY1MklUMNY9nFbtxikFNIGt1BOBl+k8HgfXhg2x44LX40Q==}
+    peerDependencies:
+      zod: ^4.0.0
+
+  '@openai/agents@0.23.2':
+    resolution: {integrity: sha512-Gb8Y8haQUWh3Ddz7UTGyHeaKoA8GRpVBIjjXooPCBmqXPpXW5za2hQCV/VqMv9hot0TMIC/7K3IEvFoPQTL+1A==}
+    peerDependencies:
+      zod: ^4.0.0
+
   '@opentelemetry/api-config@0.302.0':
     resolution: {integrity: sha512-IJboc3K8crc3KMNmDA4Q3G1KYsVwWU9qma+RjEORA8o0KQ17DnC6ARilFBEFEY+ur4IG6cFqJ5YgTkDRWgw85Q==}
     engines: {node: '>=8.0.0'}
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
+    engines: {node: '>=8.0.0'}
+
+  '@opentelemetry/api@1.9.1':
+    resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
 
   '@opentelemetry/context-async-hooks@3.1.2':
@@ -5075,6 +5153,9 @@ packages:
 
   '@types/stack-utils@2.0.3':
     resolution: {integrity: sha512-9aEbYZ3TbYMznPdcdr3SmIrLXwC/AKZXQeCf9Pgao5CKb8CyHuEX5jzWPTkvregvhRJHcpRO6BFoGW9ycaOkYw==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@types/yargs-parser@21.0.3':
     resolution: {integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==}
@@ -6824,6 +6905,14 @@ packages:
   events@3.3.0:
     resolution: {integrity: sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==}
     engines: {node: '>=0.8.x'}
+
+  eventsource-parser@3.1.1:
+    resolution: {integrity: sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ==}
+    engines: {node: '>=18.0.0'}
+
+  eventsource@3.0.7:
+    resolution: {integrity: sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==}
+    engines: {node: '>=18.0.0'}
 
   execa@5.1.1:
     resolution: {integrity: sha512-8uSpZZocAZRBAPIEINJj3Lo9HyGitllczc27Eh5YYojjMFMn8yHMDMaUHE2Jqfq05D/wucwI4JGURyXt1vchyg==}
@@ -8623,6 +8712,10 @@ packages:
   piscina@4.9.2:
     resolution: {integrity: sha512-Fq0FERJWFEUpB4eSY59wSNwXD4RYqR+nR/WiEVcZW8IWfVBxJJafcgTEZDQo8k3w0sUarJ8RyVbbUF4GQ2LGbQ==}
 
+  pkce-challenge@5.0.2:
+    resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
+    engines: {node: '>=16.20.0'}
+
   pkg-dir@4.2.0:
     resolution: {integrity: sha512-HRDzbaKjC+AOWVXxAU/x54COGeIv9eb+6CkDSQoNTt4XyWoIJvuPsXizxu/Fr23EiekbtZwmh1IcIG/l/a10GQ==}
     engines: {node: '>=8'}
@@ -9441,6 +9534,10 @@ packages:
   tar-stream@3.1.7:
     resolution: {integrity: sha512-qJj60CXt7IU1Ffyc3NJMjh6EkuCFej46zUqJ4J7pqYlThyd9bO0XBTmcOIhSzZJVWfsLks0+nle/j538YAW9RQ==}
 
+  tar@8.0.4:
+    resolution: {integrity: sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==}
+    engines: {node: '>=22'}
+
   teex@1.0.1:
     resolution: {integrity: sha512-eYE6iEI62Ni1H8oIa7KlDU6uQBtqr4Eajni3wX7rpfXD8ysFx8z0+dri+KWEPWpBsxXfxu58x/0jvTVT1ekOSg==}
 
@@ -10053,6 +10150,18 @@ packages:
   write-file-atomic@7.0.1:
     resolution: {integrity: sha512-OTIk8iR8/aCRWBqvxrzxR0hgxWpnYBblY1S5hDWBQfk/VFmJwzmJgQFN3WsoUKHISv2eAwe+PpbUzyL1CKTLXg==}
     engines: {node: ^20.17.0 || >=22.9.0}
+
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
 
   xml-name-validator@5.0.0:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
@@ -12234,6 +12343,23 @@ snapshots:
 
   '@microsoft/tsdoc@0.17.1': {}
 
+  '@modelcontextprotocol/client@2.5.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.5.0
+      '@opentelemetry/api': 1.9.1
+      cross-spawn: 7.1.2
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      jose: 6.3.1
+      pkce-challenge: 5.0.2
+      zod: 4.6.7
+    optional: true
+
+  '@modelcontextprotocol/core@2.5.0':
+    dependencies:
+      zod: 4.6.7
+    optional: true
+
   '@msw/url@0.1.3': {}
 
   '@mswjs/interceptors@0.45.15(supports-color@8.1.1)':
@@ -12912,9 +13038,79 @@ snapshots:
 
   '@open-draft/until@3.0.1': {}
 
+  '@openai/agents-core@0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      debug: 4.4.3(supports-color@8.1.1)
+      openai: 7.72.0(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      tar: 8.0.4
+    optionalDependencies:
+      '@modelcontextprotocol/client': 2.5.0
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - google-auth-library
+      - supports-color
+      - undici
+      - ws
+
+  '@openai/agents-openai@0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
+    dependencies:
+      '@openai/agents-core': 0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      openai: 7.72.0(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - google-auth-library
+      - supports-color
+      - undici
+      - ws
+
+  '@openai/agents-realtime@0.23.2(supports-color@8.1.1)(undici@8.14.1)(zod@4.6.7)':
+    dependencies:
+      '@openai/agents-core': 0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      '@types/ws': 8.18.2
+      openai: 7.72.0(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      ws: 8.23.2
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - bufferutil
+      - google-auth-library
+      - supports-color
+      - undici
+      - utf-8-validate
+
+  '@openai/agents@0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
+    dependencies:
+      '@openai/agents-core': 0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      '@openai/agents-openai': 0.23.2(supports-color@8.1.1)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      '@openai/agents-realtime': 0.23.2(supports-color@8.1.1)(undici@8.14.1)(zod@4.6.7)
+      openai: 7.72.0(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - bufferutil
+      - google-auth-library
+      - supports-color
+      - undici
+      - utf-8-validate
+      - ws
+
   '@opentelemetry/api-config@0.302.0': {}
 
   '@opentelemetry/api@1.10.0': {}
+
+  '@opentelemetry/api@1.9.1':
+    optional: true
 
   '@opentelemetry/context-async-hooks@3.1.2(@opentelemetry/api@1.10.0)':
     dependencies:
@@ -14128,6 +14324,10 @@ snapshots:
       '@types/node': 18.19.130
 
   '@types/stack-utils@2.0.3': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.11
 
   '@types/yargs-parser@21.0.3': {}
 
@@ -16220,6 +16420,14 @@ snapshots:
 
   events@3.3.0: {}
 
+  eventsource-parser@3.1.1:
+    optional: true
+
+  eventsource@3.0.7:
+    dependencies:
+      eventsource-parser: 3.1.1
+    optional: true
+
   execa@5.1.1:
     dependencies:
       cross-spawn: 7.1.2
@@ -18273,9 +18481,10 @@ snapshots:
     dependencies:
       mimic-fn: 4.0.0
 
-  openai@7.72.0(undici@8.14.1)(zod@4.6.7):
+  openai@7.72.0(undici@8.14.1)(ws@8.23.2)(zod@4.6.7):
     optionalDependencies:
       undici: 8.14.1
+      ws: 8.23.2
       zod: 4.6.7
 
   opener@1.5.2: {}
@@ -18547,6 +18756,9 @@ snapshots:
   piscina@4.9.2:
     optionalDependencies:
       '@napi-rs/nice': 1.1.1
+
+  pkce-challenge@5.0.2:
+    optional: true
 
   pkg-dir@4.2.0:
     dependencies:
@@ -19469,6 +19681,8 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
+  tar@8.0.4: {}
+
   teex@1.0.1:
     dependencies:
       streamx: 2.25.0
@@ -20129,6 +20343,8 @@ snapshots:
   write-file-atomic@7.0.1:
     dependencies:
       signal-exit: 4.1.0
+
+  ws@8.23.2: {}
 
   xml-name-validator@5.0.0: {}
 

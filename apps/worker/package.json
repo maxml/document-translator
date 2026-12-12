@@ -16,6 +16,7 @@
     "@document-translator/config": "workspace:^1.0.0",
     "@document-translator/db": "workspace:^1.0.0",
     "@document-translator/engine": "workspace:^1.0.0",
+    "@document-translator/improve": "workspace:^1.0.0",
     "@document-translator/ledger": "workspace:^1.0.0",
     "@document-translator/llm": "workspace:^1.0.0",
     "@document-translator/memo": "workspace:^1.0.0",

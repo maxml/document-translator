@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@document-translator/ledger": ["../ledger/src/index.ts"],
+      "@document-translator/llm": ["../llm/src/index.ts"],
+      "@document-translator/translate": ["../translate/src/index.ts"],
+      "@document-translator/queue": ["../queue/src/index.ts"],
+      "@document-translator/config": ["../config/src/index.ts"],
+      "@document-translator/db": ["../db/src/index.ts"],
+      "@document-translator/memo": ["../memo/src/index.ts"],
+      "@document-translator/engine": ["../engine/src/index.ts"],
+      "@document-translator/storage": ["../storage/src/index.ts"],
+      "@document-translator/units": ["../units/src/index.ts"],
+      "@document-translator/formats": ["../formats/src/index.ts"],
+      "@document-translator/document-model": ["../document-model/src/index.ts"],
+      "@document-translator/accepted-translation": ["../accepted-translation/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules", "src/**/*.spec.ts", "src/test-support/**"]
+}
