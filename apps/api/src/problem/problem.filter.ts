@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import { AuthError } from '@document-translator/auth';
-import { PlanLimitError } from '@document-translator/plans';
+import type { PlanLimitError } from '@document-translator/plans';
 import { reportError } from '../error-reporter';
 import { ProblemError, problemFor, type Problem } from './problem';
 
@@ -25,11 +25,21 @@ interface Classified {
   report?: boolean;
 }
 
+// The plans package exports the error type only; its class is recognised by its name and its fields.
+function isPlanLimitError(value: unknown): value is PlanLimitError {
+  return (
+    value instanceof Error &&
+    value.name === 'PlanLimitError' &&
+    typeof (value as { code?: unknown }).code === 'string' &&
+    typeof (value as { detail?: { limit?: unknown } }).detail?.limit === 'string'
+  );
+}
+
 function classify(exception: unknown): Classified {
   if (exception instanceof ProblemError) {
     return { code: exception.code, detail: exception.detail, headers: exception.headers };
   }
-  if (exception instanceof PlanLimitError) {
+  if (isPlanLimitError(exception)) {
     const { limit, value, plan } = exception.detail;
     return { code: exception.code, detail: `The ${plan} plan allows ${value} for ${limit.replace(/_/g, ' ')}.` };
   }
