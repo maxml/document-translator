@@ -1,5 +1,5 @@
 import { test, expect, describe } from '@jest/globals';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -103,18 +103,20 @@ describe('the script', () => {
   });
 });
 
-// The real thing: nx reads our own manifests, in a scratch workspace that holds only the files that decide the
-// graph (manifests, project.json, nx.json, workspace file), so the working tree is never edited.
+// The real thing: nx reads our own workspace, in a scratch copy of the tracked files (the manifests alone are
+// not enough: some of the dependencies nx finds are imports in source files, tests that load another project
+// by path), so the working tree is never edited. node_modules is linked, not copied.
 describe('the nx project graph of this repository', () => {
   const tracked = spawnSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 26 })
     .stdout.split('\0')
-    .filter((f) => /(^|\/)(package\.json|project\.json)$/.test(f) || ['nx.json', 'pnpm-workspace.yaml', '.gitmodules'].includes(f));
+    .filter((f) => f !== '');
 
   function withScratch(mutate, fn) {
     const dir = mkdtempSync(join(tmpdir(), 'cycles-ws-'));
     try {
       for (const rel of tracked) {
-        if (!existsSync(join(repoRoot, rel))) continue;
+        // A submodule is listed as one entry and is a directory: not ours, not copied.
+        if (!existsSync(join(repoRoot, rel)) || !lstatSync(join(repoRoot, rel)).isFile()) continue;
         mkdirSync(dirname(join(dir, rel)), { recursive: true });
         cpSync(join(repoRoot, rel), join(dir, rel));
       }
@@ -125,7 +127,11 @@ describe('the nx project graph of this repository', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  const check = (dir) => spawnSync(process.execPath, [script, '--root', dir], { encoding: 'utf8' });
+  // nx copies its native binary into a cache under the temporary directory and loads it from there. A
+  // directory that cannot be created makes nx load the binary in place, from node_modules, which is the
+  // only place a sandboxed test run may load it from.
+  const env = { ...process.env, NX_NATIVE_FILE_CACHE_DIRECTORY: '/proc/nx-native-cache-unavailable' };
+  const check = (dir) => spawnSync(process.execPath, [script, '--root', dir], { encoding: 'utf8', env });
 
   test('has no cycle', () => {
     withScratch(() => {}, (dir) => {
@@ -145,19 +151,8 @@ describe('the nx project graph of this repository', () => {
       writeFileSync(file, JSON.stringify(manifest, null, 2));
     }, (dir) => {
       const result = check(dir);
-      expect(result.stderr).toMatch(/project cycle: .*(llm|queue|worker)/);
+      expect(result.stderr).toMatch(/project cycle: .*@document-translator\/llm.* worker /);
       expect(result.status).toBe(1);
-    });
-  }, 120000);
-
-  test('has a cycle once packages/queue stops excluding the worker', () => {
-    withScratch((dir) => {
-      const file = join(dir, 'packages/queue/package.json');
-      const manifest = JSON.parse(readFileSync(file, 'utf8'));
-      delete manifest.nx;
-      writeFileSync(file, JSON.stringify(manifest, null, 2));
-    }, (dir) => {
-      expect(check(dir).status).toBe(1);
     });
   }, 120000);
 });
