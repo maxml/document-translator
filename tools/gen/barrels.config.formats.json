@@ -1,0 +1,10 @@
+{
+  "conventions": [
+    {
+      "id": "format-adapters",
+      "pattern": "packages/formats/src/adapters/{id}/index.ts",
+      "output": "packages/formats/src/generated/adapters.ts",
+      "name": "formatAdapters"
+    }
+  ]
+}
