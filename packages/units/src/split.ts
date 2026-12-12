@@ -27,8 +27,9 @@ const TERMINATORS = new Set(['.', '!', '?', String.fromCodePoint(0x2026), String
 const CJK_TERMINATORS = new Set([0x3002, 0xff01, 0xff1f].map((c) => String.fromCodePoint(c)));
 /** Closing punctuation by Unicode property, not by list: General_Category Pe (close punctuation) or Pf (final quote). */
 const CLOSING = /^(?:\p{Pe}|\p{Pf})$/u;
-/** Straight quotes close only when an earlier quote of the same kind in the same sentence is still open. */
+/** Straight quotes close only when an earlier quote of the same kind in the block is still open. */
 const STRAIGHT_QUOTES = new Set(['"', "'"]);
+const LETTER = /^\p{L}/u;
 const DIGIT = /^\p{Nd}$/u;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -78,41 +79,42 @@ class BlockCutter {
   private readonly atoms: Atom[];
   private readonly textOf: (a: Atom) => string;
 
+  /** Per atom: true when it is a straight quote that closes one opened earlier in the block. Computed once, left to right. */
+  private readonly straightCloses: boolean[];
+
   constructor(block: Block, atoms: Atom[], private readonly maxChars: number) {
     this.atoms = atoms;
     this.textOf = (a) => block.text.slice(a.start, a.end);
+    this.straightCloses = this.classifyStraightQuotes();
   }
 
-  /** True when atom j is closing punctuation: a Pe or Pf code point, or a straight quote that closes an open one in its sentence. */
+  /**
+   * Straight quotes of each kind (" and ' separately) alternate opening, closing, opening... over the whole block, so the state
+   * survives sentence boundaries and nesting. A ' between two letters is an apostrophe, not a quote.
+   */
+  private classifyStraightQuotes(): boolean[] {
+    const seen = new Map<string, number>();
+    return this.atoms.map((atom, i) => {
+      if (atom.span >= 0 || atom.space) return false;
+      const mark = this.textOf(atom);
+      if (!STRAIGHT_QUOTES.has(mark)) return false;
+      if (mark === "'" && this.isLetter(i - 1) && this.isLetter(i + 1)) return false;
+      const before = seen.get(mark) ?? 0;
+      seen.set(mark, before + 1);
+      return before % 2 === 1;
+    });
+  }
+
+  private isLetter(i: number): boolean {
+    const atom = this.atoms[i];
+    return atom !== undefined && atom.span < 0 && LETTER.test(this.textOf(atom));
+  }
+
+  /** True when atom j is closing punctuation: a Pe or Pf code point, or a straight quote that closes an open one. */
   private closes(j: number): boolean {
     const atom = this.atoms[j];
     if (!atom || atom.span >= 0 || atom.space) return false;
-    const mark = this.textOf(atom);
-    if (CLOSING.test(mark)) return true;
-    if (!STRAIGHT_QUOTES.has(mark)) return false;
-    let quotes = 0;
-    let content = false;
-    for (let k = j - 1; k >= 0; k--) {
-      const a = this.atoms[k]!;
-      if (a.space) continue;
-      if (a.span >= 0) {
-        content = true;
-        continue;
-      }
-      const t = this.textOf(a);
-      const next = this.atoms[k + 1];
-      const ends = CJK_TERMINATORS.has(t) || (TERMINATORS.has(t) && next !== undefined && next.space);
-      // Terminators right before the quote belong to the sentence it closes; any earlier one starts the sentence.
-      if (TERMINATORS.has(t) || CJK_TERMINATORS.has(t)) {
-        if (content && ends) break;
-        if (!content) continue;
-      }
-      if (t === mark) {
-        quotes++;
-        content = true;
-      } else if (!CLOSING.test(t)) content = true;
-    }
-    return quotes % 2 === 1;
+    return CLOSING.test(this.textOf(atom)) || this.straightCloses[j] === true;
   }
 
   /** True when the boundary before atom i ends a sentence: a terminator (and closers), then whitespace, then more text. */
