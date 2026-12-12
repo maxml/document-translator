@@ -140,12 +140,13 @@ export function scanNumbers(text: string, convention: NumberConvention | undefin
     while (isDigit(text[j])) j++;
     // A leading decimal (`.5`, `,5`): the decimal separator right before the digits, itself not after a letter or digit.
     const separator = text[i - 1];
-    const leading =
-      (convention === undefined ? separator === '.' || separator === ',' : separator === convention.decimal) && !(i >= 2 && LETTER_OR_DIGIT.test(text[i - 2]!));
+    // In every locale the separator belongs to the token's raw text, so a copied spelling is one token on both sides;
+    // only the convention's own decimal separator gives it a numeric value, any other is kept as written.
+    const leading = (separator === '.' || separator === ',') && !(i >= 2 && LETTER_OR_DIGIT.test(text[i - 2]!));
     if (leading) {
       if (!signed) start = i - 1;
       const fraction = text.slice(i, j).replace(/0+$/, '');
-      const value = convention === undefined ? text.slice(i - 1, j) : fraction === '' ? '0' : `0.${fraction}`;
+      const value = convention === undefined || separator !== convention.decimal ? text.slice(i - 1, j) : fraction === '' ? '0' : `0.${fraction}`;
       found.push({ value: sign + value, raw: text.slice(start, j), start, end: j });
       i = j;
       continue;

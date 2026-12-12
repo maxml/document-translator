@@ -228,6 +228,21 @@ describe('a sign is part of the number across every prefix: currency, decimal se
     expect(ok('Balance: $-10.00.', `${uk('Balans: ')}$-10,00.`)).toBe(true);
   });
 
+  it('accepts a leading-decimal spelling copied unchanged, signed or not, and still refuses a changed one', () => {
+    const L = 'L';
+    expect(ok(`Use .5 ${L}.`, `${uk('Vizmit')} .5 ${L}.`)).toBe(true);
+    expect(ok(`Use -.5 ${L}.`, `${uk('Vizmit')} -.5 ${L}.`)).toBe(true);
+    expect(ok(`${uk('Vizmit')} ,5 ${L}.`, `Use ,5 ${L}.`, ['uk', 'en'])).toBe(true);
+    expect(ok(`${uk('Vizmit')} -,5 ${L}.`, `Use -,5 ${L}.`, ['uk', 'en'])).toBe(true);
+    expect(ok(`Use .5 ${L}.`, `${uk('Vizmit')} ,5 ${L}.`)).toBe(true);
+    expect(ok(`Use .5 ${L}.`, `${uk('Vizmit')} 0,5 ${L}.`)).toBe(true);
+    expect(ok(`Use .5 ${L}.`, `${uk('Vizmit')} .6 ${L}.`)).toBe(false);
+    expect(ok(`Use .5 ${L}.`, `${uk('Vizmit')} 5 ${L}.`)).toBe(false);
+    expect(ok(`Use -.5 ${L}.`, `${uk('Vizmit')} .5 ${L}.`)).toBe(false);
+    expect(ok(`${uk('Vizmit')} ,5 ${L}.`, `Use ,6 ${L}.`, ['uk', 'en'])).toBe(false);
+    expect(ok(`${uk('Vizmit')} ,5 ${L}.`, `Use 5 ${L}.`, ['uk', 'en'])).toBe(false);
+  });
+
   it('keeps a hyphen directly after a letter or digit as a hyphen, not a sign', () => {
     expect(ok('Range 10-20 and ISO-9001 and x-5.', `${uk('Diapazon')} 10-20 ${uk('i')} ISO-9001 ${uk('i')} x-5.`)).toBe(true);
     expect(ok('Range 10-20 items.', `${uk('Diapazon')} 10-30 ${uk('elementiv.')}`)).toBe(false);
