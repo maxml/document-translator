@@ -9,9 +9,10 @@ services:
     restart: unless-stopped
     environment:
       # The engine does not notice a client that went away. It ends a process that worked longer than this many seconds
-      # on one request and starts a new one, so nothing it was asked outlives the caller's wait: keep it at least
+      # on one request and starts a new one, so nothing it was asked outlives the caller's wait. The value is the
+      # ENGINE_WORK_LIMIT_S the worker and the API read too, and they refuse to start when it is not at least
       # ENGINE_BACKOFF_S + 3 below ENGINE_TIMEOUT_S. The image's own value is 2400.
-      LT_TIMEOUT: '50'
+      LT_TIMEOUT: '${ENGINE_WORK_LIMIT_S:-50}'
     networks:
       - engine-internal
     labels:
