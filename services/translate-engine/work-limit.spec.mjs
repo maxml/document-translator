@@ -22,6 +22,13 @@ describe('the engine ends its own work before the worker stops waiting for it', 
     expect(service.environment.LT_TIMEOUT).toBe(`\${ENGINE_WORK_LIMIT_S:-${setting('ENGINE_WORK_LIMIT_S')}}`);
   });
 
+  it('the worker and the API pass the same interpolation, with the same default, so they never read another value', () => {
+    for (const file of ['compose/worker.yml', 'compose/api.yml']) {
+      const [svc] = Object.values(parse(read(file)).services);
+      expect(svc.environment.ENGINE_WORK_LIMIT_S).toBe(`\${ENGINE_WORK_LIMIT_S:-${setting('ENGINE_WORK_LIMIT_S')}}`);
+    }
+  });
+
   it('leaves a slow machine five times the longest string measured (1,819 characters in 9.2 s)', () => {
     expect(setting('ENGINE_WORK_LIMIT_S')).toBeGreaterThanOrEqual(5 * 9.2);
   });
