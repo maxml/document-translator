@@ -105,6 +105,19 @@ describe('a job that gives no progress number (a PDF)', () => {
     expect(document.body.textContent ?? '').not.toContain('%');
   });
 
+  it('with a growing total (percent null, 5 of 8 then 9 of 12) counts what is done and never claims the total', async () => {
+    script(
+      job({ state: 'running', percent: null, units: { done: 5, dead: 0, total: 8 } }),
+      job({ state: 'running', percent: null, units: { done: 9, dead: 0, total: 12 } }),
+    );
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    expect(await screen.findByText('5 parts translated so far.')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    expect(await screen.findByText('9 parts translated so far.')).toBeInTheDocument();
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/of 8|of 12|%/);
+  });
+
   it('shows the number as soon as the service gives one', async () => {
     script(job({ state: 'running', percent: 35, units: { done: 7, dead: 0, total: 20 } }));
     renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);

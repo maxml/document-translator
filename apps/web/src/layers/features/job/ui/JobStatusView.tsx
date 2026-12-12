@@ -10,9 +10,10 @@ import { useJobPolling } from '../model/useJobPolling';
 
 function progressText(status: JobStatus): string {
   const { done, total } = status.units;
-  return total === 0
-    ? 'The service is working on the document.'
-    : `${done} of ${total} parts translated.`;
+  if (total === 0) return 'The service is working on the document.';
+  // No percent means the total is not final (it grows while the document is read): count what is done, no "of".
+  if (status.percent === null) return `${done} ${done === 1 ? 'part' : 'parts'} translated so far.`;
+  return `${done} of ${total} parts translated.`;
 }
 
 // The name of a language as the form shows it ("English"), falling back to the code the service sent.
