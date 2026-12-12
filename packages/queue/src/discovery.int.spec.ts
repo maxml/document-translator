@@ -11,7 +11,9 @@ const STARTUP = 'apps/worker/src/zz-fixture/startup.ts';
 const KIND = 'chat-turn';
 const tempRoots: string[] = [];
 let env: any;
-jest.setTimeout(30_000);
+// Each case loads the worker from source and starts it against a database; on a loaded machine (load 48 here)
+// that took longer than 30 s and failed the first two cases. 120 s is the package's own testTimeout.
+jest.setTimeout(120_000);
 
 function handlerSource(kind: string, name: string): string {
   return `export const kind = '${kind}'; export const deadline = 30; export async function handle(held: any, signal: any) { (globalThis as any).__dt021.push({ what: 'handle', name: '${name}', held, signal }); }`;

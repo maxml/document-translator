@@ -120,8 +120,10 @@ function cyclePath(edges, component) {
   }
 }
 
+// The entry file of the installed nx, run with the node that runs this script. The shell shim in
+// node_modules/.bin is not used: a sandboxed run executes it with node, which cannot read a shell script.
 function nxBinary(root) {
-  const bin = join(root, 'node_modules', '.bin', 'nx');
+  const bin = join(root, 'node_modules', 'nx', 'dist', 'bin', 'nx.js');
   return existsSync(bin) ? bin : null;
 }
 
@@ -132,13 +134,15 @@ export function readNxGraph(root) {
   const dir = mkdtempSync(join(tmpdir(), 'nx-graph-'));
   try {
     const file = join(dir, 'graph.json');
-    const run = spawnSync(bin, ['graph', `--file=${file}`], {
+    const run = spawnSync(process.execPath, [bin, 'graph', `--file=${file}`], {
       cwd: root,
       encoding: 'utf8',
-      env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true', NX_WORKSPACE_DATA_DIRECTORY: join(dir, 'data') },
+      env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' },
     });
     if (run.status !== 0 || !existsSync(file)) {
-      throw new Error(`nx graph failed (exit ${run.status}): ${(run.stderr || run.stdout || '').trim().split('\n').slice(-5).join(' | ')}`);
+      // The first lines carry the reason; the last lines of a stack trace only say where it was thrown.
+      const lines = (run.stderr || run.stdout || '').trim().split('\n').filter((l) => l.trim() !== '');
+      throw new Error(`nx graph failed (exit ${run.status}${run.error ? `, ${run.error.message}` : ''}): ${lines.slice(0, 12).join(' | ')}`);
     }
     return JSON.parse(readFileSync(file, 'utf8'));
   } finally {
