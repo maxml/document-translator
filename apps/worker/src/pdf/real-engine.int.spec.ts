@@ -59,6 +59,20 @@ const FORWARDER = [
   '    threading.Thread(target=pipe, args=(upstream, client), daemon=True).start()',
 ].join('\n');
 
+/** The translate engine image, when it is present locally: the test then asks it, through the real bridge, instead of a stub. */
+const TRANSLATE_IMAGE = 'translate-engine-offline-test:latest';
+function hasTranslateImage(): boolean {
+  try { execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', TRANSLATE_IMAGE], { stdio: 'ignore' }); return true; } catch { return false; }
+}
+const NUMBER = /\d+(?:[.,   ]\d+)*/g;
+/** Numbers of a text with their separators removed, so that 4.5 and 4,5, or 100,000 and 100 000, compare equal. */
+function numbersOf(text: string): string[] {
+  return (text.match(NUMBER) ?? []).map((n) => n.replace(/[.,   ]/g, '')).sort();
+}
+function emailsOf(text: string): string[] {
+  return (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).sort();
+}
+
 function docker(...args: string[]): string {
   const started = Date.now();
   const out = execFileSync('docker', args, { encoding: 'utf8', timeout: 90_000 }).trim();
@@ -88,6 +102,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
   let deps: TranslateDeps;
   let engineCalls = 0;
   let baseUrl = '';
+  let realTranslator = false;
+  let translatorUrl = '';
 
   beforeAll(async () => {
     // eslint-disable-next-line no-console
@@ -98,25 +114,48 @@ maybe('a text PDF through the real engine image on an internal network', () => {
       engineCalls++;
       return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q) } };
     });
+    // eslint-disable-next-line no-console
+    console.log('step: docker');
+    const suffix = randomUUID().slice(0, 8);
+    const network = docker('network', 'create', '--internal', `pdf-w2-${suffix}`);
+    created.push(['network', network]);
+    let engineUrl = stub.url;
+    if (realTranslator) {
+      const translator = docker('run', '-d', '--network', network, TRANSLATE_IMAGE);
+      created.push(['container', translator]);
+      const translatorIp = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', translator);
+      const relay = docker(
+        'run', '-d', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--pids-limit', '64', '--memory', '128m',
+        '-p', '127.0.0.1::9000', '-e', `FORWARD_TO=${translatorIp}:5000`, '--entrypoint', 'python', IMAGE, '-c', FORWARDER,
+      );
+      created.push(['container', relay]);
+      docker('network', 'connect', network, relay);
+      engineUrl = `http://${docker('port', relay, '9000/tcp').split('\n')[0]!.replace(/^0\.0\.0\.0/, '127.0.0.1')}`;
+      translatorUrl = engineUrl;
+      let up = false;
+      for (let i = 0; i < 240 && !up; i++) {
+        try { up = (await fetch(`${engineUrl}/health`, { signal: AbortSignal.timeout(2000) })).ok; } catch { /* models still loading */ }
+        if (!up) await sleep(1000);
+      }
+      if (!up) throw new Error('the translate engine did not answer /health within four minutes');
+    }
     plans = createPlans({ databaseUrl: env.db.appUrl });
-    startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.1', LENGTH_RATIO_CEILING: '20', LOW_CONFIDENCE_SHARE: '0.2' });
+    realTranslator = hasTranslateImage();
+    // With the real translate engine the product's default thresholds apply; the stub echoes a prefix and needs loose ones.
+    if (realTranslator) startThresholds({});
+    else startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.1', LENGTH_RATIO_CEILING: '20', LOW_CONFIDENCE_SHARE: '0.2' });
     const uploadStore = await createFileStore(roomyOptions(await makeRoot()));
     const resultStore = await createFileStore(roomyOptions(await makeRoot()));
     deps = registerTranslateStages({
       db: env.app, queue: env.queue,
       memo: createMemo({ db: env.app, leaseMs: 75_000, pollIntervalMs: 100 }),
-      engine: createEngineAdapter({ baseUrl: stub.url, imageDigest: DEFAULT_DIGEST, modelsChecksum: DEFAULT_MODELS_CHECKSUM, timeoutMs: 30_000, retries: 0 }),
+      engine: createEngineAdapter({ baseUrl: engineUrl, imageDigest: DEFAULT_DIGEST, modelsChecksum: DEFAULT_MODELS_CHECKSUM, timeoutMs: 30_000, retries: 0 }),
       store: uploadStore, resultStore, deadlines: env.deadlines,
       identity: { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate test' },
       capMicros: 1_000_000, lowConfidenceShare: 0.2,
     });
     work = mkdtempSync(path.join(tmpdir(), 'pdf-real-'));
 
-    // eslint-disable-next-line no-console
-    console.log('step: docker');
-    const suffix = randomUUID().slice(0, 8);
-    const network = docker('network', 'create', '--internal', `pdf-w2-${suffix}`);
-    created.push(['network', network]);
     const gateway = docker('network', 'inspect', '--format', '{{(index .IPAM.Config 0).Gateway}}', network);
     bridge = createBridgeServer(() => deps, 280_000);
     await new Promise<void>((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, gateway, () => resolve()); });
@@ -214,10 +253,22 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     // The translated file, so that a person can open it: the log is the only thing a test run leaves behind.
     // eslint-disable-next-line no-console
     console.log(`REAL-PDF-B64-BEGIN\n${output.toString('base64')}\nREAL-PDF-B64-END`);
+    const job = (await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0];
+    const stored = (await env.admin.query("SELECT payload FROM job_events WHERE job_id = $1 AND kind = 'output_stored'", [jobId])).rows;
+    const sourceText = execFileSync('pdftotext', ['-enc', 'UTF-8', inFile, '-'], { encoding: 'utf8' });
+    const lostNumbers = [...new Set(numbersOf(sourceText))].filter((n) => !numbersOf(text).includes(n));
+    const lostEmails = emailsOf(sourceText).filter((e) => !emailsOf(text).includes(e));
+    // eslint-disable-next-line no-console
+    console.log(`REAL-QUALITY translator=${realTranslator ? 'real' : 'stub'} low_confidence=${job.low_confidence} low_confidence_count=${job.low_confidence_count} output_stored=${JSON.stringify(stored)} lost_numbers=${JSON.stringify(lostNumbers)} lost_emails=${JSON.stringify(lostEmails)}`);
     expect(row).toEqual({ state: 'succeeded', error_code: null });
     expect(pages).toBe(inPages);
     expect(cyrillic).toBeGreaterThan(20);
-    expect(engineCalls).toBeGreaterThan(0);
+    expect(lostNumbers).toEqual([]);
+    expect(lostEmails).toEqual([]);
+    // A list of language names is what the engine makes of a line it cannot translate: it must never reach the output.
+    expect(text).not.toMatch(/Français|Deutsch|English,/);
+    if (realTranslator) expect(translatorUrl).not.toBe('');
+    else expect(engineCalls).toBeGreaterThan(0);
   }, 600_000);
 
   test('the bad fixtures end with their own codes in the real engine', async () => {
