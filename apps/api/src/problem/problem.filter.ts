@@ -50,7 +50,7 @@ function classify(exception: unknown): Classified {
     (exception.name === 'IntakeError' || exception.name === 'FormatError') &&
     typeof (exception as { code?: unknown }).code === 'string'
   ) {
-    return { code: (exception as { code: string }).code, detail: exception.message };
+    return { code: (exception as unknown as { code: string }).code, detail: exception.message };
   }
   // Expected operational refusals of the storage and engine packages keep their catalogue code and status. Their own
   // message is not shown: it may name a path or an address, so the detail is the catalogue's.
@@ -58,9 +58,9 @@ function classify(exception: unknown): Classified {
     exception instanceof Error &&
     (exception.name === 'StorageError' || exception.name === 'EngineError') &&
     typeof (exception as { code?: unknown }).code === 'string' &&
-    describeError((exception as { code: string }).code) !== undefined
+    describeError((exception as unknown as { code: string }).code) !== undefined
   ) {
-    return { code: (exception as { code: string }).code };
+    return { code: (exception as unknown as { code: string }).code };
   }
   if (exception instanceof AuthError) {
     return {

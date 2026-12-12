@@ -188,7 +188,10 @@ Package: worker
 
 Package: @document-translator/accepted-translation
 
-No dependencies.
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
 
 ## packages/auth
 
@@ -244,6 +247,7 @@ Package: @document-translator/engine
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @types/jest | ^30.0.0 | development |
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
@@ -256,6 +260,7 @@ Package: @document-translator/formats
 | Package | Version | Kind |
 | --- | --- | --- |
 | @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @swc/jest | 0.2.39 | development |
 | @types/jest | ^30.0.0 | development |
 | @types/node | 26.6.11 | development |

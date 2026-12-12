@@ -647,7 +647,14 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
-  packages/accepted-translation: {}
+  packages/accepted-translation:
+    dependencies:
+      '@document-translator/config':
+        specifier: workspace:^1.0.0
+        version: link:../config
+      '@document-translator/document-model':
+        specifier: workspace:^1.0.0
+        version: link:../document-model
 
   packages/auth:
     dependencies:
@@ -726,6 +733,10 @@ importers:
   packages/document-model: {}
 
   packages/engine:
+    dependencies:
+      '@document-translator/shared-types':
+        specifier: workspace:^1.0.0
+        version: link:../shared-types
     devDependencies:
       '@types/jest':
         specifier: ^30.0.0
@@ -745,6 +756,9 @@ importers:
       '@document-translator/document-model':
         specifier: workspace:^1.0.0
         version: link:../document-model
+      '@document-translator/shared-types':
+        specifier: workspace:^1.0.0
+        version: link:../shared-types
     devDependencies:
       '@swc/jest':
         specifier: 0.2.39

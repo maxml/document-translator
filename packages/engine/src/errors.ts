@@ -1,4 +1,4 @@
-import { engineErrors } from '../../shared-types/src/errors/engine';
+import { engineErrors } from '@document-translator/shared-types/errors/engine';
 
 export type EngineErrorCode = keyof typeof engineErrors;
 
