@@ -40,7 +40,9 @@ describe('A1 kill', () => {
       expect(gone.signal).toBe('SIGKILL');
       const event = await other.waitEvent(
         (e) => e.ev === 'HANDLE' && e.itemId === itemId && e.retry === round,
-        bound + 15_000,
+        // Wait far past the bound so a slow refetch is caught by the delay assertion below
+        // (the behaviour), not by this wait timing out.
+        bound * 10 + 15_000,
       );
       const delay = event.at - t0;
       expect(delay).toBeLessThanOrEqual(bound + TOLERANCE_MS);
