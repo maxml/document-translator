@@ -255,6 +255,23 @@ describe('numbers match by an exact maximum matching', () => {
     expect(ok(review.source, review.target.replace('0.234', '0,235'))).toBe(false);
   });
 
+  it('finishes the worst 150-character unit under 200 ms: 25 copied multi-token spellings, faithful and corrupted', () => {
+    const source = '0.234 '.repeat(25).trim();
+    expect(source.length).toBeLessThanOrEqual(150);
+    const head = uk('Tsina: ');
+    const faithful = `${head}${source}`;
+    const oneChanged = `${head}${[...Array(24).fill('0.234'), '0.235'].join(' ')}`;
+    const oneDropped = `${head}${Array(24).fill('0.234').join(' ')}`;
+    const oneLocalized = `${head}${[...Array(24).fill('0.234'), '0,234'].join(' ')}`;
+    const started = Date.now();
+    expect(ok(source, faithful)).toBe(true);
+    expect(ok(source, oneLocalized)).toBe(true);
+    expect(ok(source, oneChanged)).toBe(false);
+    expect(ok(source, oneDropped)).toBe(false);
+    expect(ok(source, `${head}${Array(26).fill('0.234').join(' ')}`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(200);
+  });
+
   it('finishes a 200-number document under 200 ms, faithful and corrupted', () => {
     const wholes = Array.from({ length: 100 }, (_, k) => String(1000 + k));
     const decimals = Array.from({ length: 100 }, (_, k) => `${k + 1}.5`);

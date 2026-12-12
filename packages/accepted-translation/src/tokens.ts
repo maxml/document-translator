@@ -365,110 +365,51 @@ function claimsOf(s: NumberToken, targetText: string, target: readonly NumberTok
 }
 
 /**
- * The maximum assignment of one claim per source number (or none) with pairwise disjoint token sets. Numbers that
- * share no target token are solved separately.
+ * The maximum assignment of one claim per source number (or none) with pairwise disjoint token sets, in polynomial
+ * time whatever the input: the multi-token copied spellings are fixed first by one deterministic pass, so the rest
+ * is a bipartite matching.
  */
 function bestAssignment(options: readonly number[][][]): Array<number[] | undefined> {
-  const result: Array<number[] | undefined> = options.map(() => undefined);
-  // Group the source numbers that can claim a common target token.
-  const parent = options.map((_, index) => index);
-  const find = (x: number): number => {
-    while (parent[x] !== x) {
-      parent[x] = parent[parent[x]!]!;
-      x = parent[x]!;
-    }
-    return x;
-  };
-  const owner = new Map<number, number>();
-  options.forEach((claims, index) => {
+  // Step 1, deterministic: a copied spelling that spans several target tokens (`0.234` read as `0` and `234`)
+  // becomes one composite target unit. Longest first, then leftmost; a candidate that overlaps a chosen one is dropped.
+  const candidates = new Map<string, number[]>();
+  for (const claims of options) for (const claim of claims) if (claim.length > 1) candidates.set(claim.join(','), claim);
+  const composites = new Map<number, number[]>();
+  const inComposite = new Set<number>();
+  for (const claim of [...candidates.values()].sort((a, b) => b.length - a.length || a[0]! - b[0]!)) {
+    if (claim.some((token) => inComposite.has(token))) continue;
+    composites.set(claim[0]!, claim);
+    for (const token of claim) inComposite.add(token);
+  }
+  // Step 2: a bipartite graph source number -> unit (a composite, or a single token outside every composite),
+  // and a maximum matching by augmenting paths (Kuhn), exact and polynomial.
+  const edges = options.map((claims) => {
+    const units = new Set<number>();
     for (const claim of claims) {
-      for (const token of claim) {
-        const other = owner.get(token);
-        if (other === undefined) owner.set(token, index);
-        else parent[find(index)] = find(other);
+      if (claim.length === 1) {
+        if (!inComposite.has(claim[0]!)) units.add(claim[0]!);
+      } else if (composites.get(claim[0]!)?.join(',') === claim.join(',')) units.add(claim[0]!);
+    }
+    return [...units];
+  });
+  const holder = new Map<number, number>();
+  const augment = (s: number, seen: Set<number>): boolean => {
+    for (const unit of edges[s]!) {
+      if (seen.has(unit)) continue;
+      seen.add(unit);
+      const current = holder.get(unit);
+      if (current === undefined || augment(current, seen)) {
+        holder.set(unit, s);
+        return true;
       }
     }
+    return false;
+  };
+  edges.forEach((_, s) => {
+    augment(s, new Set());
   });
-  const groups = new Map<number, number[]>();
-  options.forEach((_, index) => {
-    const root = find(index);
-    groups.set(root, [...(groups.get(root) ?? []), index]);
-  });
-  for (const members of groups.values()) {
-    const solved = solveGroup(members, options);
-    members.forEach((index, k) => {
-      result[index] = solved[k];
-    });
-  }
+  const result: Array<number[] | undefined> = options.map(() => undefined);
+  for (const [unit, s] of holder) result[s] = composites.get(unit) ?? [unit];
   return result;
 }
 
-/**
- * Exact maximum matching of one group. A claim of one target token is an edge of a bipartite graph between source
- * numbers and target tokens, solved by augmenting paths (Kuhn), which is exact. A copied spelling that spans several
- * target tokens (`0.234` read as `0` and `234`) takes all of them, so those are chosen by an exhaustive search over
- * the few numbers that have one; identical numbers are tried in non-decreasing order so that permutations of equal
- * numbers are not explored. There is no node cap and no partial result: the answer is a maximum.
- */
-function solveGroup(members: readonly number[], options: readonly number[][][]): Array<number[] | undefined> {
-  const compound = members.map((_, k) => k).filter((k) => options[members[k]!]!.some((claim) => claim.length > 1));
-  const rawKey = (k: number): string => JSON.stringify(options[members[k]!]);
-  let best: Array<number[] | undefined> = members.map(() => undefined);
-  let bestCount = -1;
-  const chosen: Array<number[] | undefined> = members.map(() => undefined);
-  const used = new Set<number>();
-
-  const finish = (): void => {
-    const rest = members.map((_, k) => k).filter((k) => chosen[k] === undefined);
-    // Kuhn: every remaining number to one free single-token claim.
-    const owner = new Map<number, number>();
-    const take = (k: number, seen: Set<number>): boolean => {
-      for (const claim of options[members[k]!]!) {
-        if (claim.length !== 1) continue;
-        const token = claim[0]!;
-        if (used.has(token) || seen.has(token)) continue;
-        seen.add(token);
-        const holder = owner.get(token);
-        if (holder === undefined || take(holder, seen)) {
-          owner.set(token, k);
-          return true;
-        }
-      }
-      return false;
-    };
-    for (const k of rest) take(k, new Set());
-    const total = chosen.filter((c) => c !== undefined).length + owner.size;
-    if (total > bestCount) {
-      bestCount = total;
-      best = members.map((_, k) => chosen[k]);
-      for (const [token, k] of owner) best[k] = [token];
-    }
-  };
-
-  const search = (c: number, lowest: Map<string, number>): void => {
-    if (bestCount === members.length) return;
-    if (c === compound.length) {
-      finish();
-      return;
-    }
-    const k = compound[c]!;
-    const claims = options[members[k]!]!;
-    const key = rawKey(k);
-    // Equal numbers are tried as: picks in non-decreasing claim order first, then skips (-2 marks a skip).
-    const previous = lowest.get(key) ?? -1;
-    if (previous !== -2) {
-      for (let n = Math.max(previous, 0); n < claims.length; n++) {
-        const claim = claims[n]!;
-        if (claim.length < 2 || claim.some((token) => used.has(token))) continue;
-        for (const token of claim) used.add(token);
-        chosen[k] = claim;
-        search(c + 1, new Map(lowest).set(key, n));
-        chosen[k] = undefined;
-        for (const token of claim) used.delete(token);
-      }
-    }
-    search(c + 1, new Map(lowest).set(key, -2));
-  };
-  search(0, new Map());
-  return best;
-}
