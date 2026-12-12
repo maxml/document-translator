@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse, parseAllDocuments } from 'yaml';
+import { checkDockerfiles } from './dockerfiles.mjs';
 
 const DEP_SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const MANIFEST_SECTIONS = [...DEP_SECTIONS, 'peerDependencies'];
@@ -328,6 +329,7 @@ async function main() {
   const manifests = checkProjects(root, listProjects(root, workspace));
   const forbiddenQueues = checkQueues(root, manifests, lock);
   checkCompose(root);
+  for (const p of checkDockerfiles(root)) bad(p.subject, p.message);
   const queueOption = forbiddenQueues.length
     ? `queue option: on (${forbiddenQueues.join(', ')})`
     : 'queue option: off';
