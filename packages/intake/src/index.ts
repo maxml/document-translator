@@ -1,15 +1,15 @@
 // Public surface of the intake package: the one function both doors call to turn an uploaded file into a job.
 //   const intake = createIntake({ db, queue, store, plans, deadlines, languages });
 //   const { jobId, uploadId, created } = await intake.intakeFile(account, { stream, declaredName, targetLanguage, idempotencyKey });
-// Order: the account is not blocked; the file is read within the server ceiling, is not empty, has a known type, fits the
-// plan's size limit and is read into a Document; the languages are on the engine's list; the bytes are stored; then one
+// Order: the account is not blocked; the file is read within the server ceiling and is not empty; a key already used is
+// answered at once (same request: its ids, else idempotency_conflict) with no other dependency; otherwise the file has a
+// known type, fits the plan's size limit and is read into a Document; the languages are on the engine's list; the bytes are stored; then one
 // READ COMMITTED transaction admits the job (plan limit on translations at once) and writes the upload, the job with its
 // limits and deadline, the document and the first queue item. Any refusal leaves no file, no job and no queue item.
 import type { Readable } from 'node:stream';
 import { assertNotBlocked, replayOf, submitTranslation } from './submit';
 import type { SubmitDeps, SubmittedJob, TranslationRequest } from './submit';
 import { contentSha256, readUpload, releaseBytes } from './release/gate';
-import type { ReleasedFile } from './release/gate';
 import { readOutput, readStatus } from './read';
 import type { JobOutput, JobStatus } from './read';
 
@@ -58,20 +58,16 @@ export function createIntake(deps: IntakeDeps): Intake {
         ...(input.declaredType ? { declaredType: input.declaredType } : {}),
       };
       const bytes = await readUpload({ ceilingBytes }, gateInput);
-      let released: ReleasedFile;
-      try {
-        released = await releaseBytes({ plans: deps.plans }, account.accountId, gateInput, bytes);
-      } catch (error) {
-        // A refusal of a new file (the plan's size above all) must not hide a job this key already created.
-        let committed: SubmittedJob | undefined;
-        try {
-          committed = await replayOf(deps.db, account.accountId, { sha256: contentSha256(bytes) }, input, input.idempotencyKey);
-        } catch {
-          // no usable lookup: the refusal stands
-        }
-        if (committed !== undefined) return committed;
-        throw error;
+      // Phase 1, identity: a key already used is answered from the bytes and the key alone (a job with the same content
+      // and languages: its ids; anything else: idempotency_conflict). No plan, language, engine or store call is made,
+      // so none of them can hang, fail or hide the answer.
+      if (typeof input.idempotencyKey === 'string' && input.idempotencyKey.length > 0) {
+        const earlier = await replayOf(deps.db, account.accountId, { sha256: contentSha256(bytes) }, input, input.idempotencyKey);
+        if (earlier !== undefined) return earlier;
       }
+      // Phase 2, admission of a new job: plan size before parsing, languages, storage, then the transaction, which
+      // rechecks the key against a request that committed meanwhile.
+      const released = await releaseBytes({ plans: deps.plans }, account.accountId, gateInput, bytes);
       return submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
     },
     getStatus: (account, jobId) => readStatus(deps.db, account.accountId, jobId),

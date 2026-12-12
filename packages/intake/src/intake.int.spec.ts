@@ -553,6 +553,58 @@ describe('a matching request that fails admission after the early lookup resolve
   });
 });
 
+describe('a key already used is resolved from the bytes and the key alone, before any admission dependency', () => {
+  const small = '# Hello\n';
+
+  test('after a downgrade, changed content or languages under the key are idempotency_conflict, not a size refusal', async () => {
+    const account = await newAccount();
+    const key = 'k1';
+    const first = await send(account, { idempotencyKey: key }, small);
+    await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
+    const before = await counts(account.accountId);
+    // 101 bytes do not fit the tiny plan (100), and the content differs from the accepted one
+    expect(await refused(send(account, { idempotencyKey: key }, Buffer.alloc(101, 'a')))).toBe('idempotency_conflict');
+    // the accepted body is itself above the tiny plan here; only the language pair differs
+    const bigKey = 'k2';
+    await env.admin.query("UPDATE accounts SET plan_name = 'free' WHERE id = $1", [account.accountId]);
+    const second = await send(account, { idempotencyKey: bigKey });
+    await env.admin.query("UPDATE accounts SET plan_name = 'tiny' WHERE id = $1", [account.accountId]);
+    expect(await refused(send(account, { idempotencyKey: bigKey, targetLanguage: 'de' }))).toBe('idempotency_conflict');
+    // identical requests still return the original ids
+    expect(await send(account, { idempotencyKey: key }, small)).toEqual({ jobId: first.jobId, uploadId: first.uploadId, created: false });
+    expect(await send(account, { idempotencyKey: bigKey })).toEqual({ jobId: second.jobId, uploadId: second.uploadId, created: false });
+    const after = await counts(account.accountId);
+    expect(after.jobs - before.jobs).toBe(1);
+  });
+
+  test('an identical retry returns the original ids while the plan reader never answers, with no plan, language or store call', async () => {
+    const account = await newAccount();
+    const key = randomUUID();
+    const first = await send(account, { idempotencyKey: key }, small);
+    let planCalls = 0;
+    let languageCalls = 0;
+    let putCalls = 0;
+    const counting = Object.create(store) as typeof store;
+    counting.put = async (k, source, options) => {
+      putCalls += 1;
+      return store.put(k, source, options);
+    };
+    const hanging = createIntake({
+      db: env.app,
+      queue: env.queue,
+      store: counting,
+      plans: { limitsFor: () => { planCalls += 1; return new Promise(() => undefined); } },
+      deadlines: env.deadlines,
+      languages: async () => { languageCalls += 1; return LANGUAGES(); },
+    });
+    const result = await hanging.intakeFile(account, {
+      stream: Readable.from(Buffer.from(small)), declaredName: 'README.md', targetLanguage: 'uk', sourceLanguage: 'en', idempotencyKey: key,
+    });
+    expect(result).toEqual({ jobId: first.jobId, uploadId: first.uploadId, created: false });
+    expect({ planCalls, languageCalls, putCalls }).toEqual({ planCalls: 0, languageCalls: 0, putCalls: 0 });
+  }, 5000);
+});
+
 describe('the plan size is checked on the streamed bytes before the file is parsed', () => {
   test('an over-plan body that is also invalid for the parser gets the size refusal', async () => {
     const account = await newAccount('tiny');
