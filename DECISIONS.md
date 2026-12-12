@@ -278,6 +278,20 @@ The entry gate of DT-002 does not exist yet. Until it does, the files of this ti
 
 The lockfile gained the `packages/ui` importer, which the new workspace package needs. It is outside the paths this ticket owns and is its own commit.
 
+### The engine stand-in is a dependency-free container that takes the engine's name
+
+The stand-in is one Node file in a `node:24-alpine` image, pinned by digest like the other Node images. It answers `GET /health`, `GET /languages`, `GET /spec`, `POST /translate` and `POST /detect` with the language list and the software version of the stub engine, and answers a translation with the input behind the marker `[stand-in <target>] `. The same input and target always give the same output. A translation waits 2 ms per 100 characters of input (at most 2 s), because the adapter contract test aborts a large request 20 ms after it started and a stand-in that answers every size at once would finish first.
+
+The compose override `compose/overrides/engine-stand-in.yml` adds the service under the network alias `translate-engine`, so `TRANSLATE_ENGINE_URL` is unchanged, and puts the real engine in the profile `real-engine`, so it does not start. The stand-in publishes no port and sits on `engine-internal` only; the control routes under `/_stand-in/` are therefore reachable from the services on that network and from nowhere else. The control routes are not authenticated: the network is the only protection, which is why the override never maps a port.
+
+A failure is scripted with `POST /_stand-in/script` (a status from 400 to 599 with an optional `Retry-After`, a hung response, or a delay, each for a number of matching requests). Scripts live in memory and are lost when the stand-in restarts.
+
+The request log is a file of JSON lines on the volume `engine-stand-in-data`. It survives a restart of the container; a line cut off by a kill is dropped when the file is read. Every engine route is logged, including the health probes, so a reader that counts translations filters with `?path=/translate`. A request body is stored only when it is at most 4096 characters long.
+
+The adapter contract test is the test file of the engine package, run unchanged. Its jest config replaces the one module that starts the real engine with a module that builds and starts the stand-in container, so a change of the contract that the stand-in does not follow turns the run red.
+
+The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API.
+
 ### One role per document, kept apart by a check
 
 Each project document answers one kind of question: the rules for agents, the brief, the patterns, the technology list, the architecture onboarding, the contracts, the decision records, the index, and the digest. `node tools/docs/check.mjs` fails when one starts doing another's job: a memory file that carries a status word, an index with a narrative paragraph or a command block, a rules file that copies the routing table, a README section on architecture or decisions that grows into the essay. The thresholds and word lists are in `tools/docs/roles.json`, so a limit is one line to change and one line to remove in a test of the check. `pnpm run check:product` runs it through `tools/docs/product-check.mjs`.

@@ -1,0 +1,34 @@
+# Replaces the translation engine with the stand-in. Use it as
+# `docker compose -f docker-compose.yml -f compose/overrides/engine-stand-in.yml up`.
+# Paths in an override are relative to the directory of the first file (the repository root).
+# The default stack never contains it. The stand-in joins engine-internal under the engine's own name, so
+# TRANSLATE_ENGINE_URL stays unchanged; it publishes no port, so its control routes are reachable only
+# from the services on that internal network.
+services:
+  translate-engine:
+    profiles: [real-engine]
+  engine-stand-in:
+    build:
+      context: services/engine-stand-in
+    restart: unless-stopped
+    networks:
+      engine-internal:
+        aliases:
+          - translate-engine
+    volumes:
+      - engine-stand-in-data:/data
+    labels:
+      health.probe: 'http://translate-engine:5000/health'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5000/_stand-in/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  engine-stand-in-data: {}

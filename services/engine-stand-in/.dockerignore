@@ -1,0 +1,4 @@
+contract
+*.spec.mjs
+jest.config.cjs
+contract.sh
