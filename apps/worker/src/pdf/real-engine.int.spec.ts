@@ -31,7 +31,11 @@ const FIXTURES = path.resolve(__dirname, '../../../../tools/probes/pdf-engine/fi
 const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
 
 function docker(...args: string[]): string {
-  return execFileSync('docker', args, { encoding: 'utf8' }).trim();
+  const started = Date.now();
+  const out = execFileSync('docker', args, { encoding: 'utf8', timeout: 90_000 }).trim();
+  // eslint-disable-next-line no-console
+  console.log(`docker ${args.slice(0, 2).join(' ')} ${Date.now() - started} ms`);
+  return out;
 }
 function hasImage(): boolean {
   try { docker('image', 'inspect', '--format', '{{.Id}}', IMAGE); return true; } catch { return false; }
@@ -57,6 +61,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
   let baseUrl = '';
 
   beforeAll(async () => {
+    // eslint-disable-next-line no-console
+    console.log('step: queue env');
     env = await setupQueueEnv({ kinds: ['pdf-run', 'prepare', 'unit', 'finalize'] });
     stub = await startStubEngine();
     stub.on('POST /translate', (request: any) => {
@@ -77,6 +83,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     });
     work = mkdtempSync(path.join(tmpdir(), 'pdf-real-'));
 
+    // eslint-disable-next-line no-console
+    console.log('step: docker');
     const suffix = randomUUID().slice(0, 8);
     const network = docker('network', 'create', '--internal', `pdf-w2-${suffix}`);
     created.push(['network', network]);
@@ -151,7 +159,7 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     writeFileSync(inFile, input);
     const inPages = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [inFile], { encoding: 'utf8' }))![1]);
     const text = execFileSync('pdftotext', ['-enc', 'UTF-8', file, '-'], { encoding: 'utf8' });
-    const cyrillic = (text.match(/[Ѐ-ӿ]/g) ?? []).length;
+    const cyrillic = [...text].filter((ch) => ch.codePointAt(0)! >= 0x400 && ch.codePointAt(0)! <= 0x4ff).length;
     // eslint-disable-next-line no-console
     console.log(`REAL-RUN job=${jobId} state=${row.state} seconds=${seconds} in_pages=${inPages} out_pages=${pages} engine_calls=${engineCalls} cyrillic_letters=${cyrillic} bytes=${output.length}`);
     expect(row).toEqual({ state: 'succeeded', error_code: null });
