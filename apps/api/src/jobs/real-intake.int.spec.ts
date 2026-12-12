@@ -35,18 +35,20 @@ describe('the create route over the real intake package', () => {
     expect(await status.json()).toMatchObject({ id: jobId, state: 'received', source_language: 'en', source_language_origin: 'user' });
   });
 
-  test('a job created without a source language reads back with none and no origin', async () => {
-    const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'de', sourceLanguage: '' });
-    expect(res.status).toBe(202);
-    const body = await (await get(`/jobs/${res.json.id}`)).json();
-    expect([body.source_language, body.source_language_origin]).toEqual([null, null]);
+  test('a request without a source language is refused as source_language_required and creates nothing', async () => {
+    for (const fields of [{ targetLanguage: 'de' }, { targetLanguage: 'de', sourceLanguage: '' }]) {
+      const before = { counts: await s.counts(), files: await s.storedFiles() };
+      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), fields);
+      expect([res.status, res.json.code]).toEqual([400, 'source_language_required']);
+      expect({ counts: await s.counts(), files: await s.storedFiles() }).toEqual(before);
+    }
   });
 
   test('a retry with the same key and the same file answers the same job and makes no second row, file or queue item', async () => {
     const key = randomUUID();
-    const first = await s.post({ name: 'README.md', content: README + 'retry\n' }, key, { targetLanguage: 'de' });
+    const first = await s.post({ name: 'README.md', content: README + 'retry\n' }, key, { targetLanguage: 'de', sourceLanguage: 'en' });
     const afterFirst = { counts: await s.counts(), files: (await s.storedFiles()).length };
-    const second = await s.post({ name: 'README.md', content: README + 'retry\n' }, key, { targetLanguage: 'de' });
+    const second = await s.post({ name: 'README.md', content: README + 'retry\n' }, key, { targetLanguage: 'de', sourceLanguage: 'en' });
     expect(first.status).toBe(202);
     expect(second.status).toBe(202);
     expect(second.json).toEqual(first.json);
@@ -68,7 +70,7 @@ describe('the create route over the real intake package', () => {
   });
 
   test.each([
-    ['an unknown target language', { name: 'README.md', content: README }, { targetLanguage: 'xx' }, 422, 'unsupported_language'],
+    ['an unknown target language', { name: 'README.md', content: README }, { targetLanguage: 'xx', sourceLanguage: 'en' }, 422, 'unsupported_language'],
     ['the same source and target language', { name: 'README.md', content: README }, { targetLanguage: 'uk', sourceLanguage: 'uk' }, 422, 'same_language'],
     ['an empty file', { name: 'README.md', content: '' }, { targetLanguage: 'uk' }, 400, 'empty_file'],
     ['a file of a type no one reads', { name: 'notes.docx', content: 'PK' }, { targetLanguage: 'uk' }, 415, 'unsupported_type'],
@@ -98,10 +100,10 @@ describe('the create route over the real intake package', () => {
     await s.env.admin.query("UPDATE accounts SET plan_name = 'free' WHERE id = $1", [s.accountId]);
     const { rows } = await s.env.admin.query("SELECT count(*)::int AS n FROM jobs WHERE account_id = $1 AND state IN ('received','checking','queued','running')", [s.accountId]);
     for (let i = rows[0].n; i < 2; i += 1) {
-      expect((await s.post({ name: 'README.md', content: README + `free ${i}\n` }, randomUUID(), { targetLanguage: 'uk' })).status).toBe(202);
+      expect((await s.post({ name: 'README.md', content: README + `free ${i}\n` }, randomUUID(), { targetLanguage: 'uk', sourceLanguage: 'en' })).status).toBe(202);
     }
     const before = { counts: await s.counts(), files: await s.storedFiles() };
-    const res = await s.post({ name: 'README.md', content: README + 'one more\n' }, randomUUID(), { targetLanguage: 'uk' });
+    const res = await s.post({ name: 'README.md', content: README + 'one more\n' }, randomUUID(), { targetLanguage: 'uk', sourceLanguage: 'en' });
     expect(res.status).toBe(429);
     expect(res.json.code).toBe('translations_at_once_limit');
     expect(res.json.detail).toContain('2');
@@ -117,7 +119,7 @@ describe('operational refusals of the real dependencies keep their catalogue sta
       },
     });
     try {
-      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk' });
+      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk', sourceLanguage: 'en' });
       expect([res.status, res.json.code]).toEqual([503, 'engine_unavailable']);
       expect(JSON.stringify(res.json)).not.toContain('10.1.2.3');
       expect(await s.counts()).toEqual({ jobs: 0, uploads: 0, documents: 0, queue: 0 });
@@ -131,7 +133,7 @@ describe('operational refusals of the real dependencies keep their catalogue sta
       storeOptions: { freeSpaceFloorBytes: 1, volumeSpace: async () => ({ freeBytes: 0, totalBytes: 1e9 }) },
     });
     try {
-      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk' });
+      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk', sourceLanguage: 'en' });
       expect([res.status, res.json.code]).toEqual([507, 'storage_full']);
       expect(await s.counts()).toEqual({ jobs: 0, uploads: 0, documents: 0, queue: 0 });
       expect(await s.storedFiles()).toEqual([]);
