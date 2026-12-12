@@ -1,5 +1,5 @@
 import { acceptTranslation, startThresholds } from '@document-translator/accepted-translation';
-import { Budget, withSlot } from './repair';
+import { Budget, engineLimits, withSlot } from './repair';
 
 const UK = (...codes: number[]): string => String.fromCodePoint(...codes);
 
@@ -36,6 +36,10 @@ describe('the answer check on a whole string and on a sentence of it', () => {
 });
 
 describe('the limit on engine calls of the sentence path', () => {
+  it('is two calls at once', () => {
+    expect(engineLimits.parallel).toBe(2);
+  });
+
   it('lets two calls run at once and queues the rest', async () => {
     const slots = new Budget({ runBudgetMs: 0, stringBudgetMs: 0, pathBudgetMs: 0, parallel: 2 });
     let running = 0;

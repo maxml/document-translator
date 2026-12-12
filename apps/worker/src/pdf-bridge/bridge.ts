@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { acceptTranslation } from '@document-translator/accepted-translation';
 import { reserve, settle } from '@document-translator/ledger';
 import { readRecord } from '@document-translator/improve';
 import type { Claim, MemoRequest } from '@document-translator/memo';
@@ -7,6 +5,7 @@ import type { AcceptResult, TranslateDeps } from '@document-translator/translate
 import { runRegistry } from '../pdf/registry';
 import type { RegisteredRun } from '../pdf/registry';
 import { Budget, engineLimits, isStale, repairString, withSlot } from './repair';
+import { checkAnswer, placeholdersMatch, subjectOf } from './answer-check';
 import { respace } from './spacing';
 import type { RepairOutcome } from './repair';
 import { translateBySentence } from './sentences';
@@ -21,18 +20,7 @@ const engineSlots = new Budget(engineLimits);
 /** The error code a settled engine call carries when its answer was refused and the string kept its source text. */
 export const KEPT_SOURCE = 'kept_source';
 
-const PLACEHOLDER =/\{v\d+\}/g;
-
-/** Placeholders in equal placeholders out: the same `{vN}` tokens with the same counts. */
-export function placeholdersMatch(source: string, answer: string): boolean {
-  const count = (text: string): string => [...(text.match(PLACEHOLDER) ?? [])].sort().join(',');
-  return count(source) === count(answer);
-}
-
-/** The string is identified by its text within its job: the ledger subject is derived from the text. */
-export function subjectOf(text: string): string {
-  return `pdf-${createHash('sha256').update(text).digest('hex').slice(0, 32)}`;
-}
+export { placeholdersMatch, subjectOf };
 
 async function isActiveAttempt(deps: TranslateDeps, run: RegisteredRun): Promise<boolean> {
   const rows = (await deps.db.$queryRaw`
@@ -52,14 +40,7 @@ function finish(run: RegisteredRun, text: string, answer: string, notFull: boole
 
 /** The answer check of the Markdown path, and the placeholders of the whole string. */
 function checkOf(run: RegisteredRun, text: string): (candidate: string) => AcceptResult {
-  return (candidate) => {
-    const verdict = acceptTranslation({
-      block: { id: subjectOf(text), text, protectedSpans: [], translatable: true },
-      language: run.target, sourceLanguage: run.source, text: candidate,
-    });
-    if (!verdict.ok) return { ok: false, reason: verdict.reason };
-    return placeholdersMatch(text, candidate) ? { ok: true } : { ok: false, reason: 'placeholders_changed' };
-  };
+  return (candidate) => checkAnswer(run, text, candidate);
 }
 
 /**
@@ -85,11 +66,7 @@ async function repair(
         return 'status' in answer ? null : respace(sentence, answer.text);
       },
       // Per sentence, and for the joined text against the whole string: the check of the Markdown path on the source it is given.
-      accept: (source, answer) =>
-        placeholdersMatch(source, answer) && acceptTranslation({
-          block: { id: subjectOf(source), text: source, protectedSpans: [], translatable: true },
-          language: run.target, sourceLanguage: run.source, text: answer,
-        }).ok,
+      accept: (source, answer) => checkAnswer(run, source, answer).ok,
       bySentence: translateBySentence,
     },
   }, startedAt);
@@ -245,16 +222,11 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     }
     // The engine drops the space beside a placeholder; the source says where it was.
     const engineText = respace(text, answer.text);
-    const verdict = acceptTranslation({
-      block: { id: subjectId, text, protectedSpans: [], translatable: true },
-      language: run.target,
-      sourceLanguage: run.source,
-      text: engineText,
-    });
+    const verdict = checkAnswer(run, text, engineText);
     const settleSuccess = (tx: Parameters<typeof settle>[0]) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
-    if (!verdict.ok || !placeholdersMatch(text, engineText)) {
+    if (!verdict.ok) {
       // The call was made and paid for, but a refused answer is never stored in the memo: the engine keeps the source.
-      return await refused(engineText, verdict.ok ? 'placeholders_changed' : verdict.reason);
+      return await refused(engineText, verdict.reason);
     }
     await deps.queue.fencedWrite(run.held, async (tx) => {
       await settleSuccess(tx);

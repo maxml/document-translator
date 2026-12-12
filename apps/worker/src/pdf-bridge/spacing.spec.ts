@@ -1,5 +1,9 @@
 import { respace } from './spacing';
 
+// Ukrainian words, written as code points (product rule: non-Latin text is not typed into the sources).
+const SECONDS = String.fromCodePoint(0x441, 0x435, 0x43a, 0x443, 0x43d, 0x434, 0x438);
+const MORE = String.fromCodePoint(0x431, 0x456, 0x43b, 0x44c, 0x448, 0x435);
+
 describe('the space beside a placeholder', () => {
   it('comes back after the placeholder when the source had it', () => {
     expect(respace('more than {v1} seconds', 'more than {v1}seconds')).toBe('more than {v1} seconds');
@@ -41,7 +45,13 @@ describe('the space beside a placeholder', () => {
     expect(respace('more than {v1} seconds', once)).toBe(once);
   });
 
+  it('restores the spaces of the strings seen in a live run', () => {
+    expect(respace('Workers take {v1} minutes per job on average.', 'Workers take{v1} minutes per job on average.')).toBe('Workers take {v1} minutes per job on average.');
+    expect(respace('In {v1} of the runs the delay stayed low.', 'In {v1}of the runs the delay stayed low.')).toBe('In {v1} of the runs the delay stayed low.');
+    expect(respace('longer than {v1} seconds', `dovshe {v1}${SECONDS}`)).toBe(`dovshe {v1} ${SECONDS}`);
+  });
+
   it('works with Cyrillic letters', () => {
-    expect(respace('over {v1} seconds', 'bilьше {v1}секунди')).toBe('bilьше {v1} секунди');
+    expect(respace('over {v1} seconds', `${MORE} {v1}${SECONDS}`)).toBe(`${MORE} {v1} ${SECONDS}`);
   });
 });
