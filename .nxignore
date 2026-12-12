@@ -1,0 +1,4 @@
+# Git submodules are other people's code with their own build, tests and dependency cycles. Nx reads their
+# package.json files as projects, so `pnpm typecheck`, `pnpm build` and `pnpm test` would run them too.
+tools/archify/
+vendor/
