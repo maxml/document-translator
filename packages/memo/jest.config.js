@@ -20,7 +20,7 @@ module.exports = {
     '^@document-translator/ledger$': path.join(src('ledger'), 'index.ts'),
     '^@document-translator/queue$': path.join(src('queue'), 'index.ts'),
   },
-  globalSetup: path.join(src('db'), '../bin/jest-global-setup.js'),
+  globalSetup: path.join(__dirname, 'test/global-setup.js'),
   globalTeardown: path.join(src('db'), '../test/global-teardown.js'),
   testTimeout: 120000,
   clearMocks: true,
