@@ -22,7 +22,7 @@ export function generateDocument(seed: number, opts: { timed?: boolean; translat
   const rand = rng(seed);
   const int = (n: number): number => Math.floor(rand() * n);
   const str = (max: number): string => Array.from({ length: int(max) }, () => ALPHABET[int(ALPHABET.length)]).join('');
-  const count = int(12);
+  const count = 1 + int(12);
   let clock = 0;
   const blocks: BlockInput[] = [];
   for (let i = 0; i < count; i++) {

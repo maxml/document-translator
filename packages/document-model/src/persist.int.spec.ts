@@ -60,8 +60,13 @@ describe('stored document', () => {
   it('a stored document reloads with the same blocks in the same order', async () => {
     let doc = readMarkdown(MD);
     for (const b of doc.blocks) if (b.translatable) doc = attachTranslation(doc, b.id, 'uk', `UK ${b.text}`);
-    const timed = generateDocument(7, { timed: true, translated: true });
-    expect(timed.blocks.length).toBeGreaterThan(0);
+    let timed = generateDocument(7, { timed: true, translated: true });
+    for (let seed = 8; !timed.blocks.some((b) => b.timing) || !timed.blocks.some((b) => Object.keys(b.translations).length); seed++) {
+      timed = generateDocument(seed, { timed: true, translated: true });
+    }
+    expect(timed.blocks.some((b) => b.timing)).toBe(true);
+    expect(timed.blocks.some((b) => Object.keys(b.translations).length > 0)).toBe(true);
+    expect(doc.blocks.map((b) => b.kind)).toEqual(['heading', 'paragraph', 'list_item', 'list_item', 'code']);
     for (const original of [doc, timed, generateDocument(3), generateDocument(11, { timed: true })]) {
       const loaded = loadInNewProcess(await store(original));
       expect(loaded.blocks.map((b) => b.id)).toEqual(original.blocks.map((b) => b.id));
