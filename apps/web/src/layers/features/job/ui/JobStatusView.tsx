@@ -73,12 +73,18 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
   ];
   return (
     <Stack gap="large">
-      <Alert severity="success" title="Your translation is ready">
-        {view.keptNotice === null
-          ? 'Download the translated file below.'
-          : 'Download the translated file below. It is not complete: some parts of the text stayed in the source language, as the warning says.'}
-      </Alert>
-      {status.low_confidence ? (
+      {view.nothingTranslated ? (
+        <Alert severity="warning" title="Nothing was translated">
+          {view.keptNotice} You can still download that file, but it is not a translation.
+        </Alert>
+      ) : (
+        <Alert severity="success" title="Your translation is ready">
+          {view.keptNotice === null
+            ? 'Download the translated file below.'
+            : 'Download the translated file below. It is not complete: some parts of the text stayed in the source language, as the warning says.'}
+        </Alert>
+      )}
+      {view.nothingTranslated ? null : status.low_confidence ? (
         <Alert severity="warning" title="The translation has low confidence">
           {view.keptNotice ?? 'Some parts of the text may be translated less accurately.'} Read the result before you rely on it.
         </Alert>
@@ -89,8 +95,12 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
       ) : null}
       {download.isError ? <FailureAlert error={download.error} /> : null}
       <Stack align="start">
-        <Button loading={download.isPending} onClick={() => download.mutate()}>
-          Download translated file
+        <Button
+          variant={view.nothingTranslated ? 'secondary' : 'primary'}
+          loading={download.isPending}
+          onClick={() => download.mutate()}
+        >
+          {view.nothingTranslated ? 'Download the original text as a file' : 'Download translated file'}
         </Button>
       </Stack>
       <Table
