@@ -141,8 +141,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     }
     plans = createPlans({ databaseUrl: env.db.appUrl });
     realTranslator = hasTranslateImage();
-    // With the real translate engine the product's default thresholds apply; the stub echoes a prefix and needs loose ones.
-    if (realTranslator) startThresholds({});
+    // With the real translate engine the values of .env.example apply; the stub echoes a prefix and needs loose ones.
+    if (realTranslator) startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.6', LENGTH_RATIO_CEILING: '1.6', LOW_CONFIDENCE_SHARE: '0.2' });
     else startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.1', LENGTH_RATIO_CEILING: '20', LOW_CONFIDENCE_SHARE: '0.2' });
     const uploadStore = await createFileStore(roomyOptions(await makeRoot()));
     const resultStore = await createFileStore(roomyOptions(await makeRoot()));
