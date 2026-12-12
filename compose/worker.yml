@@ -20,12 +20,12 @@ services:
     environment:
       NODE_ENV: development
       PORT: '4100'
-      PDF_ENGINE_URL: http://pdf-engine:8090
-      PDF_BRIDGE_HOST: ${PDF_NETWORK_WORKER_ADDRESS:-10.88.88.2}
-      PDF_BRIDGE_PORT: '8091'
       # OPENAI_API_KEY, LLM_MODEL and LLM_JOB_CAP_MICROS come from env_file above: the key from the untracked .env, empty
       # in .env.example. An empty key means no model call is made: the machine translation stands and flagged units are
       # marked as skipped.
+      PDF_ENGINE_URL: http://pdf-engine:8090
+      PDF_BRIDGE_HOST: ${PDF_NETWORK_WORKER_ADDRESS:-10.88.88.2}
+      PDF_BRIDGE_PORT: '8091'
     volumes:
       - uploaded_files:/data/uploads
       - produced_files:/data/results

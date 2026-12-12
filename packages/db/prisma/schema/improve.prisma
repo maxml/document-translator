@@ -14,7 +14,8 @@ model ImproveTurn {
 
 model Improvement {
   jobId        String   @map("job_id") @db.Uuid
-  unitId       String   @map("unit_id") @db.Uuid
+  subjectId    String   @map("subject_id")
+  unitId       String?  @map("unit_id") @db.Uuid
   reason       String
   engineText   String   @map("engine_text")
   outcome      String
@@ -23,6 +24,6 @@ model Improvement {
   turns        Int      @default(0)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  @@id([jobId, unitId], map: "improvements_pkey")
+  @@id([jobId, subjectId], map: "improvements_pkey")
   @@map("improvements")
 }

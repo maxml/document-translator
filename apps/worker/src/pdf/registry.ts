@@ -17,11 +17,24 @@ export interface RegisteredRun {
   asked: Set<string>;
   /** Strings answered with their source text on purpose (a refused translation): by text, so a repeat is not asked again. */
   retained: Set<string>;
+  /**
+   * Strings answered with a text other than the engine's accepted answer (the source text, a sentence-by-sentence
+   * translation, or a model repair), by source text: a repeat of the string gets the same answer, never a new ask.
+   * A string that is in `retained` and has a text here was not fully translated.
+   */
+  answers: Map<string, string>;
+  /** The strings of the run in the order they were first asked, and the text each was finally answered with. */
+  order: string[];
+  results: Map<string, string>;
+  /** When the first model repair of the run began; the run's repair time budget counts from here. */
+  repairStartedAt: number | null;
 }
 
 /** A registry entry with nothing counted yet. */
 export function newRun(base: Pick<RegisteredRun, 'held' | 'jobId' | 'source' | 'target'>): RegisteredRun {
-  return { ...base, unresolved: new Set(), asked: new Set(), retained: new Set() };
+  return {
+    ...base, unresolved: new Set(), asked: new Set(), retained: new Set(), answers: new Map(), order: [], results: new Map(), repairStartedAt: null,
+  };
 }
 
 /**
