@@ -2,7 +2,9 @@
 import * as entry0 from '../account-settings/account-settings.module';
 import * as entry1 from '../auth/auth.module';
 import * as entry2 from '../health/health.module';
-import * as entry3 from '../users/users.module';
+import * as entry3 from '../jobs/jobs.module';
+import * as entry4 from '../uploads/uploads.module';
+import * as entry5 from '../users/users.module';
 
 export const featureModules = [
   {
@@ -21,8 +23,18 @@ export const featureModules = [
     module: entry2,
   },
   {
+    id: 'jobs',
+    path: 'apps/api/src/jobs/jobs.module.ts',
+    module: entry3,
+  },
+  {
+    id: 'uploads',
+    path: 'apps/api/src/uploads/uploads.module.ts',
+    module: entry4,
+  },
+  {
     id: 'users',
     path: 'apps/api/src/users/users.module.ts',
-    module: entry3,
+    module: entry5,
   },
 ] as const;

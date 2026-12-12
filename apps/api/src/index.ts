@@ -10,6 +10,7 @@ import { createPlans } from '@document-translator/plans';
 import { getDatabase, disconnectDatabase } from './db';
 import { buildServer, getAppMetrics } from './server';
 import { reportError } from './error-reporter';
+import { apiStartupChecks } from './generated/startup-checks';
 
 // The app's structured logger (structured, one JSON object per line). service/env/version and the
 // level resolve from the environment (SERVICE_NAME/NODE_ENV/APP_VERSION/LOG_LEVEL);
@@ -22,6 +23,11 @@ defineMessages(['listening', 'shutdown', 'fatal bootstrap error'] as const);
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
+
+  // Start-up checks of every feature run before the process listens; a failed check stops the start.
+  for (const check of apiStartupChecks) {
+    await check.module.startup({ databaseUrl: cfg.DATABASE_URL });
+  }
 
   const database = getDatabase();
   await database.connect();

@@ -1,0 +1,46 @@
+{
+  "idempotency_key_required": {
+    "message": "The Idempotency-Key header is missing.",
+    "next_step": "Send the request again with an Idempotency-Key header that holds a new unique value, and reuse the same value only when you retry the same request."
+  },
+  "idempotency_key_invalid": {
+    "message": "The Idempotency-Key header is not valid.",
+    "next_step": "Use a value of 1 to 255 printable ASCII characters, for example a random UUID."
+  },
+  "idempotency_key_reused": {
+    "message": "This Idempotency-Key was already used for a different request.",
+    "next_step": "Send the new request with a new Idempotency-Key, or repeat the original request unchanged."
+  },
+  "idempotency_key_in_use": {
+    "message": "A request with this Idempotency-Key is still being processed.",
+    "next_step": "Wait a moment and send the same request again."
+  },
+  "job_not_found": {
+    "message": "The job could not be found.",
+    "next_step": "Check the job id, and look in your list of jobs for the right one."
+  },
+  "upload_too_large": {
+    "message": "The upload is larger than the service accepts.",
+    "next_step": "Upload a smaller file, or split the document into smaller files."
+  },
+  "upload_missing": {
+    "message": "The request holds no file.",
+    "next_step": "Send the file as a multipart form field in the request."
+  },
+  "unsupported_rendition": {
+    "message": "The output cannot be produced in the requested form.",
+    "next_step": "Leave the as parameter out to get the default output, or use a form the service offers."
+  },
+  "output_not_ready": {
+    "message": "The translated file is not ready yet.",
+    "next_step": "Check the job status and download the file when the job has succeeded."
+  },
+  "intake_unavailable": {
+    "message": "The service cannot take new work right now.",
+    "next_step": "Try again in a few minutes. If it keeps happening, tell the operator."
+  },
+  "internal_error": {
+    "message": "The service failed to handle the request.",
+    "next_step": "Try again in a few minutes. If it keeps failing, give the operator the correlation id from this response."
+  }
+}

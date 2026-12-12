@@ -12,6 +12,8 @@ import type { Auth } from '@document-translator/auth';
 import type { Plans } from '@document-translator/plans';
 import { AuthErrorFilter } from './auth/auth-error.filter';
 import { ensureFirstAdminFromEnv } from './auth/first-admin';
+import multipart from '@fastify/multipart';
+import { uploadCeilingBytes } from './uploads/uploads.controller';
 
 export interface BuildServerDeps {
   database: AppDatabase;
@@ -65,6 +67,9 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
     new FastifyAdapter(fastifyLoggerOption),
     { logger: deps.logLevel === 'silent' ? false : ['error', 'warn', 'log'] },
   );
+
+  // Multipart bodies are streamed, never buffered; the file size limit stops an endless body early.
+  await app.register(multipart, { limits: { fileSize: uploadCeilingBytes(deps.env ?? process.env), files: 1 } });
 
   app.useGlobalFilters(new ReportingExceptionFilter(), new AuthErrorFilter());
 
