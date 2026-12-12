@@ -66,6 +66,13 @@ function baseUrlOf(request: CallRequest): string {
   return `${proto}://${header('host') ?? 'localhost:4000'}`;
 }
 
+function declaredTypeOf(name: string): string | undefined {
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.txt')) return 'text/plain';
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown';
+  return undefined;
+}
+
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
@@ -137,7 +144,9 @@ export class TranslatorTools {
       const started = await this.intake.submit(account, {
         stream: Readable.from([Buffer.from(input.text, 'utf8')]),
         declaredName: name,
-        declaredType: name.toLowerCase().endsWith('.txt') ? 'text/plain' : 'text/markdown',
+        // Only a name the product accepts is declared as text; any other name goes to the intake undeclared, so the
+        // intake refuses it as it refuses the same name sent as a file.
+        declaredType: declaredTypeOf(name),
         ...language,
         idempotencyKey,
       });
