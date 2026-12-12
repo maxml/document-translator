@@ -65,8 +65,9 @@ export async function bridgeTranslate(deps: TranslateDeps, token: string | undef
   // cannot take the engine's source-text fallback for a result.
   try {
     const answer = await answerString(deps, run, text, signal);
+    // Never cleared by a later success: the engine keeps the source text of the occurrence that failed, and another
+    // occurrence of the same text cannot repair it.
     if (answer.status !== 200) run.unresolved.add(text);
-    else run.unresolved.delete(text);
     return answer;
   } catch (error) {
     run.unresolved.add(text);

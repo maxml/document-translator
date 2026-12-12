@@ -76,10 +76,16 @@ class Run:
         self.created = time.time()
         self.finished = None
         self.touched = None
+        self.reaped = False
 
     def touch(self):
-        """A worker asked about this run: it is alive and collecting, so the window restarts."""
-        self.touched = time.time()
+        """A worker asked about this run: it is alive and collecting, so the window restarts. False when the reaper has
+        already decided to remove the run: the asker must be told the run is gone."""
+        with self.lock:
+            if self.reaped:
+                return False
+            self.touched = time.time()
+            return True
 
     def idle_since(self):
         return max(self.finished or 0, self.touched or 0) or None
@@ -135,7 +141,19 @@ def text_lost(before, after):
     now = after.get("text_pages")
     if not isinstance(was, list) or not isinstance(now, list) or len(was) != len(now):
         return bool(before.get("has_text")) and not after.get("has_text")
-    return any(had and not has for had, has in zip(was, now))
+    if any(had and not has for had, has in zip(was, now)):
+        return True
+    # A page that keeps a heading and loses its body still has text: compare the amount, with a wide margin because a
+    # translation is shorter or longer than its source (a page of at least MIN_CHARS must keep MIN_SHARE of it).
+    chars_was = before.get("text_chars")
+    chars_now = after.get("text_chars")
+    if isinstance(chars_was, list) and isinstance(chars_now, list) and len(chars_was) == len(chars_now):
+        return any(a >= MIN_CHARS and b < a * MIN_SHARE for a, b in zip(chars_was, chars_now))
+    return False
+
+
+MIN_CHARS = 100
+MIN_SHARE = 0.2
 
 
 def work(run, params):
@@ -201,7 +219,7 @@ def work(run, params):
             return finish(run, "failed", "pdf_output_invalid")
         # A string the translator command could not get answered stays in its source language in an otherwise readable
         # file: such a run is not a result, and the worker may ask again.
-        failures = os.path.join(run.dir, "translator-failures")
+        failures = os.path.join(run.dir, "translator-pending")
         if os.path.isdir(failures) and os.listdir(failures):
             return finish(run, "failed", "pdf_translator_failed")
         run.output = produced
@@ -223,7 +241,23 @@ def reap_old(max_age=REAP_AGE_S):
     with RUNS_LOCK:
         old = [run.token for run in RUNS.values() if run.state != "running" and run.idle_since() is not None and time.time() - run.idle_since() > max_age]
     for token in old:
-        remove(token)
+        reap_if_idle(token, max_age)
+
+
+def reap_if_idle(token, max_age=REAP_AGE_S):
+    """Removes a finished run only if it is still unasked for. The decision and the mark that ends the run's life are
+    made under the run's own lock, the one `touch` takes, so a worker that asks in between either renews the run
+    before the decision or learns that it is gone."""
+    with RUNS_LOCK:
+        run = RUNS.get(token)
+    if run is None:
+        return False
+    with run.lock:
+        idle = run.idle_since()
+        if run.state == "running" or idle is None or time.time() - idle <= max_age:
+            return False
+        run.reaped = True
+    return remove(token)
 
 
 def reap_job(job, keep):
@@ -272,7 +306,8 @@ class Handler(BaseHTTPRequestHandler):
         run = RUNS.get(token) if token else None
         if run is None:
             return self.send(404, {"error": "unknown run"})
-        run.touch()
+        if not run.touch():
+            return self.send(404, {"error": "unknown run"})
         if url.path.endswith("/output"):
             if run.state != "done" or run.output is None:
                 return self.send(409, {"error": "no output"})

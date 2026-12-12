@@ -2,12 +2,19 @@
 
 Run: python3 -m unittest services/pdf-engine/supervisor/test_supervisor.py
 """
+import http.server
 import os
 import shutil
+import signal
+import socket
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = tempfile.mkdtemp(prefix="pdf-supervisor-test-")
@@ -62,6 +69,20 @@ class SupervisorRules(unittest.TestCase):
         os.environ.pop("STAND_IN_MODE", None)
         os.environ.pop("STAND_IN_DELAY_S", None)
 
+    def http_get(self, path):
+        """The status code of a GET against the real request handler, served on a free port for the test."""
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), supervisor.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d%s" % (server.server_address[1], path), timeout=10) as answer:
+                return answer.status
+        except urllib.error.HTTPError as error:
+            return error.code
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def slot_is_free(self):
         if supervisor.SLOTS.acquire(timeout=0):
             supervisor.SLOTS.release()
@@ -96,7 +117,8 @@ class SupervisorRules(unittest.TestCase):
         self.assertIn("slow-done", supervisor.RUNS, "a result nobody could have collected yet was removed")
         self.assertTrue(os.path.exists(run.output))
         time.sleep(1.5)
-        run.touch()  # a worker asks about the run: it is collecting, the window restarts
+        asked = self.http_get("/runs/slow-done")  # a worker asks about the run: it is collecting, the window restarts
+        self.assertEqual(asked, 200)
         time.sleep(1.0)  # 2.5 s after the end, 1.0 s after the ask
         supervisor.reap_old()
         self.assertIn("slow-done", supervisor.RUNS, "a run a worker is still asking about was removed")
@@ -113,6 +135,61 @@ class SupervisorRules(unittest.TestCase):
         mixed = new_run("mixed")
         supervisor.work(mixed, params(pdf(["First page"], [])))  # the second page has no text layer, as a scan
         self.assertEqual((mixed.state, mixed.code), ("done", None))
+
+    def test_a_run_a_worker_is_asking_about_is_not_reaped_between_the_decision_and_the_removal(self):
+        run = new_run("late-ask")
+        supervisor.work(run, params(pdf(["Hello world"])))
+        self.assertEqual(run.state, "done")
+        time.sleep(2.2)  # past the window
+        self.assertEqual(self.http_get("/runs/late-ask"), 200)  # the worker asks just before the reaper decides
+        self.assertFalse(supervisor.reap_if_idle("late-ask"), "a run that was just asked about was removed")
+        self.assertIn("late-ask", supervisor.RUNS)
+        time.sleep(2.2)
+        self.assertTrue(supervisor.reap_if_idle("late-ask"))
+        self.assertFalse(run.touch(), "a worker asking after the removal decision must be told the run is gone")
+
+    def test_a_page_that_keeps_its_heading_and_loses_its_body_is_not_a_result(self):
+        os.environ["STAND_IN_MODE"] = "keep_headings"
+        run = new_run("headings")
+        body = "A long paragraph of the document that the engine must not drop. " * 3
+        supervisor.work(run, params(pdf(["Title one", body], ["Title two", body])))
+        self.assertEqual((run.state, run.code), ("failed", "pdf_output_invalid"))
+
+    def test_a_translator_command_killed_before_it_reached_the_bridge_leaves_its_marker(self):
+        quiet = socket.socket()  # takes the connection and never answers
+        quiet.bind(("127.0.0.1", 0))
+        quiet.listen(1)
+        run_dir = tempfile.mkdtemp(prefix="cmd-", dir=WORK)
+        env = dict(os.environ, PDF_BRIDGE_URL="http://127.0.0.1:%d" % quiet.getsockname()[1], PDF_RUN_TOKEN="t", PDF_RUN_DIR=run_dir)
+        child = subprocess.Popen([sys.executable, os.path.join(HERE, "translate_cmd.py")], env=env, stdin=subprocess.PIPE, start_new_session=True)
+        try:
+            child.stdin.write(b"Hello")
+            child.stdin.close()
+            time.sleep(1.0)
+        finally:
+            os.killpg(child.pid, signal.SIGKILL)  # by the pid recorded at spawn
+            child.wait()
+            quiet.close()
+        self.assertEqual(len(os.listdir(os.path.join(run_dir, "translator-pending"))), 1)
+
+    def test_a_translator_command_that_cannot_record_its_call_does_not_make_it(self):
+        quiet = socket.socket()
+        quiet.bind(("127.0.0.1", 0))
+        quiet.listen(1)
+        quiet.settimeout(1.5)
+        blocker = os.path.join(WORK, "a-file")
+        open(blocker, "w").close()  # a run directory below a file cannot be created
+        env = dict(os.environ, PDF_BRIDGE_URL="http://127.0.0.1:%d" % quiet.getsockname()[1], PDF_RUN_TOKEN="t", PDF_RUN_DIR=os.path.join(blocker, "x"))
+        done = subprocess.run([sys.executable, os.path.join(HERE, "translate_cmd.py")], env=env, input=b"Hello", capture_output=True, timeout=20)
+        try:
+            quiet.accept()
+            reached = True
+        except socket.timeout:
+            reached = False
+        finally:
+            quiet.close()
+        self.assertEqual(done.returncode, 3)
+        self.assertFalse(reached, "the command asked the bridge without a record of the call")
 
     def test_a_string_the_translator_command_could_not_get_answered_makes_the_run_no_result(self):
         # The bridge cannot be reached: the command fails before any bridge sees the string, the engine keeps the source.

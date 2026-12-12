@@ -7,10 +7,10 @@ export interface RegisteredRun {
   source: string;
   target: string;
   /**
-   * Strings the engine asked for whose last ask the bridge could not answer (an engine failure, a stale attempt, a
-   * thrown error). The engine keeps the source text for such a string and still writes a readable PDF, so the run is
-   * not a result while this is not empty: the handler refuses to store the output and the item is delivered again. A
-   * later successful answer for the same string (the engine asks again) clears it.
+   * Strings the engine asked for that the bridge could not answer (an engine failure, a stale attempt, a thrown
+   * error). The engine keeps the source text for such an occurrence and still writes a readable PDF, so the run is not
+   * a result while this is not empty: the handler refuses to store the output and the item is delivered again. Nothing
+   * clears it inside the run, because a later answer for the same text does not repair the occurrence that failed.
    */
   unresolved: Set<string>;
   /** Every non-empty string the engine asked for: the denominator of the low-confidence share. */

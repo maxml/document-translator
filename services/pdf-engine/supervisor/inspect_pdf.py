@@ -18,7 +18,8 @@ def main(path):
             result["encrypted"] = True
             return result
         result["pages"] = document.page_count
-        result["text_pages"] = [bool(page.get_text("text").strip()) for page in document]
+        result["text_chars"] = [len(page.get_text("text").strip()) for page in document]
+        result["text_pages"] = [count > 0 for count in result["text_chars"]]
         result["has_text"] = any(result["text_pages"])
     except Exception:
         result["corrupt"] = True

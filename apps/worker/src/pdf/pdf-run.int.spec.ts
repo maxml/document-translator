@@ -22,7 +22,7 @@ import { makeRoot, removeRoots, roomyOptions } from '../../../../packages/storag
 import { bridgeTranslate } from '../pdf-bridge/bridge';
 import { createBridgeServer } from '../pdf-bridge/server';
 import { createPdfEngineClient } from './client';
-import { runRegistry } from './registry';
+import { newRun, runRegistry } from './registry';
 import { handlePdfRun } from './run';
 
 const SUPERVISOR_DIR = path.resolve(__dirname, '../../../../services/pdf-engine/supervisor');
@@ -295,7 +295,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     const held = await env.queue.fetch('pdf-run');
     engineBehavior = 'error';
     try {
-      await expect(handlePdfRun(deps, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 })).rejects.toThrow(/without a translation/);
+      await expect(handlePdfRun(deps, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 })).rejects.toThrow(/(without a translation|could not get answered)/);
     } finally {
       engineBehavior = 'prefix';
     }
@@ -374,6 +374,25 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
     expect(await outputEvent(jobId)).toMatchObject({ kept_source: 1 });
     expect((await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0]).toEqual({ low_confidence: false, low_confidence_count: 1 });
+  });
+
+  test('a string the bridge could not answer stays counted on its run, also when another occurrence of the same text is answered later', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Counted']]));
+    const held = await env.queue.fetch('pdf-run');
+    const entry = newRun({ held, jobId, source: 'en', target: 'uk' });
+    const token = `bridge-${randomUUID()}`;
+    runRegistry.add(token, entry);
+    try {
+      engineBehavior = 'error';
+      expect(await bridgeTranslate(deps, token, 'Same paragraph', AbortSignal.timeout(20_000))).toMatchObject({ status: 502 });
+      engineBehavior = 'prefix';
+      expect(await bridgeTranslate(deps, token, 'Same paragraph', AbortSignal.timeout(20_000))).toMatchObject({ status: 200 });
+      expect([...entry.unresolved]).toEqual(['Same paragraph']);
+    } finally {
+      engineBehavior = 'prefix';
+      runRegistry.remove(token);
+    }
   });
 
   test('a PDF with more pages than the limit the job was accepted under ends the job with pdf_too_many_pages', async () => {

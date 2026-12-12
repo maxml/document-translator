@@ -34,6 +34,7 @@ def inspect(path):
     result = {"pages": pages, "corrupt": pages == 0, "encrypted": False, "has_text": bool(STRING.search(data))}
     streams = STREAM.findall(data)  # one content stream per page in the fixtures
     if len(streams) == pages:
+        result["text_chars"] = [sum(len(m.group(1)) for m in STRING.finditer(stream)) for stream in streams]
         result["text_pages"] = [bool(STRING.search(stream)) for stream in streams]
     return result
 
@@ -89,6 +90,19 @@ def engine(argv):
         return 0
     if mode == "blank_output":  # a readable PDF with every page and none of the text
         out = STRING.sub(b"", data)
+    elif mode == "keep_headings":  # every page keeps its first string (a heading) and loses the rest
+        def heading(match):
+            first = [True]
+
+            def keep(m):
+                if first[0]:
+                    first[0] = False
+                    return b"(" + answers.get(m.group(1), m.group(1)) + b") Tj"
+                return b""
+
+            return STRING.sub(keep, match.group(0))
+
+        out = STREAM.sub(heading, data)
     elif mode == "drop_second_page":  # the text of every page but the second one survives
         seen = []
 
