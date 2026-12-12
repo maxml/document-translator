@@ -6,12 +6,7 @@
     "lib": ["ES2022"],
     "noEmit": true,
     "esModuleInterop": true,
-    "types": ["node", "jest"],
-    "paths": {
-      "@document-translator/document-model/unchecked": ["../document-model/src/unchecked.ts"],
-      "@document-translator/document-model": ["../document-model/src/index.ts"],
-      "@document-translator/config": ["../config/src/index.ts"]
-    }
+    "types": ["node", "jest"]
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "node_modules", "src/**/*.spec.ts"]

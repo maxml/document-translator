@@ -218,19 +218,21 @@ The endpoint takes `MCP_ALLOWED_ORIGINS` (comma-separated hostnames) for browser
 
 ## Testing guide
 
-Every package has a Docker-free unit configuration, `jest.config.js`, and the packages and applications that touch the database or the engine also have integration specs. Integration tests start a throwaway PostgreSQL 16 container (pinned by digest in `packages/testing/src/images.json`) per run and give each test file its own database, so they need Docker and nothing else. The tests never call the OpenAI API or any host outside the machine: the shared setup fails a test that opens such a connection.
+Every package has a `jest.config.js`, and it is Docker-free except in `packages/db`, `intake`, `ledger`, `llm`, `memo`, `queue` and `translate`, whose setup starts a PostgreSQL container. The packages and applications that touch the database or the engine also have integration specs. Integration tests start a throwaway PostgreSQL 16 container (pinned by digest in `packages/testing/src/images.json`) per run and give each test file its own database, so they need Docker and nothing else. The tests never call the OpenAI API or any host outside the machine: the shared setup fails a test that opens such a connection.
 
 ```
-pnpm install --frozen-lockfile
-pnpm test                                        # unit tests of every package
+pnpm install --frozen-lockfile                   # Node.js 24 (.nvmrc names 24.14.1; pnpm warns there that jsdom wants 24.15 or newer, and installs)
+pnpm build                                       # compiles every project
+pnpm typecheck                                   # types of every project
+pnpm test                                        # tests of every project; db, intake, ledger, llm, memo, queue and translate start a throwaway PostgreSQL 16 container, so Docker must run
 pnpm nx run api:test:integration                 # API integration tests (throwaway PostgreSQL 16)
-pnpm nx test translate                           # one package
+pnpm nx test worker                              # one project, no Docker
 pnpm test:tools                                  # tests of the repository tools, including the measurement command
 ```
 
 The end-to-end suites in `e2e/` start the real compose stack in a project of their own, on free host ports and a free address range for the PDF engine network, and drive it through the public API: `jest --config=e2e/jest.config.js`. `minimal` and `resilience` use the engine stand-in; `pdf` uploads `tools/probes/pdf-engine/fixtures/short.pdf` (English to Ukrainian) with the real translation engine, and checks that the result has three pages, is translated (the share of Cyrillic among its letters), keeps every number and e-mail address of the source, and that the job status reports how many strings stayed in the source language. They build images, so they take a long while and are not part of `pnpm test`.
 
-The checks that keep the repository honest: `node tools/gen/all.mjs --check` (generated files are not hand-edited), `node tools/workspace/check.mjs`, `node tools/adr/check.mjs`, `node tools/docs/check.mjs` and `pnpm check:product`. The engine stand-in has its own contract run, and `services/engine-stand-in/stack.sh` starts the stack with it and checks that it answers under the engine's name.
+The checks that keep the repository honest: `node tools/gen/all.mjs --check` (generated files are not hand-edited), `node tools/workspace/check.mjs`, `node tools/workspace/cycles.mjs` (the project graph has no cycle), `node tools/adr/check.mjs`, `node tools/docs/check.mjs` and `pnpm check:product`. The engine stand-in has its own contract run, and `services/engine-stand-in/stack.sh` starts the stack with it and checks that it answers under the engine's name.
 
 ## Walkthrough for a reviewer
 
