@@ -47,6 +47,7 @@ export async function buildTranslateDeps(input: {
       imageDigest: engine.TRANSLATE_ENGINE_IMAGE_DIGEST,
       modelsChecksum: engine.TRANSLATE_ENGINE_MODELS_CHECKSUM,
       timeoutMs: base.ENGINE_TIMEOUT_S * 1000,
+      startWindowMs: base.ENGINE_BACKOFF_S * 1000,
       retries: base.ENGINE_RETRIES,
     }),
     store: await createFileStore({ root: storage.STORAGE_UPLOAD_ROOT, ...floors }),
