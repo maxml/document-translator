@@ -208,6 +208,24 @@ function checkProject(root, path, manifest) {
   checkTypecheck(path, scripts);
 }
 
+// A project reads another project through its built declarations (dist), the same way everywhere. A tsconfig
+// `paths` entry that points at another project's source puts the same type in the program twice, once from
+// the source and once from dist through a project that imports it by name, and `tsc` then fails with two
+// types that look the same and are not assignable to each other.
+function checkTsconfigPaths(root, path) {
+  const dir = join(root, path);
+  for (const name of readdirSync(dir).filter((f) => /^tsconfig.*\.json$/.test(f)).sort()) {
+    const config = readManifest(join(dir, name), `${path}/${name}`);
+    for (const [alias, targets] of Object.entries(config?.compilerOptions?.paths ?? {})) {
+      for (const target of Array.isArray(targets) ? targets : []) {
+        if (/^(\.\.\/)+[^/]+\/src(\/|$)/.test(target)) {
+          bad(`${path}/${name}`, `paths maps ${alias} to the source of another project (${target}); resolve it through dist`);
+        }
+      }
+    }
+  }
+}
+
 function checkProjects(root, projects) {
   const manifests = new Map();
   for (const path of projects) {
@@ -215,6 +233,7 @@ function checkProjects(root, projects) {
     if (!manifest) continue;
     manifests.set(path, manifest);
     checkProject(root, path, manifest);
+    checkTsconfigPaths(root, path);
   }
   return manifests;
 }
