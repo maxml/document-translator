@@ -8,7 +8,9 @@ import type { Unit } from './unit';
 const cp = (...codes: number[]): string[] => codes.map((c) => String.fromCodePoint(c));
 const ORACLE_TERMINATORS = new Set(['.', '!', '?', ...cp(0x2026, 0x203c, 0x2047)]);
 const ORACLE_CJK_TERMINATORS = new Set(cp(0x3002, 0xff01, 0xff1f));
-const ORACLE_CLOSERS = new Set([')', ']', '}', '"', "'", ...cp(0xbb, 0x201d, 0x2019, 0x203a, 0xff09, 0x300d, 0x300f, 0x3011)]);
+/** Written separately from the splitter: close punctuation (Pe) or final quote (Pf), one code point. */
+const isPropertyCloser = (g: string): boolean => [...g].length === 1 && (/\p{Pe}/u.test(g) || /\p{Pf}/u.test(g));
+const isStraightQuote = (g: string): boolean => g === '"' || g === "'";
 const oracleSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const isSpace = (g: string): boolean => SPACE.test(g);
 
@@ -34,6 +36,24 @@ export function expectedCut(text: string, from: number, maxChars: number): { sen
   const fits = (y: number): boolean => coreLength(a, y) <= maxChars;
   if (fits(n)) return { sentenceOrWord: n === 0 ? 0 : graphemes[n - 1]!.end, min: text.length, max: text.length };
   const endOf = (b: number): number => (b < n ? graphemes[b]!.start : text.length);
+  const isTerminator = (g: string): boolean => ORACLE_TERMINATORS.has(g) || ORACLE_CJK_TERMINATORS.has(g);
+  // A straight quote closes when an odd number of its kind stands between the start of its sentence and it.
+  const closesStraight = (k: number): boolean => {
+    const quote = graphemes[k]!.text;
+    let end = k;
+    while (end > 0 && (isSpace(graphemes[end - 1]!.text) || isTerminator(graphemes[end - 1]!.text) || isPropertyCloser(graphemes[end - 1]!.text))) end--;
+    let start = end;
+    while (start > 0) {
+      const g = graphemes[start - 1]!.text;
+      if (ORACLE_CJK_TERMINATORS.has(g) || (ORACLE_TERMINATORS.has(g) && start < n && isSpace(graphemes[start]!.text))) break;
+      start--;
+    }
+    return graphemes.slice(start, end).filter((g) => g.text === quote).length % 2 === 1;
+  };
+  const isCloser = (k: number): boolean => {
+    const g = graphemes[k]!.text;
+    return isPropertyCloser(g) || (isStraightQuote(g) && closesStraight(k));
+  };
   const isSentenceEnd = (b: number): boolean => {
     if (b >= n || isSpace(graphemes[b]!.text)) return false;
     let j = b - 1;
@@ -42,11 +62,11 @@ export function expectedCut(text: string, from: number, maxChars: number): { sen
       j--;
       spaced = true;
     }
-    while (j >= a && ORACLE_CLOSERS.has(graphemes[j]!.text)) j--;
+    while (j >= a && isCloser(j)) j--;
     if (j < a) return false;
     const last = graphemes[j]!.text;
     if (spaced) return ORACLE_TERMINATORS.has(last) || ORACLE_CJK_TERMINATORS.has(last);
-    return ORACLE_CJK_TERMINATORS.has(last) && !ORACLE_CLOSERS.has(graphemes[b]!.text);
+    return ORACLE_CJK_TERMINATORS.has(last) && !isCloser(b);
   };
   const isWordStart = (b: number): boolean => b < n && b > 0 && isSpace(graphemes[b - 1]!.text) && !isSpace(graphemes[b]!.text);
   const candidates: number[] = [];

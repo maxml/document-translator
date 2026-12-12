@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { translatableBlocks } from '@document-translator/document-model';
 import { splitDocument } from './index';
 import { checkSplit } from './invariants';
-import { blockWith, documentOf, generateDocument } from './test-support';
+import { PROPERTY_CLOSERS, blockWith, documentOf, generateDocument } from './test-support';
 
 const SENTENCE = 'The quick brown fox jumps over the lazy dog today.';
 
@@ -24,6 +24,42 @@ describe('splitting', () => {
     expect(units[0]!.end).toBe(82);
     expect(units[0]!.text.endsWith(`${stop})`)).toBe(true);
     expect(units[1]!.text.startsWith(han)).toBe(true);
+  });
+
+  it('keeps a closing bracket of any kind (the review input: guillemets, angle and tortoise-shell brackets) with its sentence', () => {
+    const han = String.fromCodePoint(0x6587);
+    const stop = String.fromCodePoint(0x3002);
+    const text = `${String.fromCodePoint(0x300a)}${han.repeat(79)}${stop}${String.fromCodePoint(0x300b)}${han.repeat(100)}`;
+    const units = splitDocument(documentOf([blockWith('0', 'paragraph', [text])]), { env: {} });
+    expect(units[0]!.end).toBe(82);
+    expect(units[0]!.text.endsWith(`${stop}${String.fromCodePoint(0x300b)}`)).toBe(true);
+    expect(units[1]!.text.startsWith(han)).toBe(true);
+  });
+
+  it('keeps every Pe and Pf code point after a CJK terminator in the sentence it closes', () => {
+    const han = String.fromCodePoint(0x6587);
+    const stop = String.fromCodePoint(0x3002);
+    expect(PROPERTY_CLOSERS.length).toBeGreaterThan(80);
+    for (const closer of PROPERTY_CLOSERS) {
+      const text = `${han.repeat(79)}${stop}${closer}${han.repeat(100)}`;
+      const units = splitDocument(documentOf([blockWith('0', 'paragraph', [text])]), { env: {} });
+      expect([closer, units[0]!.end]).toEqual([closer, 80 + closer.length]);
+    }
+  });
+
+  it('sends an opening straight quote after a sentence end to the next sentence, and a closing one to the first', () => {
+    const han = String.fromCodePoint(0x6587);
+    const stop = String.fromCodePoint(0x3002);
+    for (const quote of ['"', "'"]) {
+      const opening = `${han.repeat(80)}${stop}${quote}${han.repeat(100)}${quote}`;
+      const first = splitDocument(documentOf([blockWith('0', 'paragraph', [opening])]), { env: {} });
+      expect(first[0]!.end).toBe(81);
+      expect(first[1]!.text.startsWith(quote)).toBe(true);
+      const closing = `${quote}${han.repeat(79)}${stop}${quote}${han.repeat(100)}`;
+      const second = splitDocument(documentOf([blockWith('0', 'paragraph', [closing])]), { env: {} });
+      expect(second[0]!.end).toBe(82);
+      expect(second[0]!.text.endsWith(`${stop}${quote}`)).toBe(true);
+    }
   });
 
   it('prefers a sentence end to a word start to a grapheme cut, over a document where each is possible', () => {
