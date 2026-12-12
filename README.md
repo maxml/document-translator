@@ -2,7 +2,7 @@
 
 A service that takes a document in one language and gives the same document back in another. The documents that work today are Markdown files (`.md`, `.markdown`, `.mdown`, `.mkd`) and PDF files; any other type, plain `.txt` included, is refused with `unsupported_type`. A Markdown file goes in as Markdown and comes back as Markdown, with the structure, code, links and spacing of the original and only the translatable text changed. A PDF goes in as a PDF and comes back as a PDF with the same number of pages and the layout of the original.
 
-There are two ways in, both on the same core: a REST API and an MCP endpoint for Claude Code and Cursor. You upload the file, poll the job until it succeeds, and download the result. A worker translates the document with a local machine translation engine, checks every answer, and keeps the source text for any block or string whose translation fails a check. One stage after the engine lets a language model (through the OpenAI Agents SDK) repair the Markdown units and the PDF strings that the checks flagged; it needs an OpenAI key and never runs without one.
+There are three ways in, all on the same core: a web page (http://localhost:3000), a REST API, and an MCP endpoint for Claude Code and Cursor. You upload the file, poll the job until it succeeds, and download the result. A worker translates the document with a local machine translation engine, checks every answer, and keeps the source text for any block or string whose translation fails a check. One stage after the engine lets a language model (through the OpenAI Agents SDK) repair the Markdown units and the PDF strings that the checks flagged; it needs an OpenAI key and never runs without one.
 
 This README describes what is in the repository and tested. A part that is not described here is not claimed. What was cut, and why, is in [DECISIONS.md](DECISIONS.md); how AI was used to build it is in [PROMPTS.md](PROMPTS.md).
 
@@ -29,7 +29,7 @@ One quality measure: chrF against a reference translation, computed by `node too
 ## Architecture
 
 ```
-   client (curl, any HTTP client, an MCP editor at /mcp)
+   client (web page, curl, any HTTP client, an MCP editor at /mcp)
                       |
                       v
    +-------------------------------------+
@@ -111,7 +111,7 @@ docker compose -f docker-compose.yml -f compose/overrides/engine-stand-in.yml up
 
 The override moves the real engine into the compose profile `real-engine`, so it does not start. Do not combine the two.
 
-The default stack also starts two containers that are not the translator: `web` on http://localhost:3000 and `admin` on http://localhost:3100. They are application skeletons with a health route and a start page, with no upload screen, so the way to translate is the REST API below. The API listens on http://localhost:4000 (liveness at `/healthz/live`, readiness at `/healthz/ready`). Each published port is a variable in `.env.example`; change one line when a port is busy. Several copies of the stack can run side by side with `docker compose -p <name> ...` and their own ports.
+The default stack also starts the web interface on http://localhost:3000 and an administrator skeleton on http://localhost:3100. In the web interface you register or sign in, pick a Markdown or PDF file, name its language and the target language, press Translate, follow the job on its own page (a reload or a shared link shows the same progress) and download the result; the REST API below does the same with `curl`. The administrator application is a skeleton with a health route and a start page. The API listens on http://localhost:4000 (liveness at `/healthz/live`, readiness at `/healthz/ready`). Each published port is a variable in `.env.example`; change one line when a port is busy. Several copies of the stack can run side by side with `docker compose -p <name> ...` and their own ports.
 
 ## Translate a file
 
@@ -241,7 +241,7 @@ The checks that keep the repository honest: `node tools/gen/all.mjs --check` (ge
 What can be tried today, with a Markdown file and a PDF file.
 
 1. Clone fresh with `--recurse-submodules`, copy `.env.example` to `.env`, run `docker compose up --build`.
-2. Register, sign in, upload a `.md` file and download the result with the commands above. Compare with the input: only text outside code, links and URLs changed. Do the same with a `.pdf` file (`tools/probes/pdf-engine/fixtures/short.pdf` has three pages): the result has the same number of pages, every number and address of the source is still there, and the status reports in `low_confidence_count` how many strings stayed in English.
+2. Register, sign in, upload a `.md` file and download the result, in the web interface or with the commands above. Compare with the input: only text outside code, links and URLs changed. Do the same with a `.pdf` file (`tools/probes/pdf-engine/fixtures/short.pdf` has three pages): the result has the same number of pages, every number and address of the source is still there, and the status reports in `low_confidence_count` how many strings stayed in English.
 3. Try the edge cases. An empty file, a file of an unknown type, a language the engine does not offer, the same source and target, a missing `sourceLanguage`, a missing `Idempotency-Key`, and a file over the size limit are each refused with their own code and a `next_step`, and leave no job.
 4. Send the same upload twice with the same key: the same job id comes back. Send a different file with that key: `idempotency_conflict`.
 5. Stop and start the worker while a large file is translating. Not proven for the whole stack: the queue's handling of a held item that is never finished is pinned by the kill test named above, at the level of one worker process and a database. A run of the compose stack under kills and restarts has not been completed, so nothing here claims what it shows. Try it, and report what you see.
