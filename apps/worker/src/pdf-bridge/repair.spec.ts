@@ -4,18 +4,19 @@ import type { BySentence, RepairLimits, RepairPorts } from './repair';
 
 const SOURCE = 'One sentence. Another sentence {v1}.';
 const HELD = { itemId: 'i', retryCount: 0 } as unknown as RepairPorts['held'];
-const LIMITS: RepairLimits = { runBudgetMs: 5000, stringBudgetMs: 200, parallel: 2 };
+const LIMITS: RepairLimits = { runBudgetMs: 5000, stringBudgetMs: 200, pathBudgetMs: 3000, parallel: 2 };
 
-const bySentence: BySentence = async (text, translateOne, accept) => {
+const bySentence: BySentence = async ({ text, translateOne, accept, signal }) => {
   const parts = text.split(/(?<=\.)\s+/);
   const out: string[] = [];
   const kept: string[] = [];
   for (const part of parts) {
-    const answer = await translateOne(part);
-    if (accept(part, answer)) out.push(answer);
+    if (signal.aborted) throw signal.reason;
+    const answer = await translateOne(part, signal);
+    if (answer !== null && accept(part, answer)) out.push(answer);
     else { out.push(part); kept.push(part); }
   }
-  return { text: out.join(' '), kept };
+  return { text: out.join(' '), total: parts.length, kept };
 };
 
 function ports(over: Partial<RepairPorts> = {}, limits: RepairLimits = LIMITS): RepairPorts {
@@ -26,7 +27,7 @@ function ports(over: Partial<RepairPorts> = {}, limits: RepairLimits = LIMITS): 
     placeholders: (text) => text.includes('{v1}'),
     units: async () => [],
     signal: new AbortController().signal,
-    fallback: { translateOne: async (s) => `T(${s})`, acceptSentence: (s, t) => t !== s, bySentence },
+    fallback: { translateOne: async (s) => `T(${s})`, accept: (s, t) => t !== s, bySentence },
     budget: new Budget(limits),
     ...over,
   };
@@ -121,7 +122,7 @@ describe('the repair of a refused string', () => {
   });
 
   it('counts a string that kept a sentence as not fully translated', async () => {
-    const fallback = { translateOne: async (s: string) => (s.startsWith('One') ? s : `T(${s})`), acceptSentence: (s: string, t: string) => t !== s, bySentence };
+    const fallback = { translateOne: async (s: string) => (s.startsWith('One') ? null : `T(${s})`), accept: (s: string, t: string) => t !== s, bySentence };
     const out = await repairString(ports({ fallback }), clock());
     expect(out.text).toBe('One sentence. T(Another sentence {v1}.)');
     expect(out.notFull).toBe(true);
@@ -133,7 +134,7 @@ describe('the repair of a refused string', () => {
   });
 
   it('keeps the whole source text when a placeholder is lost over the string', async () => {
-    const fallback = { translateOne: async (s: string) => s.replace('{v1}', ''), acceptSentence: () => true, bySentence };
+    const fallback = { translateOne: async (s: string) => s.replace('{v1}', ''), accept: () => true, bySentence };
     const out = await repairString(ports({ fallback }), clock());
     expect(out).toEqual({ text: SOURCE, improved: false, notFull: true });
   });
@@ -148,9 +149,27 @@ describe('the repair of a refused string', () => {
     expect(out).toEqual({ text: 'Accepted {v1}', improved: false, notFull: false });
   });
 
-  it('keeps the source text and does not throw when the sentence path throws', async () => {
-    const fallback = { translateOne: async (s: string) => s, acceptSentence: () => true, bySentence: (async () => { throw new Error('engine down'); }) as BySentence };
-    const out = await repairString(ports({ fallback }), clock());
+  it('lets an engine failure pass through the sentence path instead of calling it a fault of the text', async () => {
+    const fallback = { translateOne: async () => { throw Object.assign(new Error('engine down'), { code: 'engine_unavailable' }); }, accept: () => true, bySentence };
+    await expect(repairString(ports({ fallback }), clock())).rejects.toMatchObject({ code: 'engine_unavailable' });
+  });
+
+  it('keeps one refused sentence as source and translates the others around it', async () => {
+    const text = 'First one. Second one. Third one.';
+    const fallback = { translateOne: async (s: string) => (s.startsWith('Second') ? null : `T(${s})`), accept: (s: string, t: string) => t !== s, bySentence };
+    const out = await repairString(ports({ text, candidate: text, fallback, placeholders: () => true }), clock());
+    expect(out).toEqual({ text: 'T(First one.) Second one. T(Third one.)', improved: false, notFull: true });
+  });
+
+  it('keeps the source and counts the string when the deadline of the whole path passes', async () => {
+    const slow = { translateOne: ((_s: string, signal: AbortSignal) => new Promise((_r, reject) => signal.addEventListener('abort', () => reject(signal.reason)))) as any, accept: () => true, bySentence };
+    const out = await repairString(ports({ fallback: slow }, { ...LIMITS, pathBudgetMs: 100 }), clock());
     expect(out).toEqual({ text: SOURCE, improved: false, notFull: true });
+  });
+
+  it('passes the source language to the sentence module', async () => {
+    const seen = jest.fn(async () => ({ text: SOURCE, total: 1, kept: [] as string[] }));
+    await repairString(ports({ fallback: { translateOne: async () => null, accept: () => true, bySentence: seen as unknown as BySentence } }), clock());
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ language: 'en', text: SOURCE }));
   });
 });

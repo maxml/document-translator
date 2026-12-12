@@ -14,23 +14,31 @@ export interface RepairLimits {
   runBudgetMs: number;
   /** One string's repair, from the moment it holds a slot. */
   stringBudgetMs: number;
+  /** The whole path of one string (model, then sentences), from its start; well below the engine's 300 s. */
+  pathBudgetMs: number;
   /** Repairs of one worker at the same time. */
   parallel: number;
 }
 
-export const repairLimits: RepairLimits = { runBudgetMs: 120_000, stringBudgetMs: 60_000, parallel: 2 };
+export const repairLimits: RepairLimits = { runBudgetMs: 120_000, stringBudgetMs: 60_000, pathBudgetMs: 150_000, parallel: 2 };
 
 /** What `translateBySentence` (the pure sentence module) gives back. */
 export interface SentenceResult {
   text: string;
+  total: number;
   /** The sentences that kept their source text. */
   kept: string[];
 }
-export type BySentence = (
-  text: string,
-  translateOne: (sentence: string) => Promise<string>,
-  accept: (sentence: string, translated: string) => boolean,
-) => Promise<SentenceResult>;
+export type BySentence = (deps: {
+  text: string;
+  /** The source language of the run: it chooses how the text is cut into sentences. */
+  language: string;
+  /** null for a sentence the engine refused; a throw is an engine failure and passes through. */
+  translateOne: (sentence: string, signal: AbortSignal) => Promise<string | null>;
+  /** Called per sentence, and once more for the joined text against the whole source. */
+  accept: (source: string, answer: string) => boolean;
+  signal: AbortSignal;
+}) => Promise<SentenceResult>;
 
 export interface RepairPorts {
   /** The improvement step of the Markdown path; absent when no provider stage is wired. */
@@ -54,7 +62,11 @@ export interface RepairPorts {
   /** The caller's own signal (the engine's call going away, the bridge deadline). Its abort is never swallowed. */
   signal: AbortSignal;
   /** Sentence fallback, only used when the string was refused (not for an accepted answer that only looks untranslated). */
-  fallback: { translateOne: (sentence: string) => Promise<string>; acceptSentence: (sentence: string, translated: string) => boolean; bySentence: BySentence } | null;
+  fallback: {
+    translateOne: (sentence: string, signal: AbortSignal) => Promise<string | null>;
+    accept: (source: string, answer: string) => boolean;
+    bySentence: BySentence;
+  } | null;
   /** The run's budget and slots. */
   budget: Budget;
   now?: () => number;
@@ -143,6 +155,8 @@ async function modelRepair(ports: RepairPorts, startedAt: { value: number | null
 }
 
 export async function repairString(ports: RepairPorts, startedAt: { value: number | null }): Promise<RepairOutcome> {
+  const clock = ports.now ?? Date.now;
+  const pathEnd = clock() + ports.budget.limits.pathBudgetMs;
   const step = await modelRepair(ports, startedAt);
   if (step?.text != null && ports.check(step.text).ok) {
     return { text: step.text, improved: true, notFull: false, ...(step.inTx ? { inTx: step.inTx } : {}) };
@@ -153,12 +167,18 @@ export async function repairString(ports: RepairPorts, startedAt: { value: numbe
   if (ports.failure === null) return rest({ text: ports.candidate, improved: false, notFull: false });
   const { fallback } = ports;
   if (fallback === null) return rest({ text: ports.text, improved: false, notFull: true });
+  // One deadline for the whole path of the string: when it passes, no sentence call starts and the string keeps its source.
+  const deadline = AbortSignal.timeout(Math.max(0, pathEnd - clock()));
+  const signal = AbortSignal.any([ports.signal, deadline]);
   let result: SentenceResult;
   try {
-    result = await fallback.bySentence(ports.text, fallback.translateOne, fallback.acceptSentence);
+    result = await fallback.bySentence({ text: ports.text, language: ports.source, translateOne: fallback.translateOne, accept: fallback.accept, signal });
   } catch (error) {
     if (ports.signal.aborted || isStale(error)) throw error;
-    return rest({ text: ports.text, improved: false, notFull: true });
+    // Only the deadline of the string ends in kept source here; an engine failure (unreachable, timed out) passes through,
+    // so that it is handled as for the first call of the string and is not taken for a fault of the text.
+    if (deadline.aborted) return rest({ text: ports.text, improved: false, notFull: true });
+    throw error;
   }
   // Placeholders survive over the whole string, or the string keeps its source text altogether.
   if (!ports.placeholders(result.text)) return rest({ text: ports.text, improved: false, notFull: true });

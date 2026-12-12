@@ -75,14 +75,17 @@ async function repair(
     placeholders: (answer) => placeholdersMatch(text, answer),
     units: async () => run.order.map((sourceText, position) => ({ position, sourceText, resultText: run.results.get(sourceText) ?? null })),
     fallback: failure === null ? null : {
-      translateOne: async (sentence) => {
-        const answer = await deps.engine.translate({ text: sentence, format: 'text', source: run.source, target: run.target, requestId: run.held.itemId }, signal);
-        return 'status' in answer ? sentence : answer.text;
+      // A refusal of one sentence is null (the sentence keeps its source); anything the engine throws is a failure of the
+      // engine and goes up to the caller, as for the first call of the string.
+      translateOne: async (sentence, sentenceSignal) => {
+        const answer = await deps.engine.translate({ text: sentence, format: 'text', source: run.source, target: run.target, requestId: run.held.itemId }, sentenceSignal);
+        return 'status' in answer ? null : answer.text;
       },
-      acceptSentence: (sentence, translated) =>
-        placeholdersMatch(sentence, translated) && acceptTranslation({
-          block: { id: subjectOf(sentence), text: sentence, protectedSpans: [], translatable: true },
-          language: run.target, sourceLanguage: run.source, text: translated,
+      // Per sentence, and for the joined text against the whole string: the check of the Markdown path on the source it is given.
+      accept: (source, answer) =>
+        placeholdersMatch(source, answer) && acceptTranslation({
+          block: { id: subjectOf(source), text: source, protectedSpans: [], translatable: true },
+          language: run.target, sourceLanguage: run.source, text: answer,
         }).ok,
       bySentence: translateBySentence,
     },
@@ -180,7 +183,13 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     if (settled.length > 0) {
       // The refusal was settled before; the model has had its turn when a record says so (its turns are stored). The
       // sentence path is free and not stored, so it is run again.
-      const again = await repair(deps, run, text, text, 'engine_refused', signal, !recorded);
+      let again: RepairOutcome;
+      try {
+        again = await repair(deps, run, text, text, 'engine_refused', signal, !recorded);
+      } catch (error) {
+        if (signal.aborted || isStale(error)) throw error;
+        return { status: 502, reason: typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'engine_call_failed' };
+      }
       const write = again.inTx;
       if (write !== undefined) await deps.queue.fencedWrite(run.held, (tx) => write(tx), { rows: 8 });
       finish(run, text, again.text, again.notFull);
@@ -198,7 +207,17 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
     // source text. The settlement with the kept-source marker and the model's record are one write, so a delivery that
     // finds the marker also finds the record.
     const refused = async (candidate: string, failure: string): Promise<BridgeAnswer> => {
-      const outcome = await repair(deps, run, text, candidate, failure, signal, !recorded);
+      let outcome: RepairOutcome;
+      try {
+        outcome = await repair(deps, run, text, candidate, failure, signal, !recorded);
+      } catch (error) {
+        if (signal.aborted || isStale(error)) throw error;
+        // The engine failed on a sentence: the string is not answered (not a fault of the text), the call is settled as
+        // failed, and the item is delivered again.
+        const errorCode = typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'engine_call_failed';
+        await deps.queue.fencedWrite(run.held, (tx) => settle(tx, { ...settleInput, status: 'error', errorCode }, { prices }), { rows: 2 });
+        return { status: 502, reason: errorCode };
+      }
       const write = outcome.inTx;
       await deps.queue.fencedWrite(run.held, async (tx) => {
         await settleKept(tx);
