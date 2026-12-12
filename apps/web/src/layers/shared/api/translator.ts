@@ -256,6 +256,22 @@ export async function getJob(id: string, signal?: AbortSignal): Promise<JobStatu
   return json(await call(`/jobs/${encodeURIComponent(id)}`, { headers: { accept: 'application/json' }, signal }));
 }
 
+/**
+ * The account a job just made belongs to, or undefined when that cannot be shown. The API answers a job only to its
+ * owner, so a status that comes back between two identical answers of /auth/me proves the job is that account's; if
+ * the person at the cookie changed meanwhile (another tab signed out and in) nothing is claimed.
+ */
+export async function verifiedOwner(jobId: string): Promise<string | undefined> {
+  try {
+    const before = await currentAccount();
+    await getJob(jobId);
+    const after = await currentAccount();
+    return before.accountId === after.accountId ? before.accountId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface Download {
   blob: Blob;
   filename: string;

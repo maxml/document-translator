@@ -33,5 +33,7 @@ export function useSession(): { session: SessionState; retry: () => void } {
   } else {
     session = { status: 'loading' };
   }
-  return { session, retry: () => void query.refetch() };
+  // `confirmed` is true only while no check is in flight: a cached answer may be another person's (another tab signed
+  // out and in), so anything that shows or deletes an account's data waits for it.
+  return { session, confirmed: !query.isFetching, retry: () => void query.refetch() };
 }

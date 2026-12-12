@@ -5,14 +5,16 @@ import { useRouter } from 'next/navigation';
 import { Stack, Text } from '@document-translator/ui';
 import { RequireSession, useSession } from '@/layers/features/auth';
 import { RecentJobs, TranslateForm } from '@/layers/features/translate';
-import { currentAccount } from '@/layers/shared/api';
+import { verifiedOwner } from '@/layers/shared/api';
 import { forgetOtherAccounts, paths, rememberJob, rememberLanguages } from '@/layers/shared/lib';
 import { AppFrame } from '@/layers/widgets/app-frame';
 
 function Translator() {
   const router = useRouter();
-  const { session } = useSession();
-  const accountId = session.status === 'signed-in' ? session.accountId : undefined;
+  const { session, confirmed } = useSession();
+  // Only an answer no check is waiting to replace is an account: a cached one may be another person's, and what is
+  // shown or deleted on its strength would be the wrong account's.
+  const accountId = session.status === 'signed-in' && confirmed ? session.accountId : undefined;
   // A session can end without a sign out; whoever signs in next must not inherit the previous person's list.
   useEffect(() => {
     if (accountId !== undefined) void forgetOtherAccounts(accountId);
@@ -26,17 +28,14 @@ function Translator() {
       </Text>
       <TranslateForm
         onCreated={(id, request) => {
-          // The server holds the job; this browser keeps only a pointer to it and the last pair, in IndexedDB. The
-          // owner is asked of the API now (the cookie decides), never taken from a cache another tab may have outdated.
-          const remember = currentAccount()
-            .then(({ accountId: owner }) =>
-              Promise.all([
-                rememberJob({ id, accountId: owner, ...request, createdAt: Date.now() }),
-                rememberLanguages({ sourceLanguage: request.sourceLanguage, targetLanguage: request.targetLanguage }),
-              ]),
-            )
-            .catch(() => undefined);
-          void remember.finally(() => router.push(paths.job(id)));
+          // The page moves on at once: nothing here may hold it. The server holds the job; this browser keeps only a
+          // pointer to it and the last pair, in IndexedDB, written in the background and only under an account the
+          // API proves owns this job (a cache another tab may have outdated proves nothing).
+          router.push(paths.job(id));
+          void rememberLanguages({ sourceLanguage: request.sourceLanguage, targetLanguage: request.targetLanguage });
+          void verifiedOwner(id).then((owner) =>
+            owner === undefined ? undefined : rememberJob({ id, accountId: owner, ...request, createdAt: Date.now() }),
+          );
         }}
       />
       {accountId === undefined ? null : <RecentJobs accountId={accountId} />}

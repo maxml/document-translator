@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/utils';
 import { server } from '@/test/msw/server';
-import { API } from '@/test/msw/handlers';
+import { API, jobStatus, problem } from '@/test/msw/handlers';
 import { TranslatePage } from './TranslatePage';
 
 const push = vi.fn();
@@ -49,24 +49,96 @@ describe('the translate page and the account that is signed in', () => {
     expect(forgetEverything).not.toHaveBeenCalled();
   });
 
-  it('remembers a new job under the account the API names now, not the one a stale cache still names', async () => {
-    // The tab was opened for account A; before the job is made, another person signs in, in another tab, and the
-    // API (it reads the cookie) answers for that one.
+  async function fillForm() {
+    await screen.findByText('Translate a document');
+    const user = userEvent.setup();
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Hi\n'], 'b.md', { type: 'text/markdown' }));
+    await user.selectOptions(screen.getByLabelText('Source language'), 'en');
+    await user.selectOptions(screen.getByLabelText('Target language'), 'uk');
+    return user;
+  }
+
+  const created = () => http.post(`${API}/jobs`, () => HttpResponse.json({ id: 'job-9', state: 'queued', status_url: '/jobs/job-9' }, { status: 202 }));
+
+  it('remembers a new job under the account the API proves owns it', async () => {
+    server.use(
+      http.get(`${API}/auth/me`, () => HttpResponse.json({ accountId: 'account-a' })),
+      http.get(`${API}/jobs/job-9`, () => HttpResponse.json(jobStatus({ id: 'job-9', state: 'queued' }))),
+      created(),
+    );
+    renderWithClient(<TranslatePage />);
+    const user = await fillForm();
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
+    await waitFor(() => expect(rememberJob).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-9', accountId: 'account-a' })));
+  });
+
+  it('remembers nothing when the person at the cookie changed between the upload and the check of its owner', async () => {
+    // A's upload was accepted; before the page asks who owns the job, another tab signs out and in as B.
     let current = 'account-a';
     server.use(
       http.get(`${API}/auth/me`, () => HttpResponse.json({ accountId: current })),
-      http.post(`${API}/jobs`, () => HttpResponse.json({ id: 'job-9', state: 'queued', status_url: '/jobs/job-9' }, { status: 202 })),
+      http.get(`${API}/jobs/job-9`, () => {
+        current = 'account-b';
+        return HttpResponse.json(jobStatus({ id: 'job-9', state: 'queued' }));
+      }),
+      created(),
+    );
+    renderWithClient(<TranslatePage />);
+    const user = await fillForm();
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(rememberJob).not.toHaveBeenCalled();
+  });
+
+  it('remembers nothing under an account that is refused the job', async () => {
+    server.use(
+      http.get(`${API}/auth/me`, () => HttpResponse.json({ accountId: 'account-b' })),
+      http.get(`${API}/jobs/job-9`, () => problem('job_not_found', 404)),
+      created(),
+    );
+    renderWithClient(<TranslatePage />);
+    const user = await fillForm();
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(rememberJob).not.toHaveBeenCalled();
+  });
+
+  it('moves to the job at once, whatever the checks of its owner are doing', async () => {
+    let hang = false;
+    server.use(
+      http.get(`${API}/auth/me`, () => (hang ? new Promise<Response>(() => undefined) : HttpResponse.json({ accountId: 'account-a' }))),
+      created(),
+    );
+    renderWithClient(<TranslatePage />);
+    const user = await fillForm();
+    hang = true;
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/en/jobs/job-9'));
+  });
+
+  it('neither shows nor deletes anything for a cached account while the check that may replace it is pending', async () => {
+    // The tab holds account A from before; the check that runs when the page mounts answers B, late.
+    let asked = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(`${API}/auth/me`, async () => {
+        asked += 1;
+        if (asked === 1) return HttpResponse.json({ accountId: 'account-a' });
+        await held;
+        return HttpResponse.json({ accountId: 'account-b' });
+      }),
     );
     renderWithClient(<TranslatePage />);
     await screen.findByText('Translate a document');
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const user = userEvent.setup();
-    await user.upload(input, new File(['# Hi\n'], 'b.md', { type: 'text/markdown' }));
-    await user.selectOptions(screen.getByLabelText('Source language'), 'en');
-    await user.selectOptions(screen.getByLabelText('Target language'), 'uk');
-    current = 'account-b';
-    await user.click(screen.getByRole('button', { name: 'Translate' }));
-    await waitFor(() => expect(push).toHaveBeenCalled());
-    expect(rememberJob).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-9', accountId: 'account-b' }));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(forgetOtherAccounts).not.toHaveBeenCalledWith('account-a');
+    release();
+    await waitFor(() => expect(forgetOtherAccounts).toHaveBeenCalledWith('account-b'));
+    expect(forgetOtherAccounts).not.toHaveBeenCalledWith('account-a');
   });
 });

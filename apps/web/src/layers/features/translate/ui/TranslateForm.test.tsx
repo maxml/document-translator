@@ -191,6 +191,8 @@ describe('the translation form', () => {
     await fillAndSubmit();
     await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
+    // The form is submitted past the disabled button too (Enter in a field, a script): the handler refuses it.
+    fireEvent.submit(screen.getByRole('form', { name: 'New translation' }));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(seen).toHaveLength(1);
     expect(created).toHaveBeenCalledTimes(1);
