@@ -1,6 +1,7 @@
 import { createDocument } from './document';
 import type { BlockInput, Document, DocumentMeta, ProtectedSpan, Timing } from './document';
 import { DocumentModelError } from './errors';
+import { assertDense } from './json';
 import type { JsonValue } from './json';
 
 /**
@@ -50,6 +51,7 @@ export function toRows(document: Document): { document: DocumentRow; blocks: Blo
 
 /** Rebuilds the document from the rows of one document, in any order; positions must be exactly 0..n-1. */
 export function fromRows(document: DocumentRow, rows: readonly BlockRow[]): Document {
+  assertDense(rows, 'invalid_rows');
   const ordered = [...rows].sort((a, b) => a.position - b.position);
   ordered.forEach((row, index) => {
     if (row.position !== index) throw new DocumentModelError('invalid_rows', `position ${row.position} at index ${index}`);
