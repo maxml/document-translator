@@ -7,6 +7,7 @@
 // READ COMMITTED transaction admits the job (plan limit on translations at once) and writes the upload, the job with its
 // limits and deadline, the document and the first queue item. Any refusal leaves no file, no job and no queue item.
 import type { Readable } from 'node:stream';
+import type { FileStore } from '@document-translator/storage';
 import { assertNotBlocked, replayOf, submitTranslation } from './submit';
 import type { SubmitDeps, SubmittedJob, TranslationRequest } from './submit';
 import { contentSha256, readUpload, releaseBytes } from './release/gate';
@@ -35,6 +36,8 @@ export interface IntakeFileInput extends TranslationRequest {
 export interface IntakeDeps extends SubmitDeps {
   /** The size no plan may pass; default 25 MiB. */
   ceilingBytes?: number;
+  /** The result store the translated files are read from (STORAGE_RESULT_ROOT). Needed by `getOutput` only. */
+  resultStore?: FileStore;
 }
 
 export interface Intake {
@@ -71,6 +74,6 @@ export function createIntake(deps: IntakeDeps): Intake {
       return submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
     },
     getStatus: (account, jobId) => readStatus(deps.db, account.accountId, jobId),
-    getOutput: (account, jobId) => readOutput(deps.db, account.accountId, jobId),
+    getOutput: (account, jobId) => readOutput(deps.db, deps.resultStore, account.accountId, jobId),
   };
 }

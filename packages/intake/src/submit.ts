@@ -210,6 +210,11 @@ export async function submitTranslation(
             translations: block.translations,
           })),
         });
+        // The job leaves admission as `queued`: the database function has no direct received -> queued move, so it
+        // passes through `checking` (the document is parsed and stored, which is the check). The prepare item names
+        // the job only; the worker reads everything else from the rows written here.
+        await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'checking', NULL::text)`;
+        await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'queued', NULL::text)`;
         await deps.queue.enqueue(tx, { kind: 'prepare', data: { jobId } });
         return { jobId, uploadId: uploadRows[0]!.id, created: true };
       },
