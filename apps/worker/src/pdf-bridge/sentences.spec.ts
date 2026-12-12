@@ -12,8 +12,8 @@ function rng(seed: number): () => number {
 
 const PIECES = [
   'The queue holds jobs.', 'It is 4.5 seconds.', 'Use e.g. a pen.', 'Dr. Smith came.', 'Mail a.b@example.org now.',
-  'See https://example.org/a.b/c?d=1.5 today.', 'Wait', '...', '!', '?', ' ', '  ', '\n', '\n\n', '\t', '这是一个句子。', '另一个句子！',
-  'Це дуже добре. ', 'i.e. this', '{v1}', 'Total {v2} and {v3}.', '"Quoted." ', '(see Fig. 2) ', 'W = L / l', '1,250,000', ' ', '😀', 'é',
+  'See https://example.org/a.b/c?d=1.5 today.', 'Wait', '...', '!', '?', ' ', '  ', '\n', '\n\n', '\t', '\u8fd9\u662f\u4e00\u4e2a\u53e5\u5b50。', '\u53e6\u4e00\u4e2a\u53e5\u5b50！',
+  '\u0426\u0435 \u0434\u0443\u0436\u0435 \u0434\u043e\u0431\u0440\u0435. ', 'i.e. this', '{v1}', 'Total {v2} and {v3}.', '"Quoted." ', '(see Fig. 2) ', 'W = L / l', '1,250,000', ' ', '😀', 'e\u0301',
   'No. 5 is late.', 'a', '.', ' . ',
 ];
 
@@ -45,7 +45,7 @@ describe('splitSentences (property 1: the parts give the text back byte for byte
     ' ',
     '\n\n',
     'no spaces.at.all.really.here',
-    '这是一个句子。这是另一个句子！还有吗？',
+    '\u8fd9\u662f\u4e00\u4e2a\u53e5\u5b50。\u8fd9\u662f\u53e6\u4e00\u4e2a\u53e5\u5b50！\u8fd8\u6709\u5417？',
     'Use it, e.g. a pen. Dr. Smith, i.e. the doctor, came.',
     'It is 4.5 now. Pay 1,250,000.50 units.',
     'Mail a.b@example.org. See https://example.org/a.b. Next.',
@@ -60,7 +60,7 @@ describe('splitSentences (property 1: the parts give the text back byte for byte
   });
 
   it('cuts CJK text after its full stops', () => {
-    expect(splitSentences('这是一个句子。这是另一个。', 'zh')).toEqual(['这是一个句子。', '这是另一个。']);
+    expect(splitSentences('\u8fd9\u662f\u4e00\u4e2a\u53e5\u5b50。\u8fd9\u662f\u53e6\u4e00\u4e2a。', 'zh')).toEqual(['\u8fd9\u662f\u4e00\u4e2a\u53e5\u5b50。', '\u8fd9\u662f\u53e6\u4e00\u4e2a。']);
   });
 
   it('accepts an unknown language tag', () => {
@@ -158,10 +158,10 @@ describe('translateBySentence', () => {
   });
 
   it('property 4: an unchanged answer is refused in a language without spaces too', async () => {
-    const text = '我们今天在办公室里讨论了这个新的项目计划。他们明天会把最终的报告发给我们。';
+    const text = '\u6211\u4eec\u4eca\u5929\u5728\u529e\u516c\u5ba4\u91cc\u8ba8\u8bba\u4e86\u8fd9\u4e2a\u65b0\u7684\u9879\u76ee\u8ba1\u5212。\u4ed6\u4eec\u660e\u5929\u4f1a\u628a\u6700\u7ec8\u7684\u62a5\u544a\u53d1\u7ed9\u6211\u4eec。';
     const out = await translateBySentence(deps({ text, language: 'zh', translateOne: async (s) => s }));
     expect(out.text).toBe(text);
-    expect(out.kept).toEqual(['我们今天在办公室里讨论了这个新的项目计划。', '他们明天会把最终的报告发给我们。']);
+    expect(out.kept).toEqual(['\u6211\u4eec\u4eca\u5929\u5728\u529e\u516c\u5ba4\u91cc\u8ba8\u8bba\u4e86\u8fd9\u4e2a\u65b0\u7684\u9879\u76ee\u8ba1\u5212。', '\u4ed6\u4eec\u660e\u5929\u4f1a\u628a\u6700\u7ec8\u7684\u62a5\u544a\u53d1\u7ed9\u6211\u4eec。']);
   });
 
   it('property 4: sentences without words to translate are passed through, not sent, not counted as kept', async () => {
@@ -309,11 +309,11 @@ describe('translateBySentence', () => {
     const out = await translateBySentence(
       deps({
         text: paragraphs[2]!,
-        translateOne: async (s) => (s.startsWith('The total') ? 'Загалом завдань було розбито на партії рівного розміру.' : 'Працівники витрачають 10 хвилин на завдання.'),
+        translateOne: async (s) => (s.startsWith('The total') ? '\u0417\u0430\u0433\u0430\u043b\u043e\u043c \u0437\u0430\u0432\u0434\u0430\u043d\u044c \u0431\u0443\u043b\u043e \u0440\u043e\u0437\u0431\u0438\u0442\u043e \u043d\u0430 \u043f\u0430\u0440\u0442\u0456\u0457 \u0440\u0456\u0432\u043d\u043e\u0433\u043e \u0440\u043e\u0437\u043c\u0456\u0440\u0443.' : '\u041f\u0440\u0430\u0446\u0456\u0432\u043d\u0438\u043a\u0438 \u0432\u0438\u0442\u0440\u0430\u0447\u0430\u044e\u0442\u044c 10 \u0445\u0432\u0438\u043b\u0438\u043d \u043d\u0430 \u0437\u0430\u0432\u0434\u0430\u043d\u043d\u044f.'),
         accept: (source, answer) => (source.match(/\d[\d,]*/g) ?? []).join() === (answer.match(/\d[\d,]*/g) ?? []).join(),
       }),
     );
     expect(out.kept).toEqual(['The total of 1,250,000 jobs was split into 25 batches of equal size.']);
-    expect(out.text.startsWith('Працівники витрачають 10 хвилин на завдання. ')).toBe(true);
+    expect(out.text.startsWith('\u041f\u0440\u0430\u0446\u0456\u0432\u043d\u0438\u043a\u0438 \u0432\u0438\u0442\u0440\u0430\u0447\u0430\u044e\u0442\u044c 10 \u0445\u0432\u0438\u043b\u0438\u043d \u043d\u0430 \u0437\u0430\u0432\u0434\u0430\u043d\u043d\u044f. ')).toBe(true);
   });
 });
