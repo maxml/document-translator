@@ -14,7 +14,9 @@ module.exports = {
     '^@document-translator/ledger/fencing$': src('ledger', 'fencing.ts'), '^@document-translator/queue$': src('queue'),
     '^@document-translator/llm$': src('llm'),
     // The worker main file (loaded by the settings test) imports the translation stage and what it needs.
-    '^@document-translator/accepted-translation$': src('accepted-translation'), '^@document-translator/document-model$': src('document-model'),
+    '^@document-translator/accepted-translation$': src('accepted-translation'),
+    '^@document-translator/document-model/unchecked$': src('document-model', 'unchecked.ts'),
+    '^@document-translator/document-model$': src('document-model'),
     '^@document-translator/engine$': src('engine'), '^@document-translator/formats$': src('formats'),
     '^@document-translator/memo$': src('memo'), '^@document-translator/plans$': src('plans'),
     '^@document-translator/shared-types$': src('shared-types'), '^@document-translator/storage$': src('storage'),

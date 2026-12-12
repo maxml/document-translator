@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Auth } from '@document-translator/auth';
-import { createPlans } from '../../../../packages/plans/src';
-import { createFileStore } from '../../../../packages/storage/src';
-import { roomyOptions } from '../../../../packages/storage/testing';
-import { setupQueueEnv, teardownQueueEnv, type QueueEnv } from '../../../../packages/queue/test/queue-helpers';
-import type { AppDatabase } from '../db';
-import { intakeHolder } from './intake.holder';
-import { createIntakePort } from './real-intake';
+import { createPlans } from '../../../../../packages/plans/src';
+import { createFileStore } from '../../../../../packages/storage/src';
+import { roomyOptions } from '../../../../../packages/storage/testing';
+import { setupQueueEnv, teardownQueueEnv, type QueueEnv } from '../../../../../packages/queue/test/queue-helpers';
+import type { AppDatabase } from '../../db';
+import { intakeHolder } from '../intake.holder';
+import { createIntakePort } from '../real-intake';
 
 /** A README the real intake accepts: Markdown with headings, code, a list, a link and a quote. */
 export const README = [
@@ -95,7 +95,7 @@ export async function startRealFixture(options: RealFixtureOptions = {}): Promis
   );
   const { createAuth } = require('@document-translator/auth');
   const auth: Auth = await createAuth({ databaseUrl: env.db.appUrl, loginRate: { perAccount: 1000, perAddress: 1000, windowMs: 60000 } });
-  const { buildServer } = require('../server');
+  const { buildServer } = require('../../server');
   const app: NestFastifyApplication = await buildServer({
     database,
     auth,

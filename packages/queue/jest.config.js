@@ -24,6 +24,7 @@ module.exports = {
     '^@document-translator/queue$': path.join(src('queue'), 'index.ts'),
     // The worker main file (loaded by the discovery test) imports the translation stage and what it needs.
     '^@document-translator/accepted-translation$': path.join(src('accepted-translation'), 'index.ts'),
+    '^@document-translator/document-model/unchecked$': path.join(src('document-model'), 'unchecked.ts'),
     '^@document-translator/document-model$': path.join(src('document-model'), 'index.ts'),
     '^@document-translator/engine$': path.join(src('engine'), 'index.ts'),
     '^@document-translator/formats$': path.join(src('formats'), 'index.ts'),

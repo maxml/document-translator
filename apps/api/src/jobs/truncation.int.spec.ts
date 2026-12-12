@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { startRealFixture, type RealFixture } from './real-fixture';
+import { startRealFixture, type RealFixture } from './test/real-fixture';
 
 // The server caps the multipart file at UPLOAD_MAX_BYTES and marks the file stream as truncated. The cap here is
 // 1024 bytes; the account's own text limit is far above it, so only the truncation signal can stop the request.

@@ -18,6 +18,7 @@ module.exports = {
     '^@document-translator/db/errors$': path.join(src('db'), 'errors.ts'),
     '^@document-translator/accepted-translation$': path.join(src('accepted-translation'), 'index.ts'),
     '^@document-translator/config$': path.join(src('config'), 'index.ts'),
+    '^@document-translator/document-model/unchecked$': path.join(src('document-model'), 'unchecked.ts'),
     '^@document-translator/document-model$': path.join(src('document-model'), 'index.ts'),
     '^@document-translator/engine$': path.join(src('engine'), 'index.ts'),
     '^@document-translator/formats$': path.join(src('formats'), 'index.ts'),
