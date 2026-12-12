@@ -13,8 +13,8 @@ Models and what each does:
 | Conductor: briefs, rulings on review findings, final wording | Claude Fable 5.2 | Holds the whole project in context |
 | Research authors and executors | Claude Sonnet 5.5 | Collects sources and runs probes; cheap enough to run six in parallel |
 | Independent fact-check and hostile review | GPT-6.1 (a different model family) | A reviewer from the author's own family tends to agree with it |
-| Judge for the golden dataset | Claude Opus | Different family from the OpenAI model whose output it scores |
-| Final compliance audit | Claude Opus, fresh context | Has seen none of the build sessions |
+| Judge for the golden dataset (planned, not run: the quality number reported is chrF, which uses no judge) | Claude Opus | Different family from the OpenAI model whose output it scores |
+| Final compliance audit (planned for submission; not done at the time of this entry) | Claude Opus, fresh context | Has seen none of the build sessions |
 
 ## What I delegated
 

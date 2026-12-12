@@ -1,0 +1,63 @@
+{
+  "measured_path": "engine alone, called directly, block by block (no stack, no queue, no protected spans)",
+  "improvement_stage": "not measured (no ledger read)",
+  "documents": 7,
+  "succeeded": 7,
+  "failed": 0,
+  "failures": {},
+  "quality": {
+    "measure": "chrF, corpus level, character 1 to 6 grams, NFC, beta 2, against the reference translation",
+    "score": 59.2,
+    "sample_size": 7,
+    "copy_baseline": 8.1,
+    "above_copy_baseline": true,
+    "low_confidence_blocks": null
+  },
+  "latency_ms": {
+    "p50": 1653,
+    "p95": 1854,
+    "sample_size": 7,
+    "definition": "client clock from the first engine request of a document to its last answer"
+  },
+  "cost": {
+    "status": "not measured",
+    "reason": "no ledger was read"
+  },
+  "per_document": [
+    {
+      "name": "01-maintenance-notice.md",
+      "chrf": 47.4,
+      "latencyMs": 1033
+    },
+    {
+      "name": "02-install-guide.md",
+      "chrf": 63.7,
+      "latencyMs": 1699
+    },
+    {
+      "name": "03-plans-table.md",
+      "chrf": 57.5,
+      "latencyMs": 1854
+    },
+    {
+      "name": "04-release-notes.md",
+      "chrf": 69.2,
+      "latencyMs": 1777
+    },
+    {
+      "name": "05-garden-story.md",
+      "chrf": 51.9,
+      "latencyMs": 1452
+    },
+    {
+      "name": "06-support-email.md",
+      "chrf": 59.7,
+      "latencyMs": 1114
+    },
+    {
+      "name": "07-api-note.md",
+      "chrf": 60.7,
+      "latencyMs": 1653
+    }
+  ]
+}

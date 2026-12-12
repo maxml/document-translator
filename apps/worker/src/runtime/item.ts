@@ -114,6 +114,16 @@ async function completeWithoutWork(deps: ItemDeps, held: HeldAttempt): Promise<v
   }
 }
 
+// What an operator needs to find a failing unit: the item, the job and unit it belongs to, and a code.
+function itemFields(held: HeldAttempt): Record<string, unknown> {
+  const data = held.data as Record<string, unknown> | null | undefined;
+  return { itemId: held.itemId, kind: held.kind, jobId: data?.jobId ?? null, unitId: data?.unitId ?? null };
+}
+
+function logDead(deps: ItemDeps, held: HeldAttempt, reason: string): void {
+  deps.log({ event: 'unit_dead', code: 'unit_dead', reason, ...itemFields(held) });
+}
+
 function logNotRecorded(deps: ItemDeps, held: HeldAttempt, error: unknown): void {
   deps.log({
     event: 'failure_not_recorded',
@@ -173,9 +183,11 @@ async function handleError(
     if (!item.ended) await releaseItem(deps, item, backoff());
     return;
   }
+  deps.log({ event: 'handler_failed', code: code ?? 'handler_failed', ...itemFields(held) });
   try {
     const outcome = await recordFailure(deps.queue, deps.claims, held, 'handler_failed', deps.caps);
     if (outcome.dead) {
+      logDead(deps, held, 'handler_failed');
       item.ended = true;
     } else {
       await releaseItem(
@@ -255,6 +267,7 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
           deps.exit(1);
         })();
       }, deps.deadlines.base.STOP_GRACE_PERIOD_S * 1000);
+      deps.log({ event: 'handler_deadline_exceeded', code: 'handler_deadline_exceeded', ...itemFields(held) });
       state.recording = (async () => {
         try {
           const outcome = await recordFailure(
@@ -265,7 +278,10 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
             deps.caps,
           );
           state.failureCount = outcome.count;
-          if (outcome.dead) item.ended = true;
+          if (outcome.dead) {
+            logDead(deps, held, 'handler_deadline_exceeded');
+            item.ended = true;
+          }
         } catch (recordError) {
           if (errorCode(recordError) === 'stale_attempt') return;
           logNotRecorded(deps, held, recordError);
@@ -288,6 +304,7 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
 
     const delivery = await endsWhenAborted(signal, countDelivery(deps.queue, deps.claims, held, deps.caps));
     if (delivery.dead) {
+      logDead(deps, held, 'delivery_limit');
       item.ended = true;
       return;
     }

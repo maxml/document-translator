@@ -1,0 +1,56 @@
+{
+  "sacrebleu_version": "2.6.0",
+  "signature": "nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.6.0",
+  "corpus": {
+    "ours": 59.2,
+    "sacrebleu": 59.245
+  },
+  "copy_baseline": {
+    "ours": 8.1,
+    "sacrebleu": 8.15
+  },
+  "documents": [
+    {
+      "name": "01-maintenance-notice.md",
+      "ours": 47.4,
+      "sacrebleu": 47.392,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    },
+    {
+      "name": "02-install-guide.md",
+      "ours": 63.7,
+      "sacrebleu": 63.74,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    },
+    {
+      "name": "03-plans-table.md",
+      "ours": 57.5,
+      "sacrebleu": 57.477,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    },
+    {
+      "name": "04-release-notes.md",
+      "ours": 69.2,
+      "sacrebleu": 69.184,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    },
+    {
+      "name": "05-garden-story.md",
+      "ours": 51.9,
+      "sacrebleu": 51.948,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    },
+    {
+      "name": "06-support-email.md",
+      "ours": 59.7,
+      "sacrebleu": 59.68,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    },
+    {
+      "name": "07-api-note.md",
+      "ours": 60.7,
+      "sacrebleu": 60.715,
+      "ours_equals_sacrebleu_to_one_decimal": true
+    }
+  ]
+}

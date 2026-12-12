@@ -10,7 +10,7 @@ Sections marked "not measured yet" are filled from real runs before submission. 
 
 People who publish the same YouTube channel in several languages: one video, one channel per language. Their document is the transcript. They upload a file (or paste a video link, if that part ships; see the order of work below), and get the same document back in the target language, with timestamps kept so the text can go back onto the video.
 
-PDF is supported because the brief requires it and because the same people translate scripts and briefs.
+What a person gets from this delivery is narrower than that: they upload a transcript or script as a Markdown file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitle files and timestamps kept for a video are not built. PDF is in the design because the brief requires it and because the same people translate scripts and briefs; the README says what is built.
 
 ## Trade-offs taken knowingly
 
@@ -36,7 +36,7 @@ The upload form and the MCP tool both take an optional source language. When it 
 
 ### Memoized requests, no translation memory
 
-The same request to the engine is never sent twice: results are stored under a key built from the text hash, the language pair, the engine and its version. A retried job after a container kill finds its finished blocks there and pays nothing for them.
+An accepted result is stored under a key built from the text hash, the language pair, the engine and its version, and the same request is not sent to the engine again while that result is in the memo. A retried job after a container kill finds its finished blocks there and pays nothing for them. Two cases do send the same text twice: an answer that failed the acceptance check is not stored, so the next job sends it again, and a call that was killed in flight is sent again when the item is delivered again, as often as the delivery cap allows.
 
 A store of translated paragraphs that is searched for near matches was rejected. It needs matching rules, invalidation and maintenance that cost more than sending the text again.
 
@@ -90,7 +90,7 @@ Translation quality is scored on a golden dataset by an LLM judge from a differe
 
 ## What was cut or left outside
 
-- Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes what they need (structured logs with a trace id, health endpoints, metrics), and connecting them at production time is configuration.
+- Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes structured logs and health endpoints, and the runbook in `docs/runbook/README.md` lists the queries that answer what is stuck and what was spent. There is no metrics endpoint and no alert rule in the repository, and no test shows that one trace id links the log lines of a request across the API and the worker, although the log format has a `trace_id` field.
 - Scanned PDFs. A PDF with no text layer is rejected with a specific message. The PDF engine has no OCR, and the one project that visibly translated a scan was dropped to keep one engine and one licence story.
 - OAuth for MCP clients. A personal access token is used; see the section above.
 - Speech recognition for videos without captions. The service translates captions that exist.

@@ -13,8 +13,8 @@ Models and what each does:
 | Conductor: briefs, rulings on review findings, final wording | Claude Fable 5.2 | Holds the whole project in context |
 | Research authors and executors | Claude Sonnet 5.5 | Collects sources and runs probes; cheap enough to run six in parallel |
 | Independent fact-check and hostile review | GPT-6.1 (a different model family) | A reviewer from the author's own family tends to agree with it |
-| Judge for the golden dataset | Claude Opus | Different family from the OpenAI model whose output it scores |
-| Final compliance audit | Claude Opus, fresh context | Has seen none of the build sessions |
+| Judge for the golden dataset (planned, not run: the quality number reported is chrF, which uses no judge) | Claude Opus | Different family from the OpenAI model whose output it scores |
+| Final compliance audit (planned for submission; not done at the time of this entry) | Claude Opus, fresh context | Has seen none of the build sessions |
 
 ## What I delegated
 
@@ -73,6 +73,14 @@ Delegated: the whole package (token extraction, the number convention table, the
 Carried over from earlier work: nothing. The code was written for this repository from the ticket.
 
 Constrained in the briefs: a rejected answer is never stored as a translation; the check is deterministic and uses no model; fixtures are engine-like outputs written by hand from the research records, including the loss of a digit; and each check has a mutation that turns its test red.
+
+### Measurement harness and the golden set
+
+Delegated: the single measurement command (`tools/eval/measure.mjs`), the chrF implementation, the summary and its specs, and a first set of seven short English documents with Ukrainian reference translations, to one executor from the tickets DT-060 and DT-064 and a brief that said a number never gets written unless a command produced it.
+
+Constrained in the brief: the command prints which path it measured (through the public API, or the engine alone) and whether the improvement stage ran, read from the ledger; cost and anything else it cannot read is printed as not measured; failed documents are counted as failures and left out of quality and latency; a saved run can be recomputed from its raw rows with no stack.
+
+What the run does not establish: the Ukrainian references were written by the AI executor and have not been read by a fluent human reader, and seven documents is a sample size for a smoke number, not for a claim. The first run of the harness measured the engine alone, because no stack could be built on the machine at that time (disk space); the number says so in its own output.
 
 ### Engine stand-in container
 
