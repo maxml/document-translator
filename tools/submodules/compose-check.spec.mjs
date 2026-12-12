@@ -187,3 +187,43 @@ test('a default for a port variable is allowed', () => {
     assert.equal(run(dir).status, 0);
   });
 });
+
+// A file of the checkout mounted into a container keeps the modes of the clone: under a umask of 077 a service that
+// does not run as the owner of the clone cannot read it, and the stack does not start.
+test('a bind mount of a checkout path in short syntax fails and names the source', () => {
+  for (const source of ['../services/pdf-engine/supervisor', './postgres/init-roles.sh', '/srv/x', '~/x']) {
+    const bad = api(`    volumes:\n      - ${source}:/mounted:ro\n`);
+    withFragments({ 'api.yml': bad }, (dir) => {
+      const res = run(dir);
+      assert.notEqual(res.status, 0, source);
+      assert.match(res.stdout, new RegExp(`api\\.yml: api: bind mount of ${source.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`));
+    });
+  }
+});
+
+test('a bind mount in long syntax fails', () => {
+  const bad = api('    volumes:\n      - type: bind\n        source: ../services\n        target: /services\n');
+  withFragments({ 'api.yml': bad }, (dir) => {
+    const res = run(dir);
+    assert.notEqual(res.status, 0);
+    assert.match(res.stdout, /api: bind mount of \.\.\/services/);
+  });
+});
+
+test('named volumes, in short and long syntax, pass', () => {
+  const ok = api('    volumes:\n      - data:/data\n      - type: volume\n        source: cache\n        target: /cache\n');
+  withFragments({ 'api.yml': ok, 'volumes.yml': 'volumes:\n  data: {}\n  cache: {}\n' }, (dir) => {
+    const res = run(dir);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+  });
+});
+
+test('a bind mount in an override file fails and names the file', () => {
+  withFragments({ 'api.yml': api() }, (dir) => {
+    mkdirSync(join(dir, 'overrides'));
+    writeFileSync(join(dir, 'overrides', 'stand-in.yml'), 'services:\n  stand-in:\n    volumes:\n      - ./services/x:/x\n');
+    const res = run(dir);
+    assert.notEqual(res.status, 0);
+    assert.match(res.stdout, /overrides\/stand-in\.yml: stand-in: bind mount of \.\/services\/x/);
+  });
+});

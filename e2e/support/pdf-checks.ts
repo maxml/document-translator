@@ -40,14 +40,21 @@ export function cyrillicLetters(text: string): number {
   return (text.match(/[Ѐ-ӿ]/g) ?? []).length;
 }
 
-const LANGUAGE_NAMES = [
-  /\benglish\b/i, /\bukrainian\b/i, /\bgerman\b/i, /\bfrench\b/i, /\bspanish\b/i, /\brussian\b/i, /\bpolish\b/i, /\bitalian\b/i,
-  /англійськ/i, /українськ/i, /німецьк/i, /французьк/i, /іспанськ/i, /російськ/i, /польськ/i, /італійськ/i,
+// One entry per language, holding its name in English and in Ukrainian: a language named in both counts once.
+const LANGUAGE_NAMES: readonly (readonly RegExp[])[] = [
+  [/\benglish\b/i, /англійськ/i],
+  [/\bukrainian\b/i, /українськ/i],
+  [/\bgerman\b/i, /німецьк/i],
+  [/\bfrench\b/i, /французьк/i],
+  [/\bspanish\b/i, /іспанськ/i],
+  [/\brussian\b/i, /російськ/i],
+  [/\bpolish\b/i, /польськ/i],
+  [/\bitalian\b/i, /італійськ/i],
 ];
 
-/** How many different language names the text names. A translation of a report names none; a list of them is the engine failing. */
+/** How many different languages the text names. A translation of a report names none; a list of them is the engine failing. */
 export function languageNamesIn(text: string): number {
-  return LANGUAGE_NAMES.filter((name) => name.test(text)).length;
+  return LANGUAGE_NAMES.filter((names) => names.some((name) => name.test(text))).length;
 }
 
 /**
