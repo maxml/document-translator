@@ -12,6 +12,7 @@ module.exports = {
   testMatch: ['**/*.int.spec.ts', '**/auth/guard-coverage.spec.ts', '**/auth/route-table.spec.ts'],
   transformIgnorePatterns: [],
   moduleNameMapper: {
+    '^@document-translator/shared-types/errors/(.*)$': '<rootDir>/../../packages/shared-types/src/errors/$1',
     '^@document-translator/shared-types$': '<rootDir>/../../packages/shared-types/src',
     '^@document-translator/logger$': '<rootDir>/../../packages/logger/src',
     '^@document-translator/telemetry/nest$': '<rootDir>/../../packages/telemetry/src/nest',
