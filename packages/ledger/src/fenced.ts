@@ -31,3 +31,8 @@ export function markFenced(tx: TxLike): FencedTx {
 export function isFenced(tx: unknown): tx is FencedTx {
   return typeof tx === 'object' && tx !== null && fencedObjects.has(tx);
 }
+
+/** Read-only check of the fence: throws `not_fenced` unless the fence-maker marked this transaction. */
+export function assertFenced(tx: unknown): asserts tx is FencedTx {
+  if (!isFenced(tx)) throw new LedgerError('not_fenced', 'transaction was not created by the ledger fence');
+}

@@ -8,6 +8,7 @@
     "esModuleInterop": true,
     "types": ["node"],
     "paths": {
+      "@document-translator/db": ["../db/src/index.ts"],
       "@document-translator/ledger": ["../ledger/src/index.ts"]
     }
   },
