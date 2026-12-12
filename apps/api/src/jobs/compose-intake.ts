@@ -9,7 +9,7 @@ import { intakeHolder } from './intake.holder';
 import { createIntakePort } from './real-intake';
 
 // The API only enqueues: these entries make the queue accept the kinds the worker handles; nothing runs here.
-const PRODUCED_KINDS = ['prepare', 'unit', 'finalize'] as const;
+const PRODUCED_KINDS = ['prepare', 'pdf-run', 'unit', 'finalize'] as const;
 const producerHandlers: HandlerEntry[] = PRODUCED_KINDS.map((kind) => ({
   id: kind,
   path: `apps/api/producer/${kind}`,
