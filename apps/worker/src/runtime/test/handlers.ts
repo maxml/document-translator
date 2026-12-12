@@ -64,6 +64,10 @@ async function dispatch(ctx: HandlerContext, held: HeldAttempt, signal: AbortSig
     case 'ignore':
       await new Promise<void>(() => undefined);
       return;
+    case 'hold-throw':
+      // Honours the signal the way fetch and most adapters do: by rejecting.
+      while (!signal.aborted) await sleep(100);
+      throw Object.assign(new Error('aborted'), { name: 'AbortError' });
     case 'fail':
       throw new Error('boom');
     case 'die':
