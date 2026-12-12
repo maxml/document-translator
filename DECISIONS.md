@@ -372,6 +372,20 @@ Known limits, kept visible in the specs: a spurious word between kept digits (`N
 
 `attachTranslation` of the document model still takes any string. Stages must attach through `attachAccepted`; closing the model's own entry point belongs to a change of that package.
 
+### The engine stand-in is a dependency-free container that takes the engine's name
+
+The stand-in is one Node file in a `node:24-alpine` image, pinned by digest like the other Node images. It answers `GET /health`, `GET /languages`, `GET /spec`, `POST /translate` and `POST /detect` with the language list and the software version of the stub engine, and answers a translation with the input behind the marker `[stand-in <target>] `. The same input and target always give the same output. A translation waits 2 ms per 100 characters of input (at most 2 s), because the adapter contract test aborts a large request 20 ms after it started and a stand-in that answers every size at once would finish first.
+
+The compose override `compose/overrides/engine-stand-in.yml` adds the service under the network alias `translate-engine`, so `TRANSLATE_ENGINE_URL` is unchanged, and puts the real engine in the profile `real-engine`, so it does not start. The stand-in publishes no port and sits on `engine-internal` only; the control routes under `/_stand-in/` are therefore reachable from the services on that network and from nowhere else. The control routes are not authenticated: the network is the only protection, which is why the override never maps a port.
+
+A failure is scripted with `POST /_stand-in/script` (a status from 400 to 599 with an optional `Retry-After`, a hung response, or a delay, each for a number of matching requests). Scripts live in memory and are lost when the stand-in restarts.
+
+The request log is a file of JSON lines on the volume `engine-stand-in-data`. It survives a restart of the container; a line cut off by a kill is dropped when the file is read. Every engine route is logged, including the health probes, so a reader that counts translations filters with `?path=/translate`. A request body is stored only when it is at most 4096 characters long.
+
+The adapter contract test is the test file of the engine package, run unchanged. Its jest config replaces the one module that starts the real engine with a module that builds and starts the stand-in container, so a change of the contract that the stand-in does not follow turns the run red.
+
+The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API.
+
 ### Plans and the limits of an account
 
 Every account is on one plan. A plan is a row of `plans` with a name and four limits: the largest PDF in bytes, the largest text file in bytes, the largest page count and the number of translations an account may have in flight. The migration (folder `20261211130000_plans`, dated after the accounts folder) seeds `free` with 26214400 bytes, 170000 bytes, 400 pages and 2, and never changes or re-inserts a row on a re-run. `accounts.plan_name` defaults to `free` and references `plans`, so an account created without a plan is on `free` in the statement that creates it, and a plan that an account uses cannot be deleted. The application role reads plans and cannot write them and cannot change the plan of an account: a plan changes in the database by the migrator or an operator, and no route changes one.

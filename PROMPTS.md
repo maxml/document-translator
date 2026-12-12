@@ -74,6 +74,12 @@ Carried over from earlier work: nothing. The code was written for this repositor
 
 Constrained in the briefs: a rejected answer is never stored as a translation; the check is deterministic and uses no model; fixtures are engine-like outputs written by hand from the research records, including the loss of a digit; and each check has a mutation that turns its test red.
 
+### Engine stand-in container
+
+Delegated: the stand-in server, its Dockerfile, the compose override, the contract run, the stack script and the specs, from one brief that listed the routes the adapter calls, the behaviour of the stub engine to copy, the scripted failures and the rule that the stand-in publishes no port. Written by hand: this record.
+
+The brief fixed the points the ticket left open: the request log is kept on a volume, the real engine is switched off by a compose profile and the stand-in takes its network name, and the adapter contract test runs unchanged with only the module that starts the engine replaced.
+
 ## What I decided myself
 
 - Who the product is for: people who run the same YouTube channel in several languages.
