@@ -36,7 +36,7 @@ export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}): Prom
   const memo = createMemo({ db: base.app, leaseMs: 3000, pollIntervalMs: 100 });
   stub.on('POST /translate', (request: any) => {
     const q = String((request.body as any).q);
-    return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q.replace('42', '43') : q) } };
+    return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q + ' 99' : q) } };
   });
   const store = await createFileStore(roomyOptions(await makeRoot()));
   const deps: TranslateDeps = {

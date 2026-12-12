@@ -77,7 +77,7 @@ describe('translation stage on a real README', () => {
   });
 
   it('a rejected answer is kept as source, flagged, never stored in the memo, and the job is low confidence', async () => {
-    const rejecting = env.deps; // the real check: the stub changes 42 to 43 in this text
+    const rejecting = env.deps; // the real check: the stub adds a number the source does not have
     const md = 'REJECTME the price is 42 dollars today.\n';
     const memoBefore = (await env.admin.query('SELECT count(*)::int AS n FROM translation_memo')).rows[0].n;
     const run = async (): Promise<string> => {
