@@ -13,7 +13,7 @@ export function freezeJson(value: unknown, depth = 0): JsonValue {
     return value;
   }
   if (Array.isArray(value)) {
-    return Object.freeze(value.map((item) => freezeJson(item, depth + 1)));
+    return Object.freeze(value.map((item) => freezeJson(item, depth + 1))) as JsonValue[];
   }
   if (typeof value === 'object') {
     const proto = Object.getPrototypeOf(value);
