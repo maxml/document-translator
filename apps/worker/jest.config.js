@@ -13,6 +13,7 @@ module.exports = {
   // The snapshot of a test run has no workspace links: a package name resolves to its sources.
   moduleNameMapper: {
     '^@document-translator/shared-types/errors/(.*)$': require('node:path').resolve(__dirname, '../../packages/shared-types/src/errors/$1'),
+    '^@document-translator/([a-z-]+)/([a-z-]+)$': require('node:path').resolve(__dirname, '../../packages/$1/src/$2'),
     '^@document-translator/([a-z-]+)$': require('node:path').resolve(__dirname, '../../packages/$1/src/index.ts'),
   },
   testTimeout: 60000,

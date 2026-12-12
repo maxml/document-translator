@@ -18,6 +18,12 @@ export interface RegisteredRun {
   /** Strings answered with their source text on purpose (a refused translation): by text, so a repeat is not asked again. */
   retained: Set<string>;
   /**
+   * Every text that left the bridge for the engine, by the text it asked for: all the run can vouch for in the output.
+   * Only the listener writes it and only the verdict reads it. It is not `answers`, which holds fewer texts and decides
+   * what a repeat of a string gets.
+   */
+  sent: Map<string, string>;
+  /**
    * Strings answered with a text other than the engine's accepted answer (the source text, a sentence-by-sentence
    * translation, or a model repair), by source text: a repeat of the string gets the same answer, never a new ask.
    * A string that is in `retained` and has a text here was not fully translated.
@@ -33,7 +39,8 @@ export interface RegisteredRun {
 /** A registry entry with nothing counted yet. */
 export function newRun(base: Pick<RegisteredRun, 'held' | 'jobId' | 'source' | 'target'>): RegisteredRun {
   return {
-    ...base, unresolved: new Set(), asked: new Set(), retained: new Set(), answers: new Map(), order: [], results: new Map(), repairStartedAt: null,
+    ...base, unresolved: new Set(), asked: new Set(), retained: new Set(), sent: new Map(), answers: new Map(), order: [], results: new Map(),
+    repairStartedAt: null,
   };
 }
 

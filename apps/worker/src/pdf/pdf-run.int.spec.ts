@@ -191,6 +191,28 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect(runRegistry.size()).toBe(0);
   });
 
+  test('a run logs its start and its end with the job id and a run id, and the status counts its strings, with no document text in the log', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Private sentence', 'Another private one']]));
+    const lines: string[] = [];
+    const spy = jest.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stdout.write);
+    try {
+      await runItem();
+    } finally {
+      spy.mockRestore();
+    }
+    const events = lines.join('').split('\n').filter((line) => line.startsWith('{"time"')).map((line) => JSON.parse(line));
+    expect(events.map((e) => e.event)).toEqual(['pdf_run_started', 'pdf_run_ended']);
+    for (const e of events) expect(e).toMatchObject({ job_id: jobId, run_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(events[0].run_id).toBe(events[1].run_id);
+    expect(events[1]).toMatchObject({ asked: 2, kept: 0 });
+    expect(lines.join('')).not.toContain('Private');
+    const status = (await env.admin.query(
+      "SELECT count(DISTINCT subject_id) FILTER (WHERE event = 'reserved')::int AS asked, count(DISTINCT subject_id) FILTER (WHERE event = 'settled' AND status = 'success')::int AS answered FROM ledger_events WHERE job_id = $1 AND stage = 'engine'",
+      [jobId])).rows[0];
+    expect(status).toEqual({ asked: 2, answered: 2 });
+  });
+
   test('a run that starts again after a kill does not repeat the engine call of a string already stored', async () => {
     const input = pdf([['Alpha beta', 'Gamma delta', 'Alpha beta']]);
     const { jobId } = await submit(input);
@@ -414,6 +436,43 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
       engineBehavior = 'prefix';
       runRegistry.remove(token);
     }
+  });
+
+  describe('a translator command that died before it recorded its call', () => {
+    const confidenceOf = async (jobId: string) => (await env.admin.query('SELECT state, low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0];
+    const lines = ['Charge the pack', 'Wear the helmet', 'Check the tyres', 'Read the manual', 'Keep the plug dry', 'Stop on red light'];
+    afterEach(() => { writeFileSync(modeFile, 'normal'); engineBehavior = 'prefix'; });
+
+    test('for one string of six: the result says that one part stayed in the source language', async () => {
+      writeFileSync(modeFile, 'lose_first_command');
+      const { jobId } = await submit(pdf([lines]));
+      await runItem();
+      expect(await confidenceOf(jobId)).toEqual({ state: 'succeeded', low_confidence: false, low_confidence_count: 1 });
+      expect(await outputText(jobId)).toContain('(Charge the pack)');
+      expect(await outputEvent(jobId)).toMatchObject({ kept_source: 1, parts_total: 6, parts_answered: 5 });
+    });
+
+    test('for every string: the run is no result, and the item delivered again translates the document', async () => {
+      writeFileSync(modeFile, 'lose_every_command');
+      const { jobId } = await submit(pdf([['Fresh words here', 'Other words there']]));
+      const held = await env.queue.fetch('pdf-run');
+      await expect(handlePdfRun(deps, client.current, held!, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 })).rejects.toThrow(/asked the bridge for no string/);
+      expect((await stateOf(jobId)).state).toBe('running');
+      expect((await env.admin.query('SELECT output_key FROM documents WHERE job_id = $1', [jobId])).rows[0].output_key).toBeNull();
+      writeFileSync(modeFile, 'normal');
+      await handlePdfRun(deps, client.current, held!, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 });
+      expect(await confidenceOf(jobId)).toEqual({ state: 'succeeded', low_confidence: false, low_confidence_count: 0 });
+    });
+
+    test('short strings that the translation engine hands back unchanged are reported, a single name is not', async () => {
+      engineBehavior = 'same';
+      const short = await submit(pdf([['Safety notes', 'Low power', 'Full power']]));
+      await runItem();
+      expect(await confidenceOf(short.jobId)).toEqual({ state: 'succeeded', low_confidence: true, low_confidence_count: 3 });
+      const name = await submit(pdf([['Quillon']]));
+      await runItem();
+      expect(await confidenceOf(name.jobId)).toEqual({ state: 'succeeded', low_confidence: false, low_confidence_count: 0 });
+    });
   });
 
   test('a PDF with more pages than the limit the job was accepted under ends the job with pdf_too_many_pages', async () => {
