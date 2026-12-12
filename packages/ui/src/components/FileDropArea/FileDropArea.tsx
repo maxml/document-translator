@@ -42,6 +42,7 @@ export function FileDropArea({
 }: FileDropAreaProps) {
   const inputId = useId();
   const hintId = useId();
+  const labelId = useId();
 
   return (
     <label
@@ -70,12 +71,17 @@ export function FileDropArea({
         className="sr-only"
         accept={accept}
         disabled={disabled}
+        // The name is the label's own words. Left to the wrapping <label>, the name would also take in the hint and the
+        // chosen file, and a screen reader would read them as one long name.
+        aria-labelledby={labelId}
         aria-describedby={hint ? hintId : undefined}
         onChange={(event) => {
           onFiles?.(Array.from(event.target.files ?? []));
         }}
       />
-      <span className="block text-body font-medium text-fg">{label}</span>
+      <span id={labelId} className="block text-body font-medium text-fg">
+        {label}
+      </span>
       {hint ? (
         <span
           id={hintId}

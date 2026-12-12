@@ -1,6 +1,3 @@
-// Public API for the `shared/ui` segment — the atomic-ish, domain-agnostic
-// design system (Tailwind, ADR-0005 §6). Token-driven via the `@theme` block
-// in apps/web/app/globals.css; token values are a SEED until you supply your design tokens.
-export { Button, buttonVariants, type ButtonProps } from './Button';
-export { Input, type InputProps } from './Input';
-export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from './Card';
+// Public API for the `shared/ui` segment: compositions of `@document-translator/ui` components only. The
+// application defines no element of its own; a new element is added to the interface package.
+export { FailureAlert } from './FailureAlert';

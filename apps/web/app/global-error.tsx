@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
+import { Alert, Button, PageShell, RootDocument, Stack } from '@document-translator/ui';
+import './globals.css';
 import { reportError } from '../lib/error-reporter';
 
 export default function GlobalError({ error, reset }: { error: Error; reset: () => void }) {
@@ -9,19 +11,17 @@ export default function GlobalError({ error, reset }: { error: Error; reset: () 
   }, [error]);
 
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-neutral-950 text-neutral-100">
-        <main className="mx-auto flex max-w-screen-md flex-col gap-3 p-6">
-          <h1 className="text-lg font-semibold">Something went wrong</h1>
-          <p className="text-sm text-neutral-400">{error.message}</p>
-          <button
-            onClick={reset}
-            className="self-start rounded-sm bg-neutral-800 px-3 py-1 text-sm hover:bg-neutral-700"
-          >
+    <RootDocument lang="en">
+      <PageShell>
+        <Stack>
+          <Alert severity="error" code="render_failed" title="The application could not start">
+            {error.message} Reload the page. If it keeps happening, tell the operator.
+          </Alert>
+          <Button variant="secondary" onClick={reset}>
             Try again
-          </button>
-        </main>
-      </body>
-    </html>
+          </Button>
+        </Stack>
+      </PageShell>
+    </RootDocument>
   );
 }

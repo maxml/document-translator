@@ -3,8 +3,6 @@
   "description": "Paths where text in a script other than Latin may appear: sample text a screen shows, and the two paths that exist before any ticket.",
   "paths": [
     "docs/backlog/",
-    "docs/Stark_Future_SE_Assessment.md",
-    "apps/web/src/layers/shared/config/i18n/messages/uk.json",
-    "apps/web/e2e/smoke.spec.ts"
+    "docs/Stark_Future_SE_Assessment.md"
   ]
 }

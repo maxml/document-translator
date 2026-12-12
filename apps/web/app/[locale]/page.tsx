@@ -1,9 +1,7 @@
-import { HomePage } from '@/layers/views/home';
+import { TranslatePage } from '@/layers/views/translate';
 
-// `app/**` stays Next-routes-only (ADR-0005 §3.1, Variant A): this route is a thin
-// shell that renders the `HomePage` view from the FSD `views` layer. `HomePage`
-// is an async Server Component, so it is delegated directly as the route's page
-// component (rendering an async component as a JSX child is not valid in the
-// React types). The active locale is set by the parent `[locale]` layout, so
-// `HomePage` can resolve translations via `getTranslations`.
-export default HomePage;
+// `app/**` stays Next-routes-only (ADR-0005 §3.1, Variant A): the route is a thin shell
+// around the `TranslatePage` view. The person who is not signed in is sent to sign in.
+export default function Page() {
+  return <TranslatePage />;
+}
