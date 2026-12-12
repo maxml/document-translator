@@ -33,18 +33,20 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
   });
   let document = stored.document;
   // A block is attached only as an AcceptedTranslation; a block whose joined text fails the check keeps its source.
-  let rejectedBlocks = 0;
+  // A block with a unit that kept its source is flagged once and keeps its source.
+  const flaggedBlocks = new Set<string>();
+  units.forEach((unit, position) => { if (rows[position]?.flag === 'kept_source') flaggedBlocks.add(unit.blockId); });
   const sourceLanguage = document.meta.sourceLanguage ?? job.sourceLanguage ?? undefined;
   for (const [blockId, text] of joinUnits(units, results)) {
     const block = document.block(blockId);
-    if (block === undefined) continue;
+    if (block === undefined || flaggedBlocks.has(blockId)) continue;
     const verdict = acceptTranslation({ block, language: job.targetLanguage, ...(sourceLanguage ? { sourceLanguage } : {}), text });
     if (verdict.ok) document = attachAccepted(document, verdict.value);
-    else rejectedBlocks++;
+    else flaggedBlocks.add(blockId);
   }
 
   const kept = rows.filter((r) => r.flag === 'kept_source');
-  const flaggedCount = kept.length + rejectedBlocks;
+  const flaggedCount = flaggedBlocks.size;
   const lowConfidence = rows.length > 0 && flaggedCount / rows.length > deps.lowConfidenceShare;
   const key = newStorageKey();
   try {
@@ -61,7 +63,7 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
 
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
-      const flagged = JSON.stringify({ kept_source: kept.length, rejected_blocks: rejectedBlocks, positions: rows.flatMap((r) => (r.flag === 'kept_source' ? [r.position] : [])) });
+      const flagged = JSON.stringify({ kept_source: kept.length, flagged_blocks: flaggedBlocks.size, positions: rows.flatMap((r) => (r.flag === 'kept_source' ? [r.position] : [])) });
       await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${stored.documentId}::uuid`;
       await tx.$executeRaw`UPDATE jobs SET low_confidence = ${lowConfidence}, low_confidence_count = ${flaggedCount} WHERE id = ${jobId}::uuid`;
       await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${flagged}::jsonb)`;
