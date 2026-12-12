@@ -145,6 +145,8 @@ describe('MCP review round 1', () => {
       const named = /-o '([^']*)'/.exec(view.command);
       expect(named).not.toBeNull();
       expect(named![1]).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]*$/);
+      // The name the answer reports is the name the command writes, not the stored one.
+      expect(view.filename).toBe(named![1]);
       expect(view.command).not.toContain('touch pwn;');
     } finally {
       if (saved === undefined) delete process.env.MCP_INLINE_RESULT_BYTES; else process.env.MCP_INLINE_RESULT_BYTES = saved;

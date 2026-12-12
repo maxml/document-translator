@@ -6,6 +6,7 @@ import type { Auth, Principal } from '@document-translator/auth';
 import { AUTH, AUTH_ORIGINS } from '../app.tokens';
 import { AUDIENCE_KEY } from './audience';
 import type { AuthenticatedRequest } from './audience';
+import { reportError } from '../error-reporter';
 import { ProblemError } from '../problem';
 import { COOKIE_NAMES, readCookie } from './session-cookies';
 
@@ -84,6 +85,8 @@ export class AuthGuard implements CanActivate {
       return await this.auth.resolveToken(token);
     } catch (error: unknown) {
       if (error instanceof AuthError) throw error;
+      // The original error is reported (scrubbed) for operators: a bug here must not hide behind the 503.
+      reportError(error);
       // A database failure is never read as permission, and never as a bad token either: an editor that gets 401 asks the
       // person for a new token. The call is refused with 503 and repeated.
       throw new ProblemError('intake_unavailable', 'The token could not be checked because a service this API depends on did not answer.');

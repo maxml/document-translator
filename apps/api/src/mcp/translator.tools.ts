@@ -241,7 +241,7 @@ export class TranslatorTools {
           json({
             ...view,
             result: 'download',
-            filename: opened.filename,
+            filename: plainFileName(opened.filename),
             content_type: opened.contentType,
             note: 'If a file with this name already exists, curl keeps it and saves the result under the same name with a number added.',
             reason: isText ? `The result is longer than ${limit} bytes.` : 'The result is a binary file.',
