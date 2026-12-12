@@ -137,6 +137,7 @@ export async function submitTranslation(
   if (replayed !== undefined) return replayed;
   // An account without a plan row, or a file over its plan's size, is refused before any byte is stored. The check
   // inside the admission transaction below decides, against the limits the job is recorded with.
+  await deps.plans.limitsFor(accountId);
   await checkPlanSize(deps.plans, accountId, released);
   await checkLanguages(deps, request);
 
