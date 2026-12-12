@@ -214,8 +214,10 @@ describe('request log', () => {
 describe('stack.sh', () => {
   const STACK = join(ROOT, 'services/engine-stand-in/stack.sh');
 
-  // A fake `docker` that records every call; STUB_EXISTING names a compose project that already has a
-  // container and a volume.
+  // A fake `docker` that records every call. STUB_EXISTING set: every label query finds a container (the
+  // generated project name is already taken). STUB_ANSWER is what the client container prints for the
+  // translation; the log route answers a count of 1.
+  const EXACT = '{"translatedText":"[stand-in uk] # Title\\n\\nHello world."}';
   function fakeDocker() {
     const dir = mkdtempSync(join(tmpdir(), 'dt074-stack-'));
     dirs.push(dir);
@@ -228,7 +230,9 @@ describe('stack.sh', () => {
         'case "$*" in',
         '  *"config --services"*)',
         '    case "$*" in *engine-stand-in.yml*) printf "engine-stand-in\\napi\\n";; *) printf "translate-engine\\napi\\n";; esac;;',
-        '  *"label=com.docker.compose.project=$STUB_EXISTING"*) [ -n "$STUB_EXISTING" ] && echo existing-id;;',
+        '  *"label=com.docker.compose.project="*) [ -n "$STUB_EXISTING" ] && echo existing-id;;',
+        '  *"/_stand-in/log"*) echo 1;;',
+        '  *" run "*) printf "%s\\n" "$STUB_ANSWER";;',
         'esac',
         'exit 0',
         '',
@@ -241,17 +245,42 @@ describe('stack.sh', () => {
     new Promise((resolve) => {
       const child = spawn('bash', [STACK], {
         env: { PATH: `${stub.dir}:${process.env.PATH ?? ''}`, STUB_CALLS: stub.calls, ...env },
-        stdio: ['ignore', 'ignore', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stderr = '';
+      let stdout = '';
       child.stderr.on('data', (chunk) => (stderr += chunk));
-      child.on('exit', (code) => resolve({ code, stderr }));
+      child.stdout.on('data', (chunk) => (stdout += chunk));
+      child.on('exit', (code) => resolve({ code, stderr, stdout }));
     });
   const calls = (stub) => (existsSync(stub.calls) ? readFileSync(stub.calls, 'utf8').split('\n').filter(Boolean) : []);
 
-  it('refuses a project that already has a container or a volume and never removes it', async () => {
+  it('refuses a caller-chosen project name before any docker call', async () => {
     const stub = fakeDocker();
-    const result = await runStack(stub, { STACK_PROJECT: 'translator-dev', STUB_EXISTING: 'translator-dev' });
+    const result = await runStack(stub, { STACK_PROJECT: 'translator-dev' });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/STACK_PROJECT/);
+    expect(calls(stub)).toEqual([]);
+  });
+
+  it('accepts the exact stand-in answer and does not claim a translation through the API', async () => {
+    const stub = fakeDocker();
+    const result = await runStack(stub, { STUB_ANSWER: EXACT });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(/stack: ok/);
+    expect(result.stdout).not.toMatch(/\bA2\b|through the API|public API/);
+  });
+
+  it('rejects an answer that carries the marker but is not the exact expected response', async () => {
+    const stub = fakeDocker();
+    const result = await runStack(stub, { STUB_ANSWER: '{"translatedText":"[stand-in uk] corrupted"}' });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/not the expected response/);
+  });
+
+  it('refuses a generated project that already has a container or a volume and never removes it', async () => {
+    const stub = fakeDocker();
+    const result = await runStack(stub, { STUB_EXISTING: '1' });
     expect(result.code).not.toBe(0);
     expect(result.stderr).toMatch(/already exists/);
     const lines = calls(stub);
@@ -263,7 +292,7 @@ describe('stack.sh', () => {
     const names = [];
     for (let i = 0; i < 2; i += 1) {
       const stub = fakeDocker();
-      await runStack(stub, {}); // the stub cannot answer a translation, so the run fails after `up`
+      await runStack(stub, { STUB_ANSWER: EXACT });
       const up = calls(stub).find((line) => /\bup\b/.test(line));
       names.push(/-p (\S+)/.exec(up)?.[1]);
     }
