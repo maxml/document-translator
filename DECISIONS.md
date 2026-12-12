@@ -420,9 +420,9 @@ The request log is a file of JSON lines on the volume `engine-stand-in-data`. It
 
 The adapter contract test is the test file of the engine package, run unchanged. Its jest config replaces the one module that starts the real engine with a module that builds and starts the stand-in container, so a change of the contract that the stand-in does not follow turns the run red.
 
-The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API. A2 (the fixture through the public API) is proven by the end-to-end run, not by `stack.sh`.
+The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API. `stack.sh` therefore claims only that the stand-in starts under the engine alias and answers the fixture with exactly `[stand-in uk] <fixture>`, and that the default stack lists no stand-in. A2 (the fixture through the public API) is proven by the conductor's end-to-end run of the integrated stack, which is outside this branch.
 
-The stack script refuses a compose project name that already has a container or a volume, and registers its project-wide cleanup only after that check; the default project name carries a unique suffix per run. When the log file ends in a torn line, the stand-in terminates it with a newline at start, so the records appended afterwards parse after the next restart.
+The stack script generates its compose project name per run (epoch, process id and random digits) and refuses `STACK_PROJECT`, so two runs never share a project and the cleanup only ever targets its own; as a second guard it refuses a project that already has a container or a volume, and registers its project-wide cleanup only after that check. When the log file ends in a torn line, the stand-in terminates it with a newline at start, so the records appended afterwards parse after the next restart.
 
 ### Plans and the limits of an account
 
