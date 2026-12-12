@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -162,11 +162,14 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     const bridgePort = (bridge.address() as { port: number }).port;
     const work_v = docker('volume', 'create', `pdf-w2-work-${suffix}`);
     const cache_v = docker('volume', 'create', `pdf-w2-cache-${suffix}`);
-    created.push(['volume', work_v], ['volume', cache_v]);
+    // The supervisor files travel by docker cp into a volume: a bind mount of the checkout path is not visible to the docker
+    // daemon when the test runs in a sandboxed snapshot (the container then started with an empty /supervisor and exited 2).
+    const sup_v = docker('volume', 'create', `pdf-w2-sup-${suffix}`);
+    created.push(['volume', work_v], ['volume', cache_v], ['volume', sup_v]);
     const container = docker(
-      'run', '-d', '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+      'create', '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
       '--pids-limit', '512', '--memory', '4g', '--tmpfs', '/tmp',
-      '-v', `${SUPERVISOR_DIR}:/supervisor:ro`, '-v', `${work_v}:/work`, '-v', `${cache_v}:/root/.cache`,
+      '-v', `${sup_v}:/supervisor`, '-v', `${work_v}:/work`, '-v', `${cache_v}:/root/.cache`,
       '-e', 'PDF_LISTEN=0.0.0.0:8090', '-e', 'PDF_WORK_DIR=/work', '-e', 'HOME=/root',
       '-e', `PDF_BRIDGE_URL=http://${gateway}:${bridgePort}`,
       '-e', `PDF_ENGINE_COMMAND=${JSON.stringify(['pdf2zh_next', '--clitranslator', '--clitranslator-command', 'python /supervisor/translate_cmd.py',
@@ -176,6 +179,8 @@ maybe('a text PDF through the real engine image on an internal network', () => {
       '--entrypoint', 'python', IMAGE, '/supervisor/supervisor.py',
     );
     created.push(['container', container]);
+    docker('cp', `${SUPERVISOR_DIR}/.`, `${container}:/supervisor`);
+    docker('start', container);
     const ip = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', container);
     // The engine stays on the internal network. The test reaches it through a helper container that sits on that network
     // and on the default one, and publishes one port on 127.0.0.1 only (a sandboxed test run can reach 127.0.0.1 but not
@@ -199,7 +204,7 @@ maybe('a text PDF through the real engine image on an internal network', () => {
       let state = '';
       let logs = '';
       try { state = docker('inspect', '--format', '{{.State.Status}} exit={{.State.ExitCode}}', container); } catch { /* reported below */ }
-      try { logs = execFileSync('docker', ['logs', '--tail', '20', container], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { /* reported below */ }
+      try { const r = spawnSync('docker', ['logs', '--tail', '20', container], { encoding: 'utf8' }); logs = `${r.stdout}${r.stderr}`; } catch { /* reported below */ }
       throw new Error(`the engine service at ${baseUrl} did not answer /healthz: ${lastError}; container ${state}; logs: ${logs}`);
     }
   }, 360_000);
