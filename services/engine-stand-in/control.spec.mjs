@@ -62,13 +62,24 @@ const post = (url, path, body) =>
 const script = (url, body) => post(url, '/_stand-in/script', body);
 const translate = (url, q = 'Hello') => post(url, '/translate', { q, source: 'en', target: 'uk', format: 'text' });
 
+// The marker names Ukrainian in its own script: the two letters U+0443 U+043A.
+const UK_NAME = String.fromCodePoint(0x443, 0x43a);
+
 describe('answers', () => {
+  it('writes the Ukrainian marker in Cyrillic, so the product script check accepts the answer', async () => {
+    const { url } = await start();
+    const { translatedText } = await (await translate(url, 'Good morning to you all')).json();
+    expect(translatedText).toMatch(/\p{Script=Cyrillic}/u);
+  });
+
   it('returns the same marked translation every time and serves the other routes', async () => {
     const { url } = await start();
     const first = await (await translate(url, 'Good morning')).json();
     const second = await (await translate(url, 'Good morning')).json();
-    expect(first).toEqual({ translatedText: '[stand-in uk] Good morning' });
+    expect(first).toEqual({ translatedText: `[stand-in uk ${UK_NAME}] Good morning` });
     expect(second).toEqual(first);
+    const german = await (await post(url, '/translate', { q: 'Good morning', source: 'en', target: 'de' })).json();
+    expect(german).toEqual({ translatedText: '[stand-in de de] Good morning' });
     expect(await (await fetch(`${url}/health`)).json()).toEqual({ status: 'ok' });
     expect((await (await fetch(`${url}/spec`)).json()).info.version).toBe('1.10.0');
     const languages = await (await fetch(`${url}/languages`)).json();
@@ -217,7 +228,7 @@ describe('stack.sh', () => {
   // A fake `docker` that records every call. STUB_EXISTING set: every label query finds a container (the
   // generated project name is already taken). STUB_ANSWER is what the client container prints for the
   // translation; the log route answers a count of 1.
-  const EXACT = '{"translatedText":"[stand-in uk] # Title\\n\\nHello world."}';
+  const EXACT = `{"translatedText":"[stand-in uk ${UK_NAME}] # Title\\n\\nHello world."}`;
   function fakeDocker() {
     const dir = mkdtempSync(join(tmpdir(), 'dt074-stack-'));
     dirs.push(dir);
@@ -273,7 +284,7 @@ describe('stack.sh', () => {
 
   it('rejects an answer that carries the marker but is not the exact expected response', async () => {
     const stub = fakeDocker();
-    const result = await runStack(stub, { STUB_ANSWER: '{"translatedText":"[stand-in uk] corrupted"}' });
+    const result = await runStack(stub, { STUB_ANSWER: `{"translatedText":"[stand-in uk ${UK_NAME}] corrupted"}` });
     expect(result.code).not.toBe(0);
     expect(result.stderr).toMatch(/not the expected response/);
   });

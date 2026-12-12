@@ -23,8 +23,9 @@ SERVICES="${STACK_SERVICES:-}"
 OVERRIDE=(-f docker-compose.yml -f compose/overrides/engine-stand-in.yml)
 BASE=(-f docker-compose.yml)
 FIXTURE=$'# Title\n\nHello world.'
-# The stand-in answers {"translatedText": "[stand-in <target>] <input>"}; JSON.stringify writes the newlines as \n.
-EXPECTED='{"translatedText":"[stand-in uk] # Title\n\nHello world."}'
+# The stand-in answers {"translatedText": "[stand-in <target> <native>] <input>"}; JSON.stringify writes the newlines
+# as \n. The native name of uk is the two Cyrillic letters U+0443 U+043A, given here as their UTF-8 bytes.
+EXPECTED=$'{"translatedText":"[stand-in uk \xd1\x83\xd0\xba] # Title\\n\\nHello world."}'
 
 # 1. The default stack has no stand-in; the override swaps it for the real engine.
 default_services="$(docker compose -p "$PROJECT" "${BASE[@]}" config --services)"
