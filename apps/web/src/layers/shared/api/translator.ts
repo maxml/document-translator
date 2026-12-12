@@ -236,6 +236,8 @@ export interface StatusView {
   kept: number;
   /** The sentence that names the count and says those blocks stayed in the source language; null when none did. */
   keptNotice: string | null;
+  /** True when every part stayed in the source language: the page must not present the result as a translation. */
+  nothingTranslated: boolean;
 }
 
 /**
@@ -246,14 +248,23 @@ export interface StatusView {
 export function statusView(status: JobStatus): StatusView {
   const base = STATE_LABEL[status.state] ?? status.state;
   const kept = Number.isFinite(status.low_confidence_count) && status.low_confidence_count > 0 ? Math.floor(status.low_confidence_count) : 0;
-  if (kept === 0) return { label: base, kept: 0, keptNotice: null };
+  if (kept === 0) return { label: base, kept: 0, keptNotice: null, nothingTranslated: false };
+  // Every part counted: the file is the source text and nothing more. Total 0 means no count of parts is reported.
+  if (status.state === 'succeeded' && status.units.total > 0 && kept >= status.units.total) {
+    return {
+      label: 'Nothing was translated',
+      kept,
+      keptNotice: 'Nothing was translated: every part of the text stayed in the source language, so the file is the original text.',
+      nothingTranslated: true,
+    };
+  }
   const noun = kept === 1 ? 'part of the text' : 'parts of the text';
   const keptNotice = `${kept} ${noun} could not be translated and ${kept === 1 ? 'stays' : 'stay'} in the source language in the translated file.`;
   const label =
     status.state === 'succeeded'
       ? `${base}, ${kept} ${noun} left in the source language`
       : base;
-  return { label, kept, keptNotice };
+  return { label, kept, keptNotice, nothingTranslated: false };
 }
 
 export function isTerminal(state: string): boolean {

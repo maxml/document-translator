@@ -52,6 +52,22 @@ describe('the list of recent translations', () => {
     expect(forgetJob).not.toHaveBeenCalled();
   });
 
+  it('a finished job whose parts all stayed in the source language is listed as nothing translated, and one with some kept says so', async () => {
+    server.use(
+      http.get(`${API}/jobs/:id`, ({ params }) =>
+        HttpResponse.json(
+          params.id === 'j1'
+            ? jobStatus({ id: 'j1', state: 'succeeded', units: { done: 4, dead: 0, total: 4 }, low_confidence_count: 4 })
+            : jobStatus({ id: 'j2', state: 'succeeded', units: { done: 4, dead: 0, total: 4 }, low_confidence_count: 1 }),
+        ),
+      ),
+    );
+    reads.set('a', Promise.resolve([row('j1', 'a', 'all-kept.md'), row('j2', 'a', 'one-kept.md')]));
+    renderWithClient(<RecentJobs accountId="a" />);
+    expect(await screen.findByText(/Nothing was translated/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 part of the text left in the source language/)).toBeInTheDocument();
+  });
+
   it('one failure to get an answer does not leave the link out: the row asks again and shows the file when it is answered', async () => {
     let asked = 0;
     server.use(

@@ -111,10 +111,23 @@ describe('what a status says on a screen', () => {
     expect(view.label).toMatch(/source language/);
   });
 
+  it.each([false, true])('when every part stayed in the source language (low_confidence=%s) the view says nothing was translated', (low) => {
+    const view = statusView(status({ low_confidence: low, low_confidence_count: 6, units: { done: 6, dead: 0, total: 6 } }));
+    expect(view.nothingTranslated).toBe(true);
+    expect(view.label).toBe('Nothing was translated');
+    expect(view.keptNotice).toMatch(/nothing was translated/i);
+  });
+
+  it('a count below the total is not "nothing translated"', () => {
+    const view = statusView(status({ low_confidence_count: 5, units: { done: 6, dead: 0, total: 6 } }));
+    expect(view.nothingTranslated).toBe(false);
+    expect(view.label).not.toBe('Nothing was translated');
+  });
+
   it('a job with nothing kept says nothing of the kind, whatever low_confidence is', () => {
     for (const low of [false, true]) {
       const view = statusView(status({ low_confidence: low, low_confidence_count: 0 }));
-      expect(view).toEqual({ label: 'Translation ready', kept: 0, keptNotice: null });
+      expect(view).toEqual({ label: 'Translation ready', kept: 0, keptNotice: null, nothingTranslated: false });
     }
   });
 

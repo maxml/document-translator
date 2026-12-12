@@ -83,6 +83,17 @@ describe('reload', () => {
   });
 });
 
+describe('a job in which every part stayed in the source language', () => {
+  it('says plainly that nothing was translated and keeps the download as a secondary action', async () => {
+    script(job({ state: 'succeeded', percent: 100, units: { done: 4, dead: 0, total: 4 }, low_confidence: true, low_confidence_count: 4 }));
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    expect(await screen.findByText('Nothing was translated')).toBeInTheDocument();
+    expect(screen.queryByText('Your translation is ready')).not.toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/some parts/i);
+    expect(screen.getByRole('button', { name: 'Download the original text as a file' })).toBeInTheDocument();
+  });
+});
+
 describe('a job that gives no progress number (a PDF)', () => {
   it('shows a moving bar without a percentage and says what is going on in words', async () => {
     script(job({ state: 'running', percent: null, units: { done: 0, dead: 0, total: 0 } }));
