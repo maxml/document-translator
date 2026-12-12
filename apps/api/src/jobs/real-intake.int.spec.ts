@@ -86,6 +86,11 @@ describe('the create route over the real intake package', () => {
     const set = res.headers.getSetCookie().find((c) => c.startsWith('dt_user_session='));
     if (res.status !== 200 || set === undefined) throw new Error(`sign-in failed: ${res.status}`);
     cookie = set.split(';')[0].slice('dt_user_session='.length);
+    // room for many jobs, so that only the guard a case aims at can refuse it; the limit test goes back to free
+    await env.admin.query(
+      "INSERT INTO plans (name, max_pdf_bytes, max_text_bytes, max_pdf_pages, max_translations_at_once) VALUES ('roomy', 26214400, 170000, 400, 50)",
+    );
+    await env.admin.query("UPDATE accounts SET plan_name = 'roomy' WHERE id = $1", [accountId]);
   });
 
   afterAll(async () => {
@@ -168,6 +173,7 @@ describe('the create route over the real intake package', () => {
   });
 
   test('the free plan refuses a third job in flight with translations_at_once_limit naming the limit', async () => {
+    await env.admin.query("UPDATE accounts SET plan_name = 'free' WHERE id = $1", [accountId]);
     const { rows } = await env.admin.query("SELECT count(*)::int AS n FROM jobs WHERE account_id = $1 AND state IN ('received','checking','queued','running')", [accountId]);
     for (let i = rows[0].n; i < 2; i += 1) {
       expect((await post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk' })).status).toBe(202);
