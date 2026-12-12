@@ -104,12 +104,13 @@ describe('MCP review round 1', () => {
     expect(done.content[1]!.text).toBe(hostile);
   });
 
-  test('PDF is not offered anywhere in the tools while the product does not translate it', async () => {
+  test('the tools say that PDF is translated from a file on disk and comes back as a download', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(JSON.stringify(tools)).not.toMatch(/pdf/i);
-    const upload = await call(client, 'translate_document', { target_language: 'de', source_language: 'en' });
-    expect(upload.content.map((block) => block.text).join('\n')).not.toMatch(/pdf/i);
+    const describe = (name: string): string => tools.find((tool) => tool.name === name)!.description!;
+    expect(describe('translate_document')).toMatch(/Markdown and PDF files are translated/);
+    expect(describe('translate_document')).toMatch(/always for a PDF, omit text/);
+    expect(describe('get_translation')).toMatch(/every PDF result, comes back as one shell command that downloads the file/);
   });
 
   test('the upload reply says that the command uploads the file from disk, and how to quote its path', async () => {
