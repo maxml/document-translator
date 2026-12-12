@@ -11,12 +11,13 @@ import type { StubEngine } from '../../engine/src/testing/stub-engine';
 import { createFileStore } from '../../storage/src';
 import type { FileStore } from '../../storage/src';
 import { makeRoot, removeRoots, roomyOptions } from '../../storage/testing';
-import { handleFinalize, handlePrepare, handleUnit, registerTranslateStages } from '../src';
+import { handleFinalize,handlePrepare, handleUnit, registerTranslateStages } from '../src';
 import type { TranslateDeps } from '../src';
 
 export interface TranslateEnv extends QueueEnv {
   stub: StubEngine;
   store: FileStore;
+  resultStore: FileStore;
   deps: TranslateDeps;
   memoApp: any;
 }
@@ -43,12 +44,13 @@ export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}, deadl
     return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q + ' 99' : q) } };
   });
   const store = await createFileStore(roomyOptions(await makeRoot()));
+  const resultStore = await createFileStore(roomyOptions(await makeRoot()));
   // The stages come from the package's own registration, the call the worker makes, never from a test helper.
   const deps: TranslateDeps = registerTranslateStages({
-    db: base.app, queue: base.queue, memo, engine, store, deadlines: base.deadlines, identity: IDENTITY,
+    db: base.app, queue: base.queue, memo, engine, store, resultStore, deadlines: base.deadlines, identity: IDENTITY,
     capMicros: 1_000_000, lowConfidenceShare: 0.2, ...over,
   });
-  return { ...base, stub, store, deps, memoApp: base.app };
+  return { ...base, stub, store, resultStore, deps, memoApp: base.app };
 }
 
 export async function teardownTranslateEnv(env: TranslateEnv | undefined): Promise<void> {
@@ -112,7 +114,7 @@ export async function outputOf(env: TranslateEnv, jobId: string): Promise<string
   if (!key) return null;
   const { storageKey } = require('../../storage/src');
   const chunks: Buffer[] = [];
-  for await (const c of await env.store.get(storageKey(key))) chunks.push(Buffer.from(c));
+  for await (const c of await env.resultStore.get(storageKey(key))) chunks.push(Buffer.from(c));
   return Buffer.concat(chunks).toString('utf8');
 }
 

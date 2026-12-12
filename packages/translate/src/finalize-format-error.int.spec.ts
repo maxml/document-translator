@@ -20,7 +20,7 @@ describe('finalize when the format layer refuses the final document', () => {
     const jobId = await submitJob(env, 'Format refusal paragraph.\n');
     await drain(env, 'prepare');
     await drain(env, 'unit');
-    const put = jest.spyOn(env.store, 'put');
+    const put = jest.spyOn(env.resultStore, 'put');
     await drain(env, 'finalize');
     const job = (await env.admin.query('SELECT state, error_code FROM jobs WHERE id=$1', [jobId])).rows[0];
     expect(job).toEqual({ state: 'failed', error_code: 'invalid_format_document' });

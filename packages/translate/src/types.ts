@@ -19,8 +19,8 @@ export interface TranslateDeps {
   engine: EngineAdapter;
   /** The upload root. The handlers do not read it: the document the intake persisted is the source of truth. */
   store: FileStore;
-  /** Where the output file is written (the result root); the input store when absent. */
-  resultStore?: FileStore;
+  /** Where the output file is written (the result root). */
+  resultStore: FileStore;
   deadlines: Deadlines;
   identity: EngineIdentity;
   /** The check of a unit's answer; the real one when absent. */

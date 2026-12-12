@@ -18,7 +18,6 @@ module.exports = {
     '^@document-translator/queue/liveness$': path.resolve(__dirname, '../queue/src/liveness/index.ts'),
     // The worker main file (loaded by the settings test) imports the translation stage and what it needs.
     '^@document-translator/accepted-translation$': src('accepted-translation'),
-    '^@document-translator/document-model/unchecked$': src('document-model', 'unchecked.ts'),
     '^@document-translator/document-model$': src('document-model'),
     '^@document-translator/engine$': src('engine'), '^@document-translator/formats$': src('formats'),
     '^@document-translator/memo$': src('memo'), '^@document-translator/plans$': src('plans'),

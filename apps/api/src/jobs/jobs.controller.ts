@@ -120,7 +120,7 @@ export class JobsController {
       });
       const url = `/jobs/${result.jobId}`;
       reply.header('Location', url);
-      return { id: result.jobId, state: 'received', status_url: url };
+      return { id: result.jobId, state: 'queued', status_url: url };
     } finally {
       // A refusal before the body was read must not leave the request waiting on an unread file.
       part.file.resume();

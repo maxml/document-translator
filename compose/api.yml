@@ -5,9 +5,6 @@ services:
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     networks: [default, engine-internal]
-    volumes:
-      - uploaded_files:/data/uploads
-      - produced_files:/data/results
     env_file:
       - path: ../.env.example
       - path: ../.env
