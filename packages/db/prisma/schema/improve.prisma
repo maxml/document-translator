@@ -1,0 +1,28 @@
+// The improvement stage: stored agent turns and one record per improved unit.
+// Check constraints and grants exist only in the migration SQL.
+
+model ImproveTurn {
+  jobId     String   @map("job_id") @db.Uuid
+  subjectId String   @map("subject_id")
+  turnIndex Int      @map("turn_index")
+  answer    Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([jobId, subjectId, turnIndex], map: "improve_turns_pkey")
+  @@map("improve_turns")
+}
+
+model Improvement {
+  jobId        String   @map("job_id") @db.Uuid
+  unitId       String   @map("unit_id") @db.Uuid
+  reason       String
+  engineText   String   @map("engine_text")
+  outcome      String
+  improvedText String?  @map("improved_text")
+  note         String?
+  turns        Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([jobId, unitId], map: "improvements_pkey")
+  @@map("improvements")
+}

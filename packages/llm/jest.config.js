@@ -22,7 +22,7 @@ module.exports = {
     '^@document-translator/engine$': src('engine'), '^@document-translator/formats$': src('formats'),
     '^@document-translator/memo$': src('memo'), '^@document-translator/plans$': src('plans'),
     '^@document-translator/shared-types$': src('shared-types'), '^@document-translator/storage$': src('storage'),
-    '^@document-translator/translate$': src('translate'), '^@document-translator/units$': src('units'),
+    '^@document-translator/translate$': src('translate'), '^@document-translator/improve$': src('improve'), '^@document-translator/units$': src('units'),
   },
   setupFilesAfterEnv: [path.join(__dirname, 'test/setup.ts')],
   globalSetup: path.resolve(__dirname, '../db/bin/jest-global-setup.js'),

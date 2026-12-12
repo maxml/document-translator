@@ -89,9 +89,9 @@ describe('the create route over the real intake package', () => {
   test.each([
     ['an unknown target language', { name: 'README.md', content: README }, { targetLanguage: 'xx', sourceLanguage: 'en' }, 422, 'unsupported_language'],
     ['the same source and target language', { name: 'README.md', content: README }, { targetLanguage: 'uk', sourceLanguage: 'uk' }, 422, 'same_language'],
-    ['an empty file', { name: 'README.md', content: '' }, { targetLanguage: 'uk', sourceLanguage: 'en' }, 400, 'empty_file'],
-    ['a file of a type no one reads', { name: 'notes.docx', content: 'PK' }, { targetLanguage: 'uk', sourceLanguage: 'en' }, 415, 'unsupported_type'],
-    ['binary bytes in a text file', { name: 'README.md', content: `abc${String.fromCharCode(0)}def` }, { targetLanguage: 'uk', sourceLanguage: 'en' }, 422, 'binary_in_text'],
+    ['an empty file', { name: 'README.md', content: '' }, { targetLanguage: 'uk' }, 400, 'empty_file'],
+    ['a file of a type no one reads', { name: 'notes.docx', content: 'PK' }, { targetLanguage: 'uk' }, 415, 'unsupported_type'],
+    ['binary bytes in a text file', { name: 'README.md', content: `abc${String.fromCharCode(0)}def` }, { targetLanguage: 'uk' }, 422, 'binary_in_text'],
   ])('%s is refused with its own code and creates nothing', async (_name, file, fields, status, code) => {
     const before = { counts: await s.counts(), files: await s.storedFiles() };
     const res = await s.post(file, randomUUID(), fields);
@@ -104,7 +104,7 @@ describe('the create route over the real intake package', () => {
   test('a blocked account is refused as account_blocked', async () => {
     await s.env.admin.query('UPDATE accounts SET blocked_at = now() WHERE id = $1', [s.accountId]);
     try {
-      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk', sourceLanguage: 'en' });
+      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'uk' });
       // the session guard may refuse a blocked account before the intake does; either way it is a refusal by code
       expect([401, 403]).toContain(res.status);
       expect(['account_blocked', 'unauthenticated']).toContain(res.json.code);
