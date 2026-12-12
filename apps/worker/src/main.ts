@@ -2,7 +2,7 @@ import { createDbClient } from '@document-translator/db';
 import { assertDeadlines, loadDeadlines } from '@document-translator/config';
 import { createQueue, QueueError } from '@document-translator/queue';
 import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queue';
-import { bindFencedWrite, currentGateway } from './llm/startup';
+import { bindFencedWrite, currentGateway } from './llm/context';
 import { workerHandlers } from './generated/handlers';
 import { workerStartupHooks } from './generated/startup-hooks';
 import { startRuntime } from './runtime';
