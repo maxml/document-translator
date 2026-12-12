@@ -8,6 +8,7 @@ module.exports = {
   testMatch: ['**/*.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
+    '^@document-translator/document-model/unchecked$': '<rootDir>/../document-model/src/unchecked.ts',
     '^@document-translator/document-model$': '<rootDir>/../document-model/src',
     '^@document-translator/config$': '<rootDir>/../config/src',
   },

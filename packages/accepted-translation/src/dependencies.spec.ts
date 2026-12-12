@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 const root = path.resolve(__dirname, '..');
-const ALLOWED = new Set(['@document-translator/document-model', '@document-translator/config']);
+const ALLOWED = new Set(['@document-translator/document-model', '@document-translator/document-model/unchecked','@document-translator/config']);
 
 describe('package dependencies', () => {
   it('imports only the document model and the config package, never an engine, memo, queue or provider package', () => {

@@ -1,6 +1,7 @@
 // Thresholds of the accepted-translation check (DT-058). They are defined here once; the check reads them
 // and nothing else holds a copy. A value that is missing, not a number or outside its range stops the start
-// with the name of the variable.
+// with the name of the variable. There is no local default: `example` only fills the development template
+// (.env.example) that the compose services load; the reader ignores it.
 //
 // UNVERIFIED working values: the research record (docs/research/unit-size, record 0019) measured the
 // output-to-input length ratio of passing rows between 0.77 and 1.27 and of failing rows up to 1.64, and
@@ -23,24 +24,24 @@ export const translateSlice = defineSlice({
     comment:
       'Input length in characters from which the output length ratio is judged; shorter inputs are never judged by ratio (integer from 1 to 100000). Unverified working value.',
     parse: numberInRange('LENGTH_RATIO_MIN_INPUT_CHARS', 1, 100000, true),
-    local: '40',
+    example: '40',
   },
   LENGTH_RATIO_FLOOR: {
     comment:
       'Lowest accepted ratio of output length to input length for an input over the minimum size (number above 0 and up to 1). Unverified working value.',
     parse: numberInRange('LENGTH_RATIO_FLOOR', 0.01, 1, false),
-    local: '0.6',
+    example: '0.6',
   },
   LENGTH_RATIO_CEILING: {
     comment:
       'Highest accepted ratio of output length to input length for an input over the minimum size (number from 1 to 20). Unverified working value.',
     parse: numberInRange('LENGTH_RATIO_CEILING', 1, 20, false),
-    local: '1.6',
+    example: '1.6',
   },
   LOW_CONFIDENCE_SHARE: {
     comment:
       'Share of blocks of one document that may be flagged as low confidence before the run reports the document as poorly translated (number from 0 to 1). Unverified working value.',
     parse: numberInRange('LOW_CONFIDENCE_SHARE', 0, 1, false),
-    local: '0.2',
+    example: '0.2',
   },
 });
