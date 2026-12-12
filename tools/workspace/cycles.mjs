@@ -137,7 +137,7 @@ export function readNxGraph(root) {
     const run = spawnSync(process.execPath, [bin, 'graph', `--file=${file}`], {
       cwd: root,
       encoding: 'utf8',
-      env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true', NX_WORKSPACE_DATA_DIRECTORY: join(dir, 'data') },
+      env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' },
     });
     if (run.status !== 0 || !existsSync(file)) {
       // The first lines carry the reason; the last lines of a stack trace only say where it was thrown.
