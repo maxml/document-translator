@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -112,17 +112,32 @@ describe('scripted failures', () => {
     expect(Date.now() - begun).toBeGreaterThanOrEqual(380);
 
     // A hung response never answers; the next request is served.
+    // The request must stay pending until the client's own abort, and be rejected with that abort: an
+    // immediate transport error (a destroyed socket) is not a hang.
     await script(url, { match: { path: '/translate' }, hang: true });
-    const outcome = await fetch(`${url}/translate`, {
+    const aborter = new AbortController();
+    const abortReason = new Error('client gave up');
+    let settledAt;
+    const pending = fetch(`${url}/translate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ q: 'Hi', source: 'en', target: 'uk' }),
-      signal: AbortSignal.timeout(500),
+      signal: aborter.signal,
     }).then(
-      () => 'answered',
-      () => 'hung',
+      () => ({ answered: true }),
+      (error) => {
+        settledAt = Date.now();
+        return { error };
+      },
     );
-    expect(outcome).toBe('hung');
+    await new Promise((done) => setTimeout(done, 500));
+    expect(settledAt).toBeUndefined(); // still pending after 500 ms
+    const abortedAt = Date.now();
+    aborter.abort(abortReason);
+    const outcome = await pending;
+    expect(outcome.answered).toBeUndefined();
+    expect(outcome.error).toBe(abortReason); // rejected with the client's own abort, not a transport error
+    expect(settledAt).toBeGreaterThanOrEqual(abortedAt);
     expect((await translate(url)).status).toBe(200);
 
     // Nothing is left pending, and a bad script is refused.
@@ -176,5 +191,84 @@ describe('request log', () => {
     expect((await (await fetch(`${second.url}/_stand-in/log?path=/translate`)).json()).count).toBe(4);
     await fetch(`${second.url}/_stand-in/log`, { method: 'DELETE' });
     expect((await (await fetch(`${second.url}/_stand-in/log`)).json()).count).toBe(0);
+  });
+
+  it('a request after recovery from a torn last line is still counted after the next restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dt074-torn-'));
+    dirs.push(dir);
+    const file = join(dir, 'requests.jsonl');
+    const whole = JSON.stringify({ at: 1, method: 'POST', path: '/translate', bodyBytes: 0 });
+    writeFileSync(file, `${whole}\n{"path":"/translate"`); // a kill cut the last append: no brace, no newline
+    const first = await start(file);
+    expect((await (await fetch(`${first.url}/_stand-in/log?path=/translate`)).json()).count).toBe(1);
+    await translate(first.url, 'after the tear');
+    expect((await (await fetch(`${first.url}/_stand-in/log?path=/translate`)).json()).count).toBe(2);
+    await stop(first.child);
+    const second = await start(file);
+    const log = await (await fetch(`${second.url}/_stand-in/log?path=/translate`)).json();
+    expect(log.count).toBe(2);
+    expect(log.requests.filter((r) => r.body?.q === 'after the tear')).toHaveLength(1);
+  });
+});
+
+describe('stack.sh', () => {
+  const STACK = join(ROOT, 'services/engine-stand-in/stack.sh');
+
+  // A fake `docker` that records every call; STUB_EXISTING names a compose project that already has a
+  // container and a volume.
+  function fakeDocker() {
+    const dir = mkdtempSync(join(tmpdir(), 'dt074-stack-'));
+    dirs.push(dir);
+    const calls = join(dir, 'calls.log');
+    writeFileSync(
+      join(dir, 'docker'),
+      [
+        '#!/bin/sh',
+        'echo "$*" >> "$STUB_CALLS"',
+        'case "$*" in',
+        '  *"config --services"*)',
+        '    case "$*" in *engine-stand-in.yml*) printf "engine-stand-in\\napi\\n";; *) printf "translate-engine\\napi\\n";; esac;;',
+        '  *"label=com.docker.compose.project=$STUB_EXISTING"*) [ -n "$STUB_EXISTING" ] && echo existing-id;;',
+        'esac',
+        'exit 0',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    return { dir, calls };
+  }
+  const runStack = (stub, env) =>
+    new Promise((resolve) => {
+      const child = spawn('bash', [STACK], {
+        env: { PATH: `${stub.dir}:${process.env.PATH ?? ''}`, STUB_CALLS: stub.calls, ...env },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.on('exit', (code) => resolve({ code, stderr }));
+    });
+  const calls = (stub) => (existsSync(stub.calls) ? readFileSync(stub.calls, 'utf8').split('\n').filter(Boolean) : []);
+
+  it('refuses a project that already has a container or a volume and never removes it', async () => {
+    const stub = fakeDocker();
+    const result = await runStack(stub, { STACK_PROJECT: 'translator-dev', STUB_EXISTING: 'translator-dev' });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/already exists/);
+    const lines = calls(stub);
+    expect(lines.filter((line) => /\b(down|rm|prune)\b/.test(line))).toEqual([]);
+    expect(lines.filter((line) => /\bup\b/.test(line))).toEqual([]);
+  });
+
+  it('gives every default run its own project name', async () => {
+    const names = [];
+    for (let i = 0; i < 2; i += 1) {
+      const stub = fakeDocker();
+      await runStack(stub, {}); // the stub cannot answer a translation, so the run fails after `up`
+      const up = calls(stub).find((line) => /\bup\b/.test(line));
+      names.push(/-p (\S+)/.exec(up)?.[1]);
+    }
+    expect(names[0]).toMatch(/^dt074-stack-/);
+    expect(names[1]).toMatch(/^dt074-stack-/);
+    expect(names[0]).not.toBe(names[1]);
   });
 });
