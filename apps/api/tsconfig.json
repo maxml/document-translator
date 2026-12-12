@@ -26,7 +26,7 @@
     "src/auth/test-helpers.ts",
     "src/account-settings/test-helpers.ts",
     "src/jobs/test-helpers.ts",
-    "src/jobs/real-fixture.ts",
+    "**/test/**",
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/*.spec.ts",
