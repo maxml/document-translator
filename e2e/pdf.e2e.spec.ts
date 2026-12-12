@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  cyrillicShare, languageNamesIn, missingEmails, missingNumbers, untranslatedSentences,
+  cyrillicShare, keptCoversStayed, languageNamesIn, missingEmails, missingNumbers, shareWithAllowance, untranslatedSentences,
 } from './support/pdf-checks';
 import {
   askTranslateEngine, fullStatus, outputBytes, pdfText, registerUser, sql, stackServices, startStack, stopStack, upload,
@@ -97,14 +97,10 @@ describe('a PDF through HTTP with the real translation engine', () => {
   it('is really translated: the share of Cyrillic among the letters is high, not just a few letters', () => {
     const share = cyrillicShare(result.text, UNCHANGED_NAMES);
     const kept = status.low_confidence_count as number;
-    // Every string translated: the share is at the bound. Strings the API reports as kept in English lower it by the
-    // letters of those strings, which are the source sentences still standing word for word in the result (each time
-    // it holds them, compared without white space, because the engine lays a kept sentence out again).
-    const englishLetters = untranslatedSentences(source.text, result.text).join('').replace(/[^\p{L}]/gu, '').length;
-    const allLetters = (result.text.match(/\p{L}/gu) ?? []).length;
-    const allowedShortfall = kept === 0 ? 0 : englishLetters / allLetters;
+    // Every string translated: the share is at the bound. English is excused only to the extent the API reported it as
+    // kept: at most `kept` distinct source strings (blocks of text) that still stand in the result, never more letters than the result has.
     expect({ share, kept }).toEqual({ share: expect.any(Number), kept: expect.any(Number) });
-    expect(share + allowedShortfall).toBeGreaterThanOrEqual(MIN_CYRILLIC_SHARE);
+    expect(shareWithAllowance(source.text, result.text, kept, UNCHANGED_NAMES)).toBeGreaterThanOrEqual(MIN_CYRILLIC_SHARE);
   });
 
   it('keeps every number and every e-mail address of the source (4.5 equals 4,5, 100,000 equals 100 000)', () => {
@@ -126,8 +122,10 @@ describe('a PDF through HTTP with the real translation engine', () => {
     expect(typeof kept).toBe('number');
     expect(typeof status.low_confidence).toBe('boolean');
     const stayed = untranslatedSentences(source.text, result.text);
-    // English that stood word for word in the result without the API saying so is a silent loss.
-    if (stayed.length > 0) expect(kept).toBeGreaterThan(0);
+    // English that stood word for word in the result without the API saying so is a silent loss: the reported count
+    // must reach the number of distinct source sentences that stayed.
+    expect(keptCoversStayed(source.text, result.text, kept as number)).toBe(true);
+    expect(stayed.length).toBeLessThanOrEqual(kept as number);
     // A string reported as kept that left no English behind would be a number with nothing behind it.
     if ((kept as number) > 0) {
       const english = cyrillicShare(result.text, UNCHANGED_NAMES);
