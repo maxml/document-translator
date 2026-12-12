@@ -81,27 +81,78 @@ export function untranslatedLines(source: string, translated: string): string[] 
     .filter((line) => line.split(' ').length > 2 && haystack.includes(line));
 }
 
+/** The number of letters of the text. */
+function lettersOf(text: string): number {
+  return (text.match(/\p{L}/gu) ?? []).length;
+}
+
+/** The text without the e-mail addresses and the names that no translation changes: the text its share is measured on. */
+function withoutUnchanged(text: string, unchanged: readonly string[]): string {
+  let rest = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, ' ');
+  for (const name of unchanged) rest = rest.split(name).join(' ');
+  return rest;
+}
+
 /**
- * The sentences of the source that the translation still holds in the source language, once for every time it holds
- * them. The engine lays a kept sentence out again: it wraps at other places than the source and may drop the space at a
- * wrap ("95%of", "take10"), and a source sentence may itself wrap over two lines. So a sentence is compared with every
- * white space taken out of both texts, not line by line. A sentence of two words or fewer (a name, a heading number) is
- * kept on purpose by any translation and is not counted.
+ * The distinct strings of the source text, the unit the API counts when it reports strings kept: the PDF engine asks the
+ * translator for a block of text (a heading, a paragraph), not for a sentence, so a paragraph of several sentences is one
+ * string. A block ends at a line that ends a sentence, and at a short line without a full stop (a heading, a caption), so
+ * a heading is never glued onto the paragraph below it. A string of two words or fewer (a name, a heading number) is kept
+ * on purpose by any translation and is left out.
+ */
+function sourceStrings(source: string): string[] {
+  const lines = source.split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => line !== '');
+  const blocks: string[] = [];
+  let current = '';
+  lines.forEach((line, index) => {
+    current = current === '' ? line : `${current} ${line}`;
+    if (/[.!?]$/.test(line) || line.split(' ').length <= 6 || index === lines.length - 1) {
+      blocks.push(current);
+      current = '';
+    }
+  });
+  return [...new Set(blocks.filter((block) => block.split(' ').length > 2))];
+}
+
+/**
+ * The distinct strings of the source (blocks of text, see `sourceStrings`) that the translation still holds in the
+ * source language, each once however often the result holds it. The engine lays a kept string out again: it wraps at
+ * other places than the source and may drop the space at a wrap ("95%of", "take10"), and a source string may itself wrap
+ * over several lines. So a string is compared with every white space taken out of both texts, not line by line. A string
+ * that only lies inside another kept string is not listed again.
  */
 export function untranslatedSentences(source: string, translated: string): string[] {
   const bare = (text: string): string => text.replace(/\s+/g, '');
   const haystack = bare(translated);
-  const sentences = new Set(
-    source
-      .replace(/\s+/g, ' ')
-      .split(/(?<=[.!?])\s+/)
-      .map((sentence) => sentence.trim())
-      .filter((sentence) => sentence.split(' ').length > 2),
-  );
-  const found: string[] = [];
-  for (const sentence of sentences) {
-    const needle = bare(sentence);
-    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) found.push(sentence);
-  }
-  return found;
+  const held = sourceStrings(source).filter((block) => haystack.includes(bare(block)));
+  return held.filter((block) => !held.some((other) => other !== block && bare(other).includes(bare(block))));
+}
+
+/**
+ * The most English letters the API's report can excuse: the letters of at most `kept` of the strings that stayed (the API
+ * says how many strings it kept, not which, so the largest ones are taken, the most it could have meant), and never more
+ * than the Latin letters the result actually holds. English beyond what the product reported is not excused.
+ */
+export function excusedEnglishLetters(source: string, translated: string, kept: number, unchanged: readonly string[] = []): number {
+  const letters = untranslatedSentences(source, translated)
+    .map((block) => lettersOf(block))
+    .sort((a, b) => b - a)
+    .slice(0, Math.max(0, kept))
+    .reduce((sum, count) => sum + count, 0);
+  return Math.min(letters, (withoutUnchanged(translated, unchanged).match(/[A-Za-z]/g) ?? []).length);
+}
+
+/**
+ * The Cyrillic share of a result plus the share of letters that the API's report of kept strings excuses, both measured
+ * on the same letters. A result that is only partly translated stays below the bound even when the API reports a string
+ * or two as kept.
+ */
+export function shareWithAllowance(source: string, translated: string, kept: number, unchanged: readonly string[] = []): number {
+  const all = lettersOf(withoutUnchanged(translated, unchanged));
+  return cyrillicShare(translated, unchanged) + (all === 0 ? 0 : excusedEnglishLetters(source, translated, kept, unchanged) / all);
+}
+
+/** Whether the number of strings the API reports as kept is at least the number of distinct source strings that stayed. */
+export function keptCoversStayed(source: string, translated: string, kept: number): boolean {
+  return kept >= untranslatedSentences(source, translated).length;
 }
