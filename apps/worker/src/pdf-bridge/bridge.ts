@@ -6,7 +6,8 @@ import type { Claim, MemoRequest } from '@document-translator/memo';
 import type { AcceptResult, TranslateDeps } from '@document-translator/translate';
 import { runRegistry } from '../pdf/registry';
 import type { RegisteredRun } from '../pdf/registry';
-import { Budget, isStale, repairString } from './repair';
+import { Budget, engineLimits, isStale, repairString, withSlot } from './repair';
+import { respace } from './spacing';
 import type { RepairOutcome } from './repair';
 import { translateBySentence } from './sentences';
 
@@ -15,6 +16,7 @@ export type BridgeAnswer =
   | { status: 401 | 409 | 502; reason: string };
 
 const budget = new Budget();
+const engineSlots = new Budget(engineLimits);
 
 /** The error code a settled engine call carries when its answer was refused and the string kept its source text. */
 export const KEPT_SOURCE = 'kept_source';
@@ -78,8 +80,9 @@ async function repair(
       // A refusal of one sentence is null (the sentence keeps its source); anything the engine throws is a failure of the
       // engine and goes up to the caller, as for the first call of the string.
       translateOne: async (sentence, sentenceSignal) => {
-        const answer = await deps.engine.translate({ text: sentence, format: 'text', source: run.source, target: run.target, requestId: run.held.itemId }, sentenceSignal);
-        return 'status' in answer ? null : answer.text;
+        const answer = await withSlot(engineSlots, sentenceSignal, () =>
+          deps.engine.translate({ text: sentence, format: 'text', source: run.source, target: run.target, requestId: run.held.itemId }, sentenceSignal));
+        return 'status' in answer ? null : respace(sentence, answer.text);
       },
       // Per sentence, and for the joined text against the whole string: the check of the Markdown path on the source it is given.
       accept: (source, answer) =>
@@ -160,11 +163,12 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
   const holder = { itemId: run.held.itemId, retryCount: run.held.retryCount };
   const found = await deps.memo.lookupOrClaim(request, holder, { signal });
   if (found.status === 'hit') {
-    if (!placeholdersMatch(text, found.text)) {
+    const stored = respace(text, found.text);
+    if (!placeholdersMatch(text, stored)) {
       finish(run, text, text, true);
       return { status: 200, text };
     }
-    return { status: 200, text: await afterEngine(deps, run, text, found.text, recorded, signal) };
+    return { status: 200, text: await afterEngine(deps, run, text, stored, recorded, signal) };
   }
 
   const claim: Claim = found.claim;
@@ -239,23 +243,25 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
       // string is known as kept in the source language and is not asked again, also after a redelivery.
       return await refused(text, 'engine_refused');
     }
+    // The engine drops the space beside a placeholder; the source says where it was.
+    const engineText = respace(text, answer.text);
     const verdict = acceptTranslation({
       block: { id: subjectId, text, protectedSpans: [], translatable: true },
       language: run.target,
       sourceLanguage: run.source,
-      text: answer.text,
+      text: engineText,
     });
     const settleSuccess = (tx: Parameters<typeof settle>[0]) => settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
-    if (!verdict.ok || !placeholdersMatch(text, answer.text)) {
+    if (!verdict.ok || !placeholdersMatch(text, engineText)) {
       // The call was made and paid for, but a refused answer is never stored in the memo: the engine keeps the source.
-      return await refused(answer.text, verdict.ok ? 'placeholders_changed' : verdict.reason);
+      return await refused(engineText, verdict.ok ? 'placeholders_changed' : verdict.reason);
     }
     await deps.queue.fencedWrite(run.held, async (tx) => {
       await settleSuccess(tx);
-      await deps.memo.store(tx, claim, answer.text);
+      await deps.memo.store(tx, claim, engineText);
     }, { rows: 4 });
     stored = true;
-    return { status: 200, text: await afterEngine(deps, run, text, answer.text, recorded, signal) };
+    return { status: 200, text: await afterEngine(deps, run, text, engineText, recorded, signal) };
   } catch (error) {
     if (isStale(error)) return { status: 409, reason: 'stale_attempt' };
     throw error;
