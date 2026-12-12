@@ -103,7 +103,8 @@ describe('what a status says on a screen', () => {
     [true, 2],
     [true, 9],
   ])('a finished job with low_confidence=%s and %i blocks kept names the count and the source language, in the label and the notice', (low, count) => {
-    const view = statusView(status({ low_confidence: low, low_confidence_count: count }));
+    // Some parts were translated: the total is larger than the kept count, or the job would be "nothing translated".
+    const view = statusView(status({ low_confidence: low, low_confidence_count: count, units: { done: count + 3, dead: 0, total: count + 3 } }));
     expect(view.kept).toBe(count);
     expect(view.keptNotice).toContain(String(count));
     expect(view.keptNotice).toMatch(/stays? in the source language/);
