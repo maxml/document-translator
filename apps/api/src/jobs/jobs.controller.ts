@@ -120,7 +120,9 @@ export class JobsController {
       });
       const url = `/jobs/${result.jobId}`;
       reply.header('Location', url);
-      return { id: result.jobId, state: 'queued', status_url: url };
+      // A new job was committed queued. A replay answers the job as it is now, the state the status route reads.
+      const state = result.created ? 'queued' : ((await this.intake.getStatus(account, result.jobId))?.state ?? 'queued');
+      return { id: result.jobId, state, status_url: url };
     } finally {
       // A refusal before the body was read must not leave the request waiting on an unread file.
       part.file.resume();
@@ -144,10 +146,7 @@ export class JobsController {
     }
     const found = await this.intake.getOutput(callerAccount(request), id, as);
     if (isRefusal(found)) refuse(found);
-    const stream =
-      found.stream ??
-      (found.storageKey === undefined ? undefined : await (await this.results()).get(storageKey(found.storageKey)));
-    if (stream === undefined) throw new ProblemError('output_not_ready', 'The output has no stored file yet.');
+    const stream = 'stream' in found ? found.stream : await (await this.results()).get(storageKey(found.storageKey));
     return new StreamableFile(stream, {
       type: found.contentType,
       disposition: contentDisposition(found.filename),
