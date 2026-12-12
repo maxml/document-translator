@@ -1,0 +1,83 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import type { FileStore } from '@document-translator/storage';
+import type { IntakePort, IntakeStatus } from '../jobs/intake.port';
+import { TranslatorTools } from './translator.tools';
+
+// A PDF job through the MCP door: the binary result is never put into a tool answer, whatever its size, and the
+// download command names the file as a PDF. No database: the intake port is a stand-in that answers one job.
+const PDF_BYTES = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from([0xe2, 0xe3, 0xcf, 0xd3, 0x00, 0xff]), Buffer.from('\n%%EOF\n')]);
+
+const SUCCEEDED: IntakeStatus = {
+  state: 'succeeded',
+  errorCode: null,
+  improvedBlocks: 0,
+  lowConfidence: false,
+  lowConfidenceCount: 0,
+  units: [],
+  lastEvent: null,
+  sourceLanguage: 'en',
+  sourceLanguageOrigin: 'user',
+};
+
+function toolsFor(output: { filename: string; contentType: string; bytes: Buffer }): TranslatorTools {
+  const intake: IntakePort = {
+    submit: async () => ({ jobId: 'job-1', created: true }),
+    getStatus: async () => SUCCEEDED,
+    getOutput: async () => ({ stream: Readable.from([output.bytes]), filename: output.filename, contentType: output.contentType }),
+    listRecent: async () => [],
+  };
+  const results = async (): Promise<FileStore> => {
+    throw new Error('the result store is not used: the intake hands the stream over');
+  };
+  return new TranslatorTools(intake, results);
+}
+
+const context = { request: { principal: { accountId: 'account-1' }, headers: { host: 'localhost:4000' } } };
+
+async function answerTexts(tools: TranslatorTools): Promise<string[]> {
+  const answer = (await tools.get({ job_id: 'job-1' }, context as never)) as { content: Array<{ text: string }> };
+  return answer.content.map((block) => block.text);
+}
+
+describe('get_translation for a PDF job', () => {
+  test('returns the download command with the PDF content type and never the bytes', async () => {
+    const texts = await answerTexts(toolsFor({ filename: 'translated-uk.pdf', contentType: 'application/pdf', bytes: PDF_BYTES }));
+    expect(texts).toHaveLength(1);
+    const body = JSON.parse(texts[0]!) as Record<string, string>;
+    expect(body.result).toBe('download');
+    expect(body.content_type).toBe('application/pdf');
+    expect(body.filename).toBe('translated-uk.pdf');
+    expect(body.reason).toMatch(/binary/);
+    expect(body.command).toContain("-o 'translated-uk.pdf'");
+    expect(body.command).toContain('/jobs/job-1/output');
+    expect(body.command).toContain('$DOCUMENT_TRANSLATOR_TOKEN');
+    expect(texts[0]).not.toContain('%PDF');
+  });
+
+  test('a PDF result is a download even when it is far below the inline limit', async () => {
+    // The inline limit is 50000 bytes by default; this file is a few bytes. The decision is the content type, not the size.
+    expect(PDF_BYTES.length).toBeLessThan(100);
+    const texts = await answerTexts(toolsFor({ filename: 'translated-de.pdf', contentType: 'application/pdf', bytes: PDF_BYTES }));
+    expect(JSON.parse(texts[0]!)).toMatchObject({ result: 'download' });
+  });
+
+  test('a Markdown result of the same size still comes back inline', async () => {
+    const texts = await answerTexts(toolsFor({ filename: 'translated-uk.md', contentType: 'text/markdown; charset=utf-8', bytes: Buffer.from('# Привіт\n') }));
+    expect(texts).toHaveLength(2);
+    expect(JSON.parse(texts[0]!)).toMatchObject({ result: 'inline' });
+    expect(texts[1]).toBe('# Привіт\n');
+  });
+});
+
+describe('the texts of the tools', () => {
+  const source = readFileSync(join(__dirname, 'translator.tools.ts'), 'utf8');
+
+  test('say that a PDF is translated and travels as a file, and do not claim Markdown and text only', () => {
+    expect(source).toMatch(/PDF/);
+    expect(source).not.toMatch(/Markdown and plain text only|only Markdown|Markdown or text only/i);
+    // The text argument is for Markdown and plain text; a PDF goes by the command.
+    expect(source).toMatch(/Markdown or plain-text document[^']*PDF/);
+  });
+});

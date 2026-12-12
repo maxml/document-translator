@@ -3,6 +3,7 @@ import engineMessages from './errors/engine.messages.json';
 import formatsMessages from './errors/formats.messages.json';
 import intakeMessages from './errors/intake.messages.json';
 import jobsApiMessages from './errors/jobs-api.messages.json';
+import pdfMessages from './errors/pdf.messages.json';
 import plansMessages from './errors/plans.messages.json';
 import providerMessages from './errors/provider.messages.json';
 import queueMessages from './errors/queue.messages.json';
@@ -26,6 +27,7 @@ const FRAGMENTS: readonly Fragment[] = [
   formatsMessages,
   intakeMessages,
   jobsApiMessages,
+  pdfMessages,
   plansMessages,
   providerMessages,
   queueMessages,

@@ -59,10 +59,13 @@ volumes:
   pdf_cache:
 
 # Internal on purpose: Docker gives it no gateway, so there is no route out. The worker has a fixed address on it so
-# that the bridge listens on this network alone and not on the default one.
+# that the bridge listens on this network alone and not on the default one. The subnet is an address range on the host,
+# so two stacks on one host cannot both use the default: set PDF_NETWORK_SUBNET and PDF_NETWORK_WORKER_ADDRESS (an
+# address inside that subnet, not its first, which Docker keeps for itself) to another pair for the second stack. The
+# defaults are the pair this file has always used.
 networks:
   pdf-internal:
     internal: true
     ipam:
       config:
-        - subnet: 10.88.88.0/24
+        - subnet: ${PDF_NETWORK_SUBNET:-10.88.88.0/24}

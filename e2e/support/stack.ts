@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pdfNetworkEnv } from './subnet';
 
 const ROOT = resolve(__dirname, '..', '..');
 export const PROJECT = `dtres-${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
@@ -28,6 +29,7 @@ const env = (): NodeJS.ProcessEnv => ({
   ...process.env,
   DOCKER_CONFIG,
   ...hostPortEnv(),
+  ...pdfNetworkEnv(),
   OPENAI_API_KEY: 'sk-dummy-not-a-real-key',
 });
 
@@ -66,6 +68,18 @@ function holdPort(): Promise<{ port: number; release: () => Promise<void> }> {
       ok({ port, release: () => new Promise<void>((done) => server.close(() => done())) });
     });
   });
+}
+
+/** The PDF engine network range and the worker's address on it as compose renders them with the harness environment; starts nothing. */
+export function renderedPdfNetwork(): { subnet: string | undefined; workerAddress: string | undefined } {
+  const json = JSON.parse(compose(['config', '--format', 'json'])) as {
+    networks?: Record<string, { ipam?: { config?: { subnet?: string }[] } }>;
+    services: Record<string, { networks?: Record<string, { ipv4_address?: string } | null> }>;
+  };
+  return {
+    subnet: json.networks?.['pdf-internal']?.ipam?.config?.[0]?.subnet,
+    workerAddress: json.services.worker?.networks?.['pdf-internal']?.ipv4_address,
+  };
 }
 
 /** The host ports the stack would publish with the harness environment; starts nothing. */

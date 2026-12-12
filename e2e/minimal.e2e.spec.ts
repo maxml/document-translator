@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pdfNetworkEnv } from './support/subnet';
 
 const ROOT = resolve(__dirname, '..');
 const PROJECT = `dte2e-${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
@@ -43,6 +44,7 @@ const baseEnv = (): NodeJS.ProcessEnv => ({
   API_PORT: String(apiPort),
   WEB_PORT: String(webPort),
   ADMIN_PORT: String(adminPort),
+  ...pdfNetworkEnv(),
   OPENAI_API_KEY: 'sk-dummy-not-a-real-key',
 });
 
