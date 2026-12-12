@@ -8,7 +8,11 @@ set -eu
 ROOT=$(git rev-parse --show-toplevel)
 STATE_DIR=${DT_TEST_STATE_DIR:-$(mktemp -d)}
 mkdir -p "$STATE_DIR"
-IMAGE=$(docker build -q "$ROOT/compose/postgres" | tail -n 1) || IMAGE=
+# The build gets a Docker configuration directory of its own: the builder writes its state there, and the home
+# directory may be read-only.
+BUILD_CONFIG=$(mktemp -d)
+IMAGE=$(DOCKER_CONFIG="$BUILD_CONFIG" docker build -q "$ROOT/compose/postgres" | tail -n 1) || IMAGE=
+rm -rf "$BUILD_CONFIG"
 [ -n "$IMAGE" ] || { echo "cannot build the postgres image of compose/postgres" >&2; exit 2; }
 envval() {
   v=$(grep -m1 "^$1=" "$ROOT/.env.example" | cut -d= -f2-)
