@@ -101,6 +101,44 @@ describe('get_translation says in words when blocks stayed in the source languag
     expect(JSON.parse(first!)).not.toHaveProperty('kept_in_source_language');
   });
 
+  test('when every part was kept it says nothing was translated, not "some parts"', async () => {
+    const intake: IntakePort = {
+      submit: async () => ({ jobId: 'job-1', created: true }),
+      getStatus: async () => ({
+        ...SUCCEEDED, lowConfidence: true, lowConfidenceCount: 4, units: [{ state: 'done', count: 4 }] as IntakeStatus['units'],
+      }),
+      getOutput: async () => ({ stream: Readable.from([Buffer.from('# Title\n')]), filename: 'translated-uk.md', contentType: 'text/markdown; charset=utf-8' }),
+      listRecent: async () => [],
+    };
+    const [first] = await answerTexts(new TranslatorTools(intake, async () => { throw new Error('not used'); }));
+    const sentence = String(JSON.parse(first!).kept_in_source_language);
+    expect(sentence).toMatch(/nothing was translated/i);
+    expect(sentence).toMatch(/\b4\b/);
+    expect(sentence).not.toMatch(/some/i);
+  });
+
+  test('list_translations gives the count and the same sentence for a succeeded job, and none for a job with nothing kept', async () => {
+    const intake: IntakePort = {
+      submit: async () => ({ jobId: 'job-1', created: true }),
+      getStatus: async () => SUCCEEDED,
+      getOutput: async () => { throw new Error('not used'); },
+      listRecent: async () => [
+        { jobId: 'a', state: 'succeeded', targetLanguage: 'uk', sourceLanguage: 'en', errorCode: null, lowConfidenceCount: 3, createdAt: new Date(0) },
+        { jobId: 'b', state: 'succeeded', targetLanguage: 'uk', sourceLanguage: 'en', errorCode: null, lowConfidenceCount: 0, createdAt: new Date(0) },
+        { jobId: 'c', state: 'running', targetLanguage: 'uk', sourceLanguage: 'en', errorCode: null, lowConfidenceCount: 0, createdAt: new Date(0) },
+      ],
+    };
+    const answer = (await new TranslatorTools(intake, async () => { throw new Error('not used'); }).list({ limit: 10 }, context as never)) as {
+      content: Array<{ text: string }>;
+    };
+    const rows = (JSON.parse(answer.content[0]!.text) as { translations: Array<Record<string, unknown>> }).translations;
+    expect(rows[0]).toMatchObject({ job_id: 'a', low_confidence_count: 3 });
+    expect(String(rows[0]!.kept_in_source_language)).toMatch(/3 blocks .*stayed in the source language/);
+    expect(rows[1]).toMatchObject({ job_id: 'b', low_confidence_count: 0 });
+    expect(rows[1]).not.toHaveProperty('kept_in_source_language');
+    expect(rows[2]).not.toHaveProperty('kept_in_source_language');
+  });
+
   test('an inline Markdown result says it too', async () => {
     const intake: IntakePort = {
       submit: async () => ({ jobId: 'job-1', created: true }),

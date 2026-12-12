@@ -94,8 +94,14 @@ export function requestKey(accountId: string, input: { target: string; source: s
 }
 
 /** The sentence that tells the person, in words, how many blocks the translation left in the source language; nothing when none. */
-export function keptInSource(count: number): { kept_in_source_language?: string } {
+export function keptInSource(count: number, total = 0): { kept_in_source_language?: string } {
   if (!(count > 0)) return {};
+  // Every part kept: the result is the source, and "some parts" would tell the person it is mostly translated.
+  if (total > 0 && count >= total) {
+    return {
+      kept_in_source_language: `Nothing was translated: all ${count} blocks of the document stayed in the source language, because no translation passed the checks. The result is the original text.`,
+    };
+  }
   return {
     kept_in_source_language:
       count === 1
@@ -232,7 +238,7 @@ export class TranslatorTools {
       const limit = inlineLimit();
       const opened = await openOutput(this.intake, this.results, account, input.job_id);
       const isText = opened.contentType.startsWith('text/');
-      const kept = keptInSource(view.low_confidence_count);
+      const kept = keptInSource(view.low_confidence_count, view.units.total);
       const inlineView = json({
         ...view,
         ...kept,
@@ -284,6 +290,9 @@ export class TranslatorTools {
               target_language: job.targetLanguage,
               source_language: job.sourceLanguage,
               error_code: job.errorCode,
+              low_confidence_count: job.lowConfidenceCount,
+              // Only a finished translation can have blocks that stayed in the source language.
+              ...(job.state === 'succeeded' ? keptInSource(job.lowConfidenceCount) : {}),
               created_at: job.createdAt.toISOString(),
             })),
           }),
