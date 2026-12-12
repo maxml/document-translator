@@ -4,7 +4,8 @@
 // failure of the session lookup, and keeps 401 for every real authentication failure.
 import 'reflect-metadata';
 import { Reflector } from '@nestjs/core';
-import type { ExecutionContext } from '@nestjs/common';
+import type { ArgumentsHost, ExecutionContext } from '@nestjs/common';
+import { ReportingExceptionFilter } from '../common/reporting-exception.filter';
 import { AuthError } from '@document-translator/auth';
 import type { Auth } from '@document-translator/auth';
 import { describeError } from '@document-translator/shared-types';
@@ -33,6 +34,19 @@ describe('the guard when the session lookup itself fails', () => {
     expect(error).toBeInstanceOf(ProblemError);
     expect(error).not.toBeInstanceOf(AuthError);
     expect(describeError((error as ProblemError).code)?.status).toBe(503);
+  });
+
+  it('reaches the client as a 503 problem on a route outside the jobs controller too (global filter)', () => {
+    const sent: { status?: number; body?: string } = {};
+    const reply = {
+      status: (s: number) => ((sent.status = s), reply),
+      header: () => reply,
+      send: (b: string) => ((sent.body = b), undefined),
+    };
+    const host = { switchToHttp: () => ({ getResponse: () => reply, getRequest: () => ({ id: 'req-1' }) }) } as unknown as ArgumentsHost;
+    new ReportingExceptionFilter().catch(new ProblemError('intake_unavailable'), host);
+    expect(sent.status).toBe(503);
+    expect(JSON.parse(sent.body as string)).toMatchObject({ status: 503, code: 'intake_unavailable' });
   });
 
   it('still answers unauthenticated for a session that is missing or expired', async () => {
