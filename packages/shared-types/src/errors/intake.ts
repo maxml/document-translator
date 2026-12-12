@@ -8,4 +8,6 @@ export const intakeErrors = {
   same_language: { status: 422 },
   idempotency_conflict: { status: 409 },
   invalid_intake_request: { status: 400 },
+  job_not_found: { status: 404 },
+  output_not_ready: { status: 409 },
 };

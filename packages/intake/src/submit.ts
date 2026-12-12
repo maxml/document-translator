@@ -9,6 +9,7 @@ import type { Queue } from '@document-translator/queue';
 import { newStorageKey } from '@document-translator/storage';
 import type { FileStore } from '@document-translator/storage';
 import { IntakeError } from './errors';
+import { assertWithinPlan, checkPlanSize } from './release/gate';
 import type { ReleasedFile } from './release/gate';
 
 // submitTranslation admits the job under the account's translations-at-once limit and reads the account's plan
@@ -67,6 +68,37 @@ export async function assertNotBlocked(
   }
 }
 
+/**
+ * The job an earlier request with this key created, with the upload it was admitted with, or undefined when the
+ * key is new. The same key with another file or another language pair is a conflict.
+ */
+async function replayOf(
+  q: { $queryRaw: DbClient['$queryRaw'] },
+  accountId: string,
+  released: ReleasedFile,
+  request: TranslationRequest,
+  idempotencyKey: string,
+): Promise<SubmittedJob | undefined> {
+  const earlier = (await q.$queryRaw`
+    SELECT j.id AS job_id, j.upload_content_hash, j.target_language, j.source_language, u.id AS upload_id
+      FROM jobs j LEFT JOIN uploads u ON u.job_id = j.id
+     WHERE j.account_id = ${accountId}::uuid AND j.idempotency_key = ${idempotencyKey}`) as Array<{
+    job_id: string;
+    upload_content_hash: string | null;
+    target_language: string;
+    source_language: string | null;
+    upload_id: string | null;
+  }>;
+  const found = earlier[0];
+  if (found === undefined) return undefined;
+  const same =
+    found.upload_content_hash === released.sha256 &&
+    found.target_language === request.targetLanguage &&
+    found.source_language === (request.sourceLanguage ?? null);
+  if (!same) throw new IntakeError('idempotency_conflict');
+  return { jobId: found.job_id, uploadId: found.upload_id ?? '', created: false };
+}
+
 async function checkLanguages(deps: SubmitDeps, request: TranslationRequest): Promise<void> {
   const { targetLanguage, sourceLanguage } = request;
   if (typeof targetLanguage !== 'string' || targetLanguage.length === 0) {
@@ -99,8 +131,14 @@ export async function submitTranslation(
   if (typeof idempotencyKey !== 'string' || idempotencyKey.length === 0) {
     throw new IntakeError('invalid_intake_request', 'The request key is missing.');
   }
-  // An account without a plan row is refused before any byte is stored.
+  // A request already accepted under this key is answered first: it needs no new storage and none of the rules that
+  // admit a new job, so a full store or a changed plan cannot fail it.
+  const replayed = await replayOf(deps.db, accountId, released, request, idempotencyKey);
+  if (replayed !== undefined) return replayed;
+  // An account without a plan row, or a file over its plan's size, is refused before any byte is stored. The check
+  // inside the admission transaction below decides, against the limits the job is recorded with.
   await deps.plans.limitsFor(accountId);
+  await checkPlanSize(deps.plans, accountId, released);
   await checkLanguages(deps, request);
 
   const key = newStorageKey();
@@ -116,32 +154,12 @@ export async function submitTranslation(
         await assertNotBlocked(tx, accountId);
         // One submission of an account at a time: the idempotency lookup and the admission count both rely on it.
         await tx.$queryRaw`SELECT public.lock_account_for_admission(${accountId}::uuid)`;
-        const earlier = (await tx.$queryRaw`
-          SELECT j.id AS job_id, j.upload_content_hash, j.target_language, j.source_language,
-                 (SELECT u.id FROM uploads u WHERE u.account_id = j.account_id AND u.content_sha256 = j.upload_content_hash
-                  ORDER BY u.created_at LIMIT 1) AS upload_id
-            FROM jobs j WHERE j.account_id = ${accountId}::uuid AND j.idempotency_key = ${idempotencyKey}`) as Array<{
-          job_id: string;
-          upload_content_hash: string | null;
-          target_language: string;
-          source_language: string | null;
-          upload_id: string | null;
-        }>;
-        const found = earlier[0];
-        if (found !== undefined) {
-          const same =
-            found.upload_content_hash === released.sha256 &&
-            found.target_language === request.targetLanguage &&
-            found.source_language === (request.sourceLanguage ?? null);
-          if (!same) throw new IntakeError('idempotency_conflict');
-          return { jobId: found.job_id, uploadId: found.upload_id ?? '', created: false };
-        }
+        const again = await replayOf(tx, accountId, released, request, idempotencyKey);
+        if (again !== undefined) return again;
 
         const limits = await admitJob(asQueryable(tx), accountId);
-        const uploadRows = (await tx.$queryRaw`
-          INSERT INTO uploads (account_id, state, size, content_sha256, detected_type, storage_key)
-          VALUES (${accountId}::uuid, 'released', ${released.size}, ${released.sha256}, ${released.formatId}, ${key.value})
-          RETURNING id`) as Array<{ id: string }>;
+        // The size is checked against the same limits snapshot that storeLimits writes for this job.
+        assertWithinPlan(released, limits);
         const deadlineAt = new Date(Date.now() + deps.deadlines.textJobDeadlineS(released.size) * 1000);
         const sourceLanguage = request.sourceLanguage ?? null;
         const jobRows = (await tx.$queryRaw`
@@ -152,6 +170,10 @@ export async function submitTranslation(
           RETURNING id`) as Array<{ id: string }>;
         const jobId = jobRows[0]!.id;
         await storeLimits(asQueryable(tx), jobId, limits);
+        const uploadRows = (await tx.$queryRaw`
+          INSERT INTO uploads (account_id, state, size, content_sha256, detected_type, storage_key, job_id)
+          VALUES (${accountId}::uuid, 'released', ${released.size}, ${released.sha256}, ${released.formatId}, ${key.value}, ${jobId}::uuid)
+          RETURNING id`) as Array<{ id: string }>;
 
         const rows = toRows(released.document);
         const document = await tx.document.create({
