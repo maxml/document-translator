@@ -6,5 +6,9 @@
   "translation_output_failed": {
     "message": "The translated document could not be written or stored.",
     "next_step": "Try the translation again, and if this keeps happening, report the document."
+  },
+  "document_breaks_engine": {
+    "message": "The document itself is the likely cause: the engine was running and failed again and again while it worked on this document.",
+    "next_step": "Save or export the document again, or split it into smaller parts, and upload it once more."
   }
 }

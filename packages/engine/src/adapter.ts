@@ -104,6 +104,7 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
             startBy,
             body: { q: text, source, target, format },
             headers: { 'X-Request-Id': requestId },
+            carriesText: true,
           },
           callSignal,
         );

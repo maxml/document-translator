@@ -37,6 +37,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
+    "document_breaks_engine": {
+      "message": "The document itself is the likely cause: the engine was running and failed again and again while it worked on this document.",
+      "next_step": "Save or export the document again, or split it into smaller parts, and upload it once more.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
+    },
     "duplicate_kind": {
       "message": "Two handlers export the same item kind, so the worker refuses to start.",
       "next_step": "Rename or remove one of the handlers so that each item kind is exported only once.",
@@ -292,6 +298,12 @@
     "pdf_engine_timeout": {
       "message": "The PDF took longer to translate than the time allowed for it.",
       "next_step": "Try again with a smaller file, or split the file into parts.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
+    "pdf_engine_unavailable": {
+      "message": "The PDF engine could not be reached or did not answer before the deadline of the job.",
+      "next_step": "Check that the PDF engine service is running, then submit the document again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/pdf.messages.json"
     },
