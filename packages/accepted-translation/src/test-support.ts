@@ -2,7 +2,15 @@
 import { loadThresholds } from './config';
 import type { AcceptInput } from './accepted-translation';
 
-export const thresholds = loadThresholds({});
+/** The working values of the thresholds, as a start-up environment would carry them (the development template holds the same). */
+export const WORKING_ENV: Record<string, string> = {
+  LENGTH_RATIO_MIN_INPUT_CHARS: '40',
+  LENGTH_RATIO_FLOOR: '0.6',
+  LENGTH_RATIO_CEILING: '1.6',
+  LOW_CONFIDENCE_SHARE: '0.2',
+};
+
+export const thresholds = loadThresholds(WORKING_ENV);
 
 // Ukrainian is written in specs with a Latin transliteration and built with String.fromCodePoint.
 const DIGRAPHS: Array<[string, number]> = [

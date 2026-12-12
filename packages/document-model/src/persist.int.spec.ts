@@ -5,7 +5,8 @@ import type { Client } from 'pg';
 import { connect, migratedDatabase } from '../../db/test/helpers/database';
 import type { TestDb } from '../../db/test/helpers/database';
 import { insertDocument, insertJob } from '../../db/test/helpers/rows';
-import { attachTranslation, fromJSON, toJSON, toRows } from './index';
+import { fromJSON, toJSON, toRows } from './index';
+import { attachTranslation } from './unchecked';
 import type { Document } from './index';
 import { generateDocument, readMarkdown } from './test-support';
 

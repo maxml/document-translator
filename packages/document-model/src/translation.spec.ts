@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { attachTranslation, createDocument, DocumentModelError, translationOf } from './index';
+import { createDocument, DocumentModelError, translationOf } from './index';
+import { attachTranslation } from './unchecked';
 
 const doc = createDocument({
   meta: { format: 'test' },

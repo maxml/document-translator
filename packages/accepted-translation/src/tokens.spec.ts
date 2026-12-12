@@ -85,7 +85,7 @@ describe('the convention table and the scanner', () => {
     expect(scanNumbers('1,5', NUMBER_CONVENTIONS.en).map((n) => n.value)).toEqual(['1', '5']);
     expect(scanNumbers('1,500', NUMBER_CONVENTIONS.en).map((n) => n.value)).toEqual(['1500']);
     expect(scanNumbers('1,5', NUMBER_CONVENTIONS.uk).map((n) => n.value)).toEqual(['1.5']);
-    expect(scanNumbers('1,500', NUMBER_CONVENTIONS.uk).map((n) => n.value)).toEqual(['1.500']);
+    expect(scanNumbers('1,500', NUMBER_CONVENTIONS.uk).map((n) => n.value)).toEqual(['1.5']);
     expect(scanNumbers('2013 2014', NUMBER_CONVENTIONS.uk).map((n) => n.value)).toEqual(['2013', '2014']);
   });
 

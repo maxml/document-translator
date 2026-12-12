@@ -1,5 +1,6 @@
 import type { Block, Document } from '@document-translator/document-model';
-import { attachTranslation } from '@document-translator/document-model';
+// The only production importer of the unchecked subpath: a translation enters a document only as an AcceptedTranslation.
+import { attachTranslation } from '@document-translator/document-model/unchecked';
 import { processThresholds } from './config';
 import type { Thresholds } from './config';
 import { AcceptedTranslationError, acceptedTranslationMessages } from './errors';
@@ -155,21 +156,20 @@ export function acceptTranslation(input: AcceptInput): AcceptResult {
 
   const length = judgeLength(block.text, text, thresholds);
   if (!length.ok) reasons.add(length.reason);
-  if (length.ok || length.reason !== 'empty_output') {
-    note('numbers', numberDiff(source.numbers, target.stripped, target.numbers));
-    for (const cls of TOKEN_CLASSES) {
-      if (cls === 'numbers') continue;
-      note(cls, multisetDiff(source[cls], target[cls]));
-    }
-    const lost: string[] = [];
-    for (const span of new Set(spanTexts(block))) {
-      const have = occurrences(block.text, span);
-      const kept = occurrences(text, span);
-      for (let n = kept; n < have; n++) lost.push(span);
-    }
-    note('protected_spans', { missing: lost, added: [] });
-    if (untranslated(source.stripped, target.stripped, language)) reasons.add('untranslated_output');
+  // Every rejection lists the real per-class differences, an empty answer included (empty_output stays the primary reason).
+  note('numbers', numberDiff(source.numbers, target.stripped, target.numbers));
+  for (const cls of TOKEN_CLASSES) {
+    if (cls === 'numbers') continue;
+    note(cls, multisetDiff(source[cls], target[cls]));
   }
+  const lost: string[] = [];
+  for (const span of new Set(spanTexts(block))) {
+    const have = occurrences(block.text, span);
+    const kept = occurrences(text, span);
+    for (let n = kept; n < have; n++) lost.push(span);
+  }
+  note('protected_spans', { missing: lost, added: [] });
+  if ((length.ok || length.reason !== 'empty_output') && untranslated(source.stripped, target.stripped, language)) reasons.add('untranslated_output');
 
   if (reasons.size === 0) return { ok: true, value: new AcceptedTranslation(TOKEN, block.id, language, text, block.text) };
 

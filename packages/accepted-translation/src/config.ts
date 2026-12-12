@@ -1,4 +1,5 @@
 import { readSlice, translateSlice } from '@document-translator/config';
+import { AcceptedTranslationError } from './errors';
 
 /** The thresholds of the length-ratio guard. Defined once, in the translate slice of the config package. */
 export interface Thresholds {
@@ -22,10 +23,21 @@ export function loadThresholds(env: Record<string, string | undefined>): Thresho
   });
 }
 
-let fromProcess: Thresholds | undefined;
+let started: Thresholds | undefined;
 
-/** The thresholds of this process, read once from process.env. */
+/**
+ * The start-up step of a service that checks translations: reads and validates all four thresholds at once
+ * (a missing, empty or out-of-range one throws an error that names the variable) and keeps them for the process.
+ * Call it before the first block is processed; a failed start leaves nothing started.
+ */
+export function startThresholds(env: Record<string, string | undefined> = process.env): Thresholds {
+  started = undefined;
+  started = loadThresholds(env);
+  return started;
+}
+
+/** The thresholds of this process, as startThresholds read them. They are never read lazily from the environment. */
 export function processThresholds(): Thresholds {
-  fromProcess ??= loadThresholds(process.env);
-  return fromProcess;
+  if (started === undefined) throw new AcceptedTranslationError('invalid_thresholds', 'the thresholds were not started: call startThresholds at start-up');
+  return started;
 }

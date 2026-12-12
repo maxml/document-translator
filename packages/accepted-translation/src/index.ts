@@ -6,7 +6,7 @@ export { AcceptedTranslation, acceptTranslation, attachAccepted, isAcceptedTrans
 export type { AcceptInput, AcceptResult, Rejection, TokenDifference } from './accepted-translation';
 export { judgeLength } from './length-ratio';
 export type { LengthVerdict } from './length-ratio';
-export { loadThresholds, processThresholds } from './config';
+export { loadThresholds, processThresholds, startThresholds } from './config';
 export type { Thresholds } from './config';
 export { AcceptedTranslationError, acceptedTranslationMessages } from './errors';
 export type { AcceptedTranslationErrorCode, RejectionReason } from './errors';
