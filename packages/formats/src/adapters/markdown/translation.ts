@@ -4,6 +4,11 @@ import { protectedSpansOf } from './inline';
 import { htmlStart, isFenceOpen } from './parse';
 import type { MarkdownLocator } from './parse';
 
+/** A text cut at every line ending (`\n`, `\r\n` and a bare `\r` all end a line): lines at even indexes, the endings between them at odd ones. */
+export function splitLines(text: string): string[] {
+  return text.split(/(\r\n|\r|\n)/);
+}
+
 /** Index in `rest` (a line without its leading whitespace) of the character a backslash must go before so the line cannot open a block, or -1. */
 function blockOpenerAt(rest: string, first: boolean): number {
   if (/^#{1,6}(?:[ \t]|$)/.test(rest)) return 0;
@@ -20,10 +25,25 @@ function blockOpenerAt(rest: string, first: boolean): number {
   return -1;
 }
 
+/** The block syntax each line of the source text starts with, by line index: the syntax the source block already has at that place. */
+function sourceOpeners(text: string): Map<number, string> {
+  const openers = new Map<number, string>();
+  const parts = splitLines(text);
+  for (let p = 0; p < parts.length; p += 2) {
+    const line = parts[p]!;
+    const rest = line.trimStart();
+    const at = blockOpenerAt(rest, p === 0);
+    if (at !== -1) openers.set(p / 2, rest.slice(0, at + 1));
+  }
+  return openers;
+}
+
 /**
  * Makes the text of a translated block safe to put back where the source text was: a line that would start a heading,
- * list, quote, fence, HTML block, table or link definition gets a backslash, so the block keeps its type. A line
- * that starts with a protected span is never touched; if it would start a block anyway, the translation is refused.
+ * list, quote, fence, HTML block, table or link definition gets a backslash, so the block keeps its type. Syntax the
+ * source text already had at the same line (a list inside a list item, a heading inside a list item) is left alone, so
+ * an unchanged translation stays byte for byte what it was. A line that starts with a protected span is never touched;
+ * if it would start a block anyway, the translation is refused.
  */
 function neutralize(text: string, block: Block, locator: MarkdownLocator): string {
   if (block.kind === 'table_cell') return text;
@@ -36,38 +56,47 @@ function neutralize(text: string, block: Block, locator: MarkdownLocator): strin
       .filter((span) => sourceSpans.has(text.slice(span.start, span.end)))
       .map((span) => span.start),
   );
-  const lines = text.split('\n');
+  const present = sourceOpeners(block.text);
+  const parts = splitLines(text);
   let position = 0;
-  const out = lines.map((line, index) => {
+  for (let p = 0; p < parts.length; p += 2) {
+    const line = parts[p]!;
     const start = position;
-    position += line.length + 1;
-    const body = line.replace(/\r$/, '');
-    const indent = body.length - body.trimStart().length;
-    const at = blockOpenerAt(body.slice(indent), index === 0);
-    if (at === -1) return line;
+    position += line.length + (parts[p + 1]?.length ?? 0);
+    const indent = line.length - line.trimStart().length;
+    const rest = line.slice(indent);
+    const at = blockOpenerAt(rest, p === 0);
+    if (at === -1) continue;
+    if (present.get(p / 2) === rest.slice(0, at + 1)) continue;
     const where = indent + at;
     if (spanStarts.has(start + where)) {
       throw new FormatError('protected_content_changed', 'A protected span of the translation would start a new block.');
     }
-    return `${line.slice(0, where)}\\${line.slice(where)}`;
-  });
-  return out.join('\n');
+    parts[p] = `${line.slice(0, where)}\\${line.slice(where)}`;
+  }
+  return parts.join('');
 }
 
-/** Throws when a protected span of the source block (inline code, link target, URL, ...) is not in the translated text. */
+/**
+ * Throws unless every protected span of the source block (inline code, link target, URL, ...) is in the translated
+ * text exactly, as many times as in the source. The spans of the translation are read by the same scanner as the
+ * spans of the source, so a span has to be whole at its boundaries: a URL that is longer or shorter, or code in
+ * different backticks, is another span and the source span is missing.
+ */
 function requireProtectedSpans(block: Block, text: string): void {
   if (block.protectedSpans.length === 0) return;
-  const available = new Map<string, number>();
-  for (const span of protectedSpansOf(text)) {
-    const key = text.slice(span.start, span.end);
-    available.set(key, (available.get(key) ?? 0) + 1);
-  }
+  const wanted = new Map<string, number>();
   for (const span of block.protectedSpans) {
     const key = block.text.slice(span.start, span.end);
-    const count = available.get(key) ?? 0;
-    if (count > 0) available.set(key, count - 1);
-    // A span can be cut differently by its new neighbours (a URL before a full stop of another script); the bytes must still be there.
-    else if (!text.includes(key)) {
+    wanted.set(key, (wanted.get(key) ?? 0) + 1);
+  }
+  const found = new Map<string, number>();
+  for (const span of protectedSpansOf(text)) {
+    const key = text.slice(span.start, span.end);
+    found.set(key, (found.get(key) ?? 0) + 1);
+  }
+  for (const [key, count] of wanted) {
+    if ((found.get(key) ?? 0) !== count) {
       throw new FormatError('protected_content_changed', `The translation changes or drops ${JSON.stringify(key.length > 80 ? `${key.slice(0, 77)}...` : key)}.`);
     }
   }
@@ -80,8 +109,14 @@ function requireProtectedSpans(block: Block, text: string): void {
 export function translatedText(block: Block, locator: MarkdownLocator, translation: string): string {
   let text = translation.trim();
   if (text === '') return block.text;
-  if (locator.oneLine) text = text.replace(/\s*\r?\n\s*/g, ' ');
-  else text = text.split('\n').filter((line, index) => index === 0 || line.trim() !== '').join('\n');
+  if (locator.oneLine) text = text.replace(/\s*(?:\r\n|\r|\n)\s*/g, ' ');
+  else {
+    // blank lines are dropped (they would end the block); the line endings that stay are the translation's own
+    const parts = splitLines(text);
+    let kept = parts[0]!;
+    for (let p = 2; p < parts.length; p += 2) if (parts[p]!.trim() !== '') kept += parts[p - 1]! + parts[p]!;
+    text = kept;
+  }
   if (locator.cell) text = text.replace(/(\\.)|\|/g, (match, escaped: string | undefined) => (escaped ? match : '\\|'));
   text = neutralize(text, block, locator);
   requireProtectedSpans(block, text);

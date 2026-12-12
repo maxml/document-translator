@@ -1,7 +1,7 @@
 import type { Block, Document } from '@document-translator/document-model';
 import { FormatError } from '../../errors';
 import type { MarkdownLocator, MarkdownMeta } from './parse';
-import { translatedText } from './translation';
+import { splitLines, translatedText } from './translation';
 
 function isMeta(value: unknown, blocks: number): value is MarkdownMeta {
   const meta = value as MarkdownMeta | undefined;
@@ -32,11 +32,12 @@ function bodyOf(block: Block, locator: MarkdownLocator, language: string | undef
   const translation = language !== undefined && block.translatable ? block.translations[language] : undefined;
   if (block.kind === 'code') return block.text;
   const text = translation === undefined ? block.text : translatedText(block, locator, translation);
-  const lines = text.split('\n');
-  let out = lines[0]!;
-  for (let k = 1; k < lines.length; k++) {
-    const prefix = locator.prefixes[k - 1] ?? locator.fallback;
-    out += `\n${prefix}${lines[k]}`;
+  // every line ending (`\n`, `\r\n`, `\r`) starts a line that carries the margin of the source line at that place
+  const parts = splitLines(text);
+  let out = parts[0]!;
+  for (let p = 2; p < parts.length; p += 2) {
+    const prefix = locator.prefixes[p / 2 - 1] ?? locator.fallback;
+    out += `${parts[p - 1]}${prefix}${parts[p]}`;
   }
   return out;
 }
