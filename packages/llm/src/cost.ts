@@ -21,10 +21,3 @@ export function computeCostMicros(price: ModelPrice, inputTokens: number, output
   }
   return Number(cost);
 }
-
-/** Cost in micro-dollars, or null when a token count that the price depends on is missing. */
-export function costOrNull(price: ModelPrice, inputTokens: number | undefined, outputTokens: number | undefined): number | null {
-  if (inputTokens === undefined && price.inputMicrosPerMillion > 0) return null;
-  if (outputTokens === undefined && price.outputMicrosPerMillion > 0) return null;
-  return computeCostMicros(price, inputTokens ?? 0, outputTokens ?? 0);
-}

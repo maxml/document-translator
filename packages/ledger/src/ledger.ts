@@ -99,7 +99,10 @@ export async function reserve(tx: FencedTx, input: ReserveInput): Promise<{ atte
   return { attempt };
 }
 
-function priceCost(price: ModelPrice, tokensIn: number | undefined, tokensOut: number | undefined): number | null {
+/** The one cost rule: used by settle and by callers that report the cost of a call. A null or undefined count is missing. */
+export function priceCost(price: ModelPrice, tokensInRaw: number | null | undefined, tokensOutRaw: number | null | undefined): number | null {
+  const tokensIn = tokensInRaw ?? undefined;
+  const tokensOut = tokensOutRaw ?? undefined;
   const { inputMicrosPerMillion: pin, outputMicrosPerMillion: pout } = price;
   if (!isCount(pin) || !isCount(pout)) throw invalid('model price must use safe integers >= 0');
   if ((tokensIn === undefined && pin > 0) || (tokensOut === undefined && pout > 0)) return null;

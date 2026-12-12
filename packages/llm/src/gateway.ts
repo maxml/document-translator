@@ -1,7 +1,7 @@
-import { defineStage, reserve, settle } from '@document-translator/ledger';
+import { defineStage, priceCost, reserve, settle } from '@document-translator/ledger';
 import { classifyFailure } from './classify';
 import { assertConfig } from './config';
-import { computeCostMicros, costOrNull } from './cost';
+import { computeCostMicros } from './cost';
 import { GatewayError } from './errors';
 import type {
   CallInput,
@@ -173,14 +173,19 @@ function settleRecord(
       ...(outputTokens === undefined ? {} : { tokensOut: outputTokens }),
     };
   }
-  const refused = {
+  // A refused or unusable 200 was still paid: keep the model and whatever token counts the provider reported.
+  const unpaid = {
     ...base,
     status: 'error' as const,
-    errorCode: 'provider_refused' as const,
+    errorCode: (answer.kind === 'refused' ? 'provider_refused' : 'provider_invalid_request') as FailureCode,
     model: config.model,
   };
-  if (answer.usage === undefined) return refused;
-  return { ...refused, tokensIn: answer.usage.inputTokens, tokensOut: answer.usage.outputTokens };
+  const usage = answer.usage;
+  return {
+    ...unpaid,
+    ...(usage?.inputTokens === undefined ? {} : { tokensIn: usage.inputTokens }),
+    ...(usage?.outputTokens === undefined ? {} : { tokensOut: usage.outputTokens }),
+  };
 }
 
 function settleAttempt(
@@ -231,13 +236,14 @@ async function runAttempts(
     if (outcome.kind === 'answer') {
       const answer = outcome.answer;
       if (answer.kind === 'refused') return fail('provider_refused', attempts);
+      if (answer.kind === 'unusable') return fail('provider_invalid_request', attempts);
       return {
         ok: true,
         text: answer.text,
         attempt,
         attempts,
         usage: answer.usage ?? {},
-        costMicros: costOrNull(price, answer.usage?.inputTokens, answer.usage?.outputTokens),
+        costMicros: priceCost(price, answer.usage?.inputTokens, answer.usage?.outputTokens),
       };
     }
     if (!isRetryable(outcome.code) || attempts > config.retries) {

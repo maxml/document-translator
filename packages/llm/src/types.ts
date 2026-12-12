@@ -6,7 +6,9 @@ export interface ProviderRequest { model: string; prompt: string; maxOutputToken
 export interface ProviderOptions { signal: AbortSignal; timeoutMs: number }
 export type ProviderAnswer =
   | { kind: 'completed'; text: string; usage?: Partial<TokenUsage> }
-  | { kind: 'refused'; usage?: TokenUsage };
+  | { kind: 'refused'; usage?: Partial<TokenUsage> }
+  // A 200 that carries no usable completion: terminal, never retried; usage is what the provider billed.
+  | { kind: 'unusable'; usage?: Partial<TokenUsage> };
 export interface ModelProvider { complete(request: ProviderRequest, options: ProviderOptions): Promise<ProviderAnswer> }
 export type FailureCode = 'provider_unavailable' | 'provider_timeout' | 'provider_quota' | 'provider_invalid_request' | 'provider_refused';
 export type FencedWrite = <T>(held: unknown, fn: (tx: FencedTx) => Promise<T>, options: { rows: number }) => Promise<T>;

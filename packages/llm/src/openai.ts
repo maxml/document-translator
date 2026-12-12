@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { APIError, APIUserAbortError, APIConnectionTimeoutError } from 'openai';
 
-import type { ModelProvider, ProviderRequest, ProviderOptions, ProviderAnswer } from './types';
+import type { ModelProvider, ProviderRequest, ProviderOptions, ProviderAnswer, TokenUsage } from './types';
 
 export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string }): ModelProvider {
   const client = new OpenAI({
@@ -17,7 +17,7 @@ export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string
     ): Promise<ProviderAnswer> {
       const { signal, timeoutMs } = callOptions;
 
-      const response = await (async () => {
+      const response: unknown = await (async () => {
         try {
           return await client.chat.completions.create(
             {
@@ -32,46 +32,58 @@ export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string
             },
           );
         } catch (error: unknown) {
+          // A 200 whose body does not parse is an answer, not a transport failure: it is never retried.
+          if (error instanceof SyntaxError) return undefined;
           throw toProviderError(error, signal);
         }
       })();
 
-      const choice = response.choices[0];
-      if (!choice) {
-        throw new Error('provider answer is incomplete');
-      }
-
-      const usage = response.usage;
-      const isRefused =
-        (typeof choice.message.refusal === 'string' && choice.message.refusal.length > 0) ||
-        choice.finish_reason === 'content_filter';
-
-      if (isRefused) {
-        if (usage) {
-          return {
-            kind: 'refused',
-            usage: {
-              inputTokens: usage.prompt_tokens,
-              outputTokens: usage.completion_tokens,
-            },
-          };
-        }
-        return { kind: 'refused' };
-      }
-
-      if (!usage) {
-        return { kind: 'completed', text: choice.message.content ?? '' };
-      }
-
-      return {
-        kind: 'completed',
-        text: choice.message.content ?? '',
-        usage: {
-          ...(typeof usage.prompt_tokens === 'number' ? { inputTokens: usage.prompt_tokens } : {}),
-          ...(typeof usage.completion_tokens === 'number' ? { outputTokens: usage.completion_tokens } : {}),
-        },
-      };
+      return mapResponse(response);
     },
+  };
+}
+
+// Choke point for every 200: the result is an answer (completed, refused, unusable); it is never a thrown error.
+function mapResponse(response: unknown): ProviderAnswer {
+  const body = asRecord(response);
+  const usage = usageOf(body?.usage);
+  const unusable: ProviderAnswer = usage === undefined ? { kind: 'unusable' } : { kind: 'unusable', usage };
+  const choices = body?.choices;
+  if (!Array.isArray(choices)) return unusable;
+  const choice = asRecord(choices[0]);
+  const message = asRecord(choice?.message);
+  if (choice === undefined || message === undefined) return unusable;
+
+  const isRefused =
+    (typeof message.refusal === 'string' && message.refusal.length > 0) ||
+    choice.finish_reason === 'content_filter';
+  if (isRefused) return usage === undefined ? { kind: 'refused' } : { kind: 'refused', usage };
+
+  if (typeof message.content !== 'string') return unusable;
+  return usage === undefined
+    ? { kind: 'completed', text: message.content }
+    : { kind: 'completed', text: message.content, usage };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+// A count that is not a finite non-negative integer is treated as missing, so the cost is unknown (NULL).
+function countOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function usageOf(value: unknown): Partial<TokenUsage> | undefined {
+  const raw = asRecord(value);
+  if (raw === undefined) return undefined;
+  const inputTokens = countOf(raw.prompt_tokens);
+  const outputTokens = countOf(raw.completion_tokens);
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
   };
 }
 
