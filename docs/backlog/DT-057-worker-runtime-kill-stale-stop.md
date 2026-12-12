@@ -7,7 +7,7 @@ size: M
 risk: high
 epic: EP-02
 depends_on: [DT-021, DT-095]
-owns: [apps/worker/src/runtime/**, compose/worker.yml, packages/queue/src/liveness/**, packages/shared-types/src/errors/runtime.ts, packages/shared-types/src/errors/runtime.messages.json, tools/arch/fenced-writes.mjs, docs/decisions/DT-057.md, docs/prompts/DT-057.md]
+owns: [apps/worker/src/runtime/**, compose/worker.yml, packages/queue/src/liveness/**, packages/shared-types/src/errors/runtime.ts, packages/shared-types/src/errors/runtime.messages.json, tools/arch/fenced-writes.mjs, docs/decisions/DT-057.md, docs/decisions/DT-057-outage.md, docs/prompts/DT-057.md]
 must_not_touch: [packages/ledger/**]
 ---
 ## Goal
