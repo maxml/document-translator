@@ -448,7 +448,7 @@ Three passages of the brief have no row of their own, each for a stated reason. 
 | EV-3b | Write your own three acceptance criteria and meet them | DT-072 A1, A2, A3 | DT-070 A6 |
 | EV-3c | Pick one measure of translation quality, measure it, report the number | DT-060 A1, A6 | DT-071 A1 |
 | EV-3d | What you chose not to build, and why | DT-071 A2 | none |
-| EV-4 | PROMPTS.md: delegated, written yourself, at least three rejected or corrected cases, an honest failed approach | DT-071 A6 | DT-099 A4 |
+| EV-4 | PROMPTS.md: delegated, at least three rejected or corrected cases, an honest failed approach | DT-071 A6 | DT-099 A4 |
 | EV-5a | Branded for Stark | DT-046 A1, A3, A5 | DT-041 A6, DT-098 A8 |
 | EV-5b | Intuitive, with clear feedback while a translation is in flight | DT-044 A1, A2 | DT-041 A2, DT-004 A3 |
 | EV-5c | Graceful, specific error handling | DT-040 A3 | DT-041 A3, DT-004 A4 |
