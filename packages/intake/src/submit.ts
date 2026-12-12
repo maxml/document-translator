@@ -141,25 +141,11 @@ export async function submitTranslation(
   // An account without a plan row, or a file over its plan's size, is refused before any byte is stored. The check
   // inside the admission transaction below decides, against the limits the job is recorded with.
   const key = newStorageKey();
-  let stored: Awaited<ReturnType<FileStore['put']>>;
-  try {
-    await deps.plans.limitsFor(accountId);
-    await checkPlanSize(deps.plans, accountId, released);
-    await checkLanguages(deps, request);
-    stored = await deps.store.put(key, Readable.from(released.bytes), { declaredSize: released.size });
-  } catch (error) {
-    // Choke point of admission refusals: a request that missed the early lookup may have lost a race with a matching
-    // request that has since committed. Whatever refused it (storage_full, a plan limit, the language list, the
-    // engine), the committed job answers; another request under the key is an idempotency_conflict.
-    let committed: SubmittedJob | undefined;
-    try {
-      committed = await replayOf(deps.db, accountId, released, request, idempotencyKey);
-    } catch (lookup) {
-      if (lookup instanceof IntakeError) throw lookup;
-    }
-    if (committed !== undefined) return committed;
-    throw error;
-  }
+  // A refusal here is resolved by the one wrapper around the whole admission phase in index.ts (replay or conflict).
+  await deps.plans.limitsFor(accountId);
+  await checkPlanSize(deps.plans, accountId, released);
+  await checkLanguages(deps, request);
+  const stored = await deps.store.put(key, Readable.from(released.bytes), { declaredSize: released.size });
   if (stored.sha256 !== released.sha256 || stored.size !== released.size) {
     await deps.store.delete(key);
     throw new Error('the stored file does not match the released file');

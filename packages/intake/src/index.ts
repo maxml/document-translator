@@ -7,6 +7,7 @@
 // READ COMMITTED transaction admits the job (plan limit on translations at once) and writes the upload, the job with its
 // limits and deadline, the document and the first queue item. Any refusal leaves no file, no job and no queue item.
 import type { Readable } from 'node:stream';
+import { IntakeError } from './errors';
 import { assertNotBlocked, replayOf, submitTranslation } from './submit';
 import type { SubmitDeps, SubmittedJob, TranslationRequest } from './submit';
 import { contentSha256, readUpload, releaseBytes } from './release/gate';
@@ -65,10 +66,24 @@ export function createIntake(deps: IntakeDeps): Intake {
         const earlier = await replayOf(deps.db, account.accountId, { sha256: contentSha256(bytes) }, input, input.idempotencyKey);
         if (earlier !== undefined) return earlier;
       }
-      // Phase 2, admission of a new job: plan size before parsing, languages, storage, then the transaction, which
-      // rechecks the key against a request that committed meanwhile.
-      const released = await releaseBytes({ plans: deps.plans }, account.accountId, gateInput, bytes);
-      return submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
+      // Phase 2, admission of a new job: plan size before parsing, languages, storage, then the transaction. This is the
+      // one choke point for a request that lost a race: on ANY refusal anywhere in admission, the key is looked up once
+      // more. A matching job that committed meanwhile answers; another request under the key is idempotency_conflict;
+      // with nothing committed the original refusal stands.
+      try {
+        const released = await releaseBytes({ plans: deps.plans }, account.accountId, gateInput, bytes);
+        return await submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
+      } catch (refusal) {
+        if (typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length === 0) throw refusal;
+        let committed: SubmittedJob | undefined;
+        try {
+          committed = await replayOf(deps.db, account.accountId, { sha256: contentSha256(bytes) }, input, input.idempotencyKey);
+        } catch (lookup) {
+          if (lookup instanceof IntakeError) throw lookup;
+        }
+        if (committed !== undefined) return committed;
+        throw refusal;
+      }
     },
     getStatus: (account, jobId) => readStatus(deps.db, account.accountId, jobId),
     getOutput: (account, jobId) => readOutput(deps.db, account.accountId, jobId),
