@@ -9,7 +9,7 @@ import type { StubEngine } from '../../engine/src/testing/stub-engine';
 import { createFileStore, newStorageKey } from '../../storage/src';
 import type { FileStore } from '../../storage/src';
 import { makeRoot, removeRoots, roomyOptions } from '../../storage/testing';
-import { handleFinalize, handlePrepare, handleUnit } from '../src';
+import { handleFinalize, handlePrepare, handleUnit, registerTranslateStages } from '../src';
 import type { TranslateDeps } from '../src';
 
 export interface TranslateEnv extends QueueEnv {
@@ -24,9 +24,9 @@ export const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x
 
 export const IDENTITY = { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate 1.10.0' };
 
-export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}): Promise<TranslateEnv> {
+export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}, deadlineEnv: Record<string, string> = {}): Promise<TranslateEnv> {
   const base = await setupQueueEnv({
-    deadlineEnv: { MEMO_CLAIM_LEASE_S: '3', ENGINE_TIMEOUT_S: '1', ENGINE_RETRIES: '0', ENGINE_BACKOFF_S: '0.5' },
+    deadlineEnv: { MEMO_CLAIM_LEASE_S: '3', ENGINE_TIMEOUT_S: '1', ENGINE_RETRIES: '0', ENGINE_BACKOFF_S: '0.5', ...deadlineEnv },
   });
   const stub = await startStubEngine();
   const engine = createEngineAdapter({
@@ -39,10 +39,11 @@ export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}): Prom
     return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q + ' 99' : q) } };
   });
   const store = await createFileStore(roomyOptions(await makeRoot()));
-  const deps: TranslateDeps = {
+  // The stages come from the package's own registration, the call the worker makes, never from a test helper.
+  const deps: TranslateDeps = registerTranslateStages({
     db: base.app, queue: base.queue, memo, engine, store, deadlines: base.deadlines, identity: IDENTITY,
     capMicros: 1_000_000, lowConfidenceShare: 0.2, ...over,
-  };
+  });
   return { ...base, stub, store, deps, memoApp: base.app };
 }
 

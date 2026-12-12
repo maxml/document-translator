@@ -2,7 +2,7 @@
 export { handlePrepare } from './prepare';
 export { handleUnit } from './unit-stage';
 export { handleFinalize } from './finalize';
-export { declareTranslateStages, UNIT_STAGE } from './stages';
+export { declareTranslateStages, registerTranslateStages, UNIT_STAGE } from './stages';
 export { acceptUnit } from './accept';
 export type { AcceptResult, AcceptTranslation, Languages } from './accept';
 export type { EngineIdentity, TextSource, TranslateDeps } from './types';

@@ -77,6 +77,7 @@ describe('memo claim lease', () => {
       expect(await within(third.promise, 2000, 'third')).toEqual({
         status: 'hit',
         text: 'uk-w1',
+        waited: true,
       });
       expect((await readCalls(env.callLog)).filter((call) => call.text === req.text)).toHaveLength(1);
     } finally {
@@ -178,6 +179,7 @@ describe('memo claim lease', () => {
       expect(await within(third.promise, 2000, 'third')).toEqual({
         status: 'hit',
         text: 'uk-w1',
+        waited: true,
       });
       const calls = (await readCalls(env.callLog)).filter((call) => call.text === req.text);
       expect(calls).toHaveLength(2);
