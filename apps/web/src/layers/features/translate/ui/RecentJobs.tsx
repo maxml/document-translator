@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Panel, Stack, Text, TextLink } from '@document-translator/ui';
-import { STATE_LABEL, getJob, isApiError } from '@/layers/shared/api';
+import { getJob, isApiError, statusView } from '@/layers/shared/api';
 import { forgetJob, paths, recentJobs, type RememberedJob } from '@/layers/shared/lib';
 
 function Row({ job }: { job: RememberedJob }) {
@@ -24,7 +24,7 @@ function Row({ job }: { job: RememberedJob }) {
     if (gone) void forgetJob(job.id);
   }, [gone, job.id]);
   if (!status.isSuccess) return null;
-  const state = STATE_LABEL[status.data.state] ?? status.data.state;
+  const state = statusView(status.data).label;
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-2">
       <TextLink href={paths.job(job.id)}>{job.fileName}</TextLink>

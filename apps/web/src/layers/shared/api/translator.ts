@@ -228,6 +228,34 @@ export const STATE_LABEL: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 
+/** What a status means on a screen. Every screen reads a status through this, so none can leave out what it says. */
+export interface StatusView {
+  /** The state in words; a finished job with blocks left in the source language says so here too. */
+  label: string;
+  /** How many blocks failed the answer check and hold their source text (0 for none). */
+  kept: number;
+  /** The sentence that names the count and says those blocks stayed in the source language; null when none did. */
+  keptNotice: string | null;
+}
+
+/**
+ * A block the service counts in `low_confidence_count` failed the answer check and holds its source text in the
+ * output. That is so whether or not the share is high enough for `low_confidence`, which is only the stronger
+ * warning. A finished job with such blocks is therefore never shown as a plain success.
+ */
+export function statusView(status: JobStatus): StatusView {
+  const base = STATE_LABEL[status.state] ?? status.state;
+  const kept = Number.isFinite(status.low_confidence_count) && status.low_confidence_count > 0 ? Math.floor(status.low_confidence_count) : 0;
+  if (kept === 0) return { label: base, kept: 0, keptNotice: null };
+  const noun = kept === 1 ? 'block' : 'blocks';
+  const keptNotice = `${kept} ${noun} could not be translated and ${kept === 1 ? 'stays' : 'stay'} in the source language in the translated file.`;
+  const label =
+    status.state === 'succeeded'
+      ? `${base}, ${kept} ${noun} left in the source language`
+      : base;
+  return { label, kept, keptNotice };
+}
+
 export function isTerminal(state: string): boolean {
   return (TERMINAL_STATES as readonly string[]).includes(state);
 }

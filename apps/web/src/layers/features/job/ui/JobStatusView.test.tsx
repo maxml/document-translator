@@ -224,7 +224,7 @@ describe('the result', () => {
     expect(await screen.findByText('uk (detected automatically)')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('The translation has low confidence')).toBeInTheDocument();
-    expect(screen.getByText(/2 blocks may be translated less accurately/)).toBeInTheDocument();
+    expect(screen.getByText(/2 blocks could not be translated and stay in the source language/)).toBeInTheDocument();
   });
 
   it('downloads the translated file under the name the API gives', async () => {
