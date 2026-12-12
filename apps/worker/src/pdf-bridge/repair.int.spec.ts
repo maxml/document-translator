@@ -55,6 +55,8 @@ beforeAll(async () => {
   stub.on('POST /translate', (request: any) => {
     engineCalls++;
     const q = String((request.body as any).q);
+    const fixed = scripted.get(q);
+    if (fixed !== undefined) return { status: 200, json: { translatedText: fixed } };
     // A text of several sentences comes back unchanged (refused as untranslated); a sentence is translated, or fails in an outage.
     if (q.length > 40 && q.includes('. ')) return { status: 200, json: { translatedText: q } };
     if (engineMode === 'outage' && q.startsWith('Second')) return { status: 500, json: { error: 'engine down' } };
@@ -107,6 +109,104 @@ function redeliver(jobId: string, held: any): { jobId: string; entry: Registered
 const ask = (deps2: TranslateDeps, token: string, text: string) => bridgeTranslate(deps2, token, text, AbortSignal.timeout(30_000));
 const one = async (sql: string, args: unknown[]): Promise<any> => (await env.admin.query(sql, args)).rows[0];
 const improvedBlocks = async (jobId: string): Promise<number> => (await one('SELECT improved_blocks FROM jobs WHERE id = $1', [jobId])).improved_blocks;
+
+const UKR = (...codes: number[]): string => String.fromCodePoint(...codes);
+const W = UKR(0x440, 0x43e, 0x431, 0x43e, 0x442, 0x430);
+
+/** The engine stand-in answers these questions with these texts; every other one falls through to the default answers. */
+const scripted = new Map<string, string>();
+
+/** The deps with an engine whose calls are slowed down and counted, to see how many run at once. */
+function slowEngine(base: TranslateDeps, probe: { inflight: number; peak: number }): TranslateDeps {
+  const real = base.engine.translate.bind(base.engine);
+  return {
+    ...base,
+    engine: {
+      ...base.engine,
+      translate: async (...args: Parameters<typeof real>) => {
+        probe.inflight++;
+        probe.peak = Math.max(probe.peak, probe.inflight);
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          return await real(...args);
+        } finally {
+          probe.inflight--;
+        }
+      },
+    },
+  };
+}
+
+describe('the sentence path of a refused string: numbers, spaces, parallel calls and wrong answers', () => {
+  afterEach(() => scripted.clear());
+
+  const answered = async (text: string): Promise<string> => {
+    provider = null;
+    const run = await startRun();
+    const answer = (await ask(buildDeps(), run.token, text)) as { status: number; text: string };
+    runRegistry.remove(run.token);
+    expect(answer.status).toBe(200);
+    return answer.text;
+  };
+
+  test('a number in the target convention is accepted for a sentence as it is for the whole string', async () => {
+    const first = 'We measured 100,000 jobs in 3.5 days with workers.';
+    const second = 'The delay stayed below 4.5 seconds for most runs.';
+    const a1 = `${W} 100 000 ${W} 3,5 ${W} ${W} ${W}.`;
+    const a2 = `${W} ${W} ${W} 4,5 ${W} ${W} ${W} ${W}.`;
+    scripted.set(first, a1);
+    scripted.set(second, a2);
+    // The whole string comes back unchanged (refused), so the sentences are asked; both answers are accepted by the one check.
+    expect(await answered(`${first} ${second}`)).toBe(`${a1} ${a2}`);
+    // The same answer for the whole string is accepted by the same check, not refused.
+    scripted.set(first, a1);
+    expect(await answered(first)).toBe(a1);
+  });
+
+  test('a really changed number keeps the source sentence, and the whole string alike', async () => {
+    const first = 'We counted 200,000 jobs in 2.5 days with workers.';
+    const second = 'The delay stayed below 6.5 seconds for most runs.';
+    const wrong = `${W} 200 000 ${W} 2,6 ${W} ${W} ${W}.`;
+    scripted.set(first, wrong);
+    expect(await answered(`${first} ${second}`)).toBe(`${first} ${PREFIX}${second}`);
+    scripted.set(first, wrong);
+    expect(await answered(first)).toBe(first);
+  });
+
+  test('the space beside a placeholder is restored in a whole answer and in a sentence', async () => {
+    const whole = 'Workers take {v1} minutes per job on average.';
+    scripted.set(whole, `${W} ${W}{v1}${W} ${W} ${W}.`);
+    expect(await answered(whole)).toBe(`${W} ${W} {v1} ${W} ${W} ${W}.`);
+    const a = 'In {v1} of the runs the delay stayed below the limit.';
+    const b = 'The wait is longer than {v1} seconds here today.';
+    scripted.set(a, `${W}{v1}${W} ${W} ${W} ${W} ${W} ${W}.`);
+    scripted.set(b, `${W} ${W} ${W}{v1}${W} ${W}.`);
+    expect(await answered(`${a} ${b}`)).toBe(`${W} {v1} ${W} ${W} ${W} ${W} ${W} ${W}. ${W} ${W} ${W} {v1} ${W} ${W}.`);
+  });
+
+  test('no more than two engine calls run at once for the sentences of one string', async () => {
+    provider = null;
+    const sentences = ['One sentence is here.', 'Two sentence is here.', 'Three sentence is here.', 'Four sentence is here.', 'Five sentence is here.', 'Six sentence is here.'];
+    const probe = { inflight: 0, peak: 0 };
+    const run = await startRun();
+    const answer = (await ask(slowEngine(buildDeps(), probe), run.token, sentences.join(' '))) as { status: number; text: string };
+    runRegistry.remove(run.token);
+    expect(answer.status).toBe(200);
+    expect(answer.text).toBe(sentences.map((s) => PREFIX + s).join(' '));
+    expect(probe.peak).toBe(2);
+  });
+
+  test('an answer with a stray placeholder or without the protected parts keeps the source sentence', async () => {
+    const plain = 'Workers take a long time per job on average here.';
+    // The PDF engine hides a formula behind a placeholder; an answer that dropped it, or one that put a placeholder where there was none, is refused.
+    const withSpan = 'The mean delay is {v1} where L is the mean length of the queue.';
+    scripted.set(plain, `${W} {v1} ${W} ${W} ${W} ${W} ${W}.`);
+    scripted.set(withSpan, `${W} ${W} - = ${W} W L ${W} ${W} ${W}.`);
+    const text = await answered(`${plain} ${withSpan}`);
+    expect(text).toBe(`${plain} ${withSpan}`);
+    expect(text).not.toContain(W);
+  });
+});
 
 describe('a refused string of a PDF run', () => {
   test('is repaired by the model, recorded under its subject, and a redelivered run pays for no turn again', async () => {
