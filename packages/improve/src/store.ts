@@ -27,8 +27,8 @@ export async function loadTurns(db: TxLike, jobId: string, unitId: string): Prom
 
 /** Runs in the fenced write of the gateway's settlement. */
 export async function storeTurn(tx: TxLike, jobId: string, unitId: string, turn: number, answer: StoredTurn): Promise<void> {
-  // A NUL character in a string cannot be stored in jsonb, and a paid answer must always be storable: it is removed.
-  const stored = JSON.stringify(answer, (_key, value: unknown) => (typeof value === 'string' ? value.replaceAll('\u0000', '') : value));
+  // The gateway hands over answers that are already storable (no NUL, no lone surrogate), the same text it returned live.
+  const stored = JSON.stringify(answer);
   await tx.$executeRaw`
     INSERT INTO improve_turns (job_id, subject_id, turn_index, answer)
     VALUES (${jobId}::uuid, ${unitId}, ${turn}::int, ${stored}::jsonb)
@@ -40,31 +40,43 @@ export async function storeTurn(tx: TxLike, jobId: string, unitId: string, turn:
  * event that the status reader passes on. A record that exists is never replaced.
  */
 export async function writeRecord(tx: QueueFencedTx, record: ImprovementRecord): Promise<void> {
-  // The record is optional, the unit result that shares this transaction is not: a failing statement of the record must
-  // roll back to here and leave the transaction usable, or the unit could never be written.
-  await tx.$executeRaw`SAVEPOINT improvement_record`;
-  try {
-    await insertRecord(tx, record);
-  } catch {
-    await tx.$executeRaw`ROLLBACK TO SAVEPOINT improvement_record`;
-    return;
-  }
-  await tx.$executeRaw`RELEASE SAVEPOINT improvement_record`;
-}
-
-async function insertRecord(tx: QueueFencedTx, record: ImprovementRecord): Promise<void> {
-  const inserted = (await tx.$queryRaw`
-    INSERT INTO improvements (job_id, unit_id, reason, engine_text, outcome, improved_text, note, turns)
-    VALUES (${record.jobId}::uuid, ${record.unitId}::uuid, ${record.reason}, ${record.engineText}, ${record.outcome},
-            ${record.improvedText}, ${record.note}, ${record.turns}::int)
-    ON CONFLICT DO NOTHING
-    RETURNING unit_id`) as unknown[];
-  if (inserted.length === 0) return;
+  // The count follows the unit result that shares this transaction, so it is right even when the record cannot be kept.
   if (record.outcome === 'improved') {
     await tx.$executeRaw`UPDATE jobs SET improved_blocks = improved_blocks + 1 WHERE id = ${record.jobId}::uuid`;
   }
   const payload = {
     stage: 'improve', position: record.position, outcome: record.outcome, reason: record.reason, note: record.note, turns: record.turns,
   };
-  await tx.$executeRaw`SELECT public.append_job_event(${record.jobId}::uuid, 'improvement', ${JSON.stringify(payload)}::jsonb)`;
+  // The record and the event are optional, the unit result that shares this transaction is not: a failing statement
+  // must roll back to its savepoint and leave the transaction usable, or the unit could never be written.
+  const kept = await optionally(tx, async () => {
+    const inserted = (await tx.$queryRaw`
+      INSERT INTO improvements (job_id, unit_id, reason, engine_text, outcome, improved_text, note, turns)
+      VALUES (${record.jobId}::uuid, ${record.unitId}::uuid, ${record.reason}, ${record.engineText}, ${record.outcome},
+              ${record.improvedText}, ${record.note}, ${record.turns}::int)
+      ON CONFLICT DO NOTHING
+      RETURNING unit_id`) as unknown[];
+    if (inserted.length === 0) return;
+    await tx.$executeRaw`SELECT public.append_job_event(${record.jobId}::uuid, 'improvement', ${JSON.stringify(payload)}::jsonb)`;
+  });
+  if (!kept) {
+    // Say that the record is missing, so that a failure that repeats is seen in the job's events and not only absent.
+    const lost = { ...payload, note: 'record_unavailable' };
+    await optionally(tx, async () => {
+      await tx.$executeRaw`SELECT public.append_job_event(${record.jobId}::uuid, 'improvement', ${JSON.stringify(lost)}::jsonb)`;
+    });
+  }
+}
+
+/** Runs the statements under a savepoint; true when they went through, false when they failed and were rolled back. */
+async function optionally(tx: QueueFencedTx, work: () => Promise<void>): Promise<boolean> {
+  await tx.$executeRaw`SAVEPOINT improvement_optional`;
+  try {
+    await work();
+  } catch {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT improvement_optional`;
+    return false;
+  }
+  await tx.$executeRaw`RELEASE SAVEPOINT improvement_optional`;
+  return true;
 }

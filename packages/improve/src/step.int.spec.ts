@@ -334,6 +334,42 @@ describe('an optional stage that cannot do its work', () => {
     expect(await improvementOf(jobId)).toBeUndefined();
   });
 
+  it('counts an accepted improvement exactly once even when its record cannot be written, and says in the events that the record is missing', async () => {
+    const provider = createFakeProvider([call('c1', 'propose_edit', { text: GOOD_EDIT }), done]);
+    await env.admin.query('ALTER TABLE improvements RENAME TO improvements_away');
+    let jobId: string;
+    try {
+      jobId = await runWith({ provider });
+    } finally {
+      await env.admin.query('ALTER TABLE improvements_away RENAME TO improvements');
+    }
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+    expect((await jobOf(jobId)).improved_blocks).toBe(1);
+    const events = (await env.admin.query("SELECT payload FROM job_events WHERE job_id=$1 AND kind='improvement'", [jobId])).rows;
+    expect(events.map((e) => e.payload)).toEqual([expect.objectContaining({ outcome: 'improved', note: 'record_unavailable' })]);
+  });
+
+  it('gives a replay the same tool arguments as the paid run: a NUL inside them is gone before the call is settled, stored and executed', async () => {
+    const provider = createFakeProvider([
+      { kind: 'success', text: '', toolCalls: [{ id: 'c1', name: 'propose_edit', arguments: '{"text":"' + GOOD_EDIT + '\u0000"}' }] },
+      done,
+    ]);
+    const jobId = await runWith({ provider });
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+    const stored = (await env.admin.query('SELECT answer FROM improve_turns WHERE job_id=$1 AND turn_index=0', [jobId])).rows[0].answer;
+    expect(JSON.parse(stored.toolCalls[0].arguments)).toEqual({ text: GOOD_EDIT });
+  });
+
+  it('stores a paid turn whose text has a lone surrogate, so that a delivery after a death does not pay for it again', async () => {
+    const provider = createFakeProvider([
+      { kind: 'success', text: 'bad\uD800', toolCalls: [{ id: 'c1', name: 'propose_edit', arguments: JSON.stringify({ text: GOOD_EDIT }) }] },
+      done,
+    ]);
+    const jobId = await runWith({ provider });
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+    expect((await env.admin.query('SELECT answer FROM improve_turns WHERE job_id=$1 AND turn_index=0', [jobId])).rows[0].answer.text).toBe('bad�');
+  });
+
   it('stores a paid turn whose text carries a NUL character, so that a delivery after a death does not pay for it again', async () => {
     const provider = createFakeProvider([
       { kind: 'success', text: 'thin\u0000king', toolCalls: [{ id: 'c1', name: 'propose_edit', arguments: JSON.stringify({ text: GOOD_EDIT }) }] },

@@ -20,6 +20,13 @@ describe('the names an edit must keep', () => {
     }
   });
 
+  it('keep a quoted name inside a sentence, also after a colon, and still free the first word after a colon', () => {
+    const quoted = 'The debtor is: "Alice", who owes Bob 42 dollars today.';
+    expect(namesToKeep(quoted, quoted).sort()).toEqual(['Alice', 'Bob']);
+    const note = 'Note: Please tell Alice that Bob pays.';
+    expect(namesToKeep(note, note).sort()).toEqual(['Alice', 'Bob']);
+  });
+
   it('see a lost or changed name, and match whole words only', () => {
     expect(lostNames(['Alice', 'Bob'], 'Carol schuldet Bob')).toEqual(['Alice']);
     expect(lostNames(['Al'], 'Alice schuldet')).toEqual(['Al']);

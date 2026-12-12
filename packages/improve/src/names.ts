@@ -2,8 +2,12 @@ const CAPITALISED = /\p{Lu}[\p{L}\p{M}'’-]+/gu;
 const squash = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** A word starts a sentence when only whitespace or a mark that opens a block or ends a sentence precedes it. */
+const AFTER_STOP = /(?:^|[.!?…]["')\]”’»]*\s+|\n\s*)[#>*\-+\d.)\s"'“‘«„(\[_]*$/u;
+// After a colon or a semicolon only a marker may come before the word: a quote there opens a quoted name, not a sentence.
+const AFTER_COLON = /[:;]["')\]”’»]*\s+[#>*\-+\d.)\s_]*$/u;
 function startsSentence(text: string, index: number): boolean {
-  return /(?:^|[.!?…:;]["')\]”’»]*\s+|\n\s*)(?:[#>*\-+\d.)\s"'“‘«„(\[_]*)$/u.test(text.slice(0, index));
+  const before = text.slice(0, index);
+  return AFTER_STOP.test(before) || AFTER_COLON.test(before);
 }
 
 /**

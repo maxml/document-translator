@@ -107,6 +107,26 @@ function abortWatcher(signal: AbortSignal): { promise: Promise<never>; dispose: 
   return { promise, dispose: () => signal.removeEventListener('abort', onAbort) };
 }
 
+/** PostgreSQL text and jsonb hold neither a NUL nor a lone surrogate. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const storableText = (text: string): string => text.replaceAll('\u0000', '').replace(LONE_SURROGATE, '�');
+
+/**
+ * What the provider said, in a form that a caller can keep. The one place it is made, before the answer is settled, kept
+ * or handed on: the run that was paid for and a later replay of its stored answer see the same text and the same tool
+ * arguments, so they decide the same way.
+ */
+function storable(answer: ProviderAnswer): ProviderAnswer {
+  if (answer.kind !== 'completed') return answer;
+  return {
+    ...answer,
+    text: storableText(answer.text),
+    ...(answer.toolCalls === undefined
+      ? {}
+      : { toolCalls: answer.toolCalls.map((call) => ({ id: storableText(call.id), name: storableText(call.name), arguments: storableText(call.arguments) })) }),
+  };
+}
+
 async function sendOnce(
   config: GatewayConfig,
   provider: ModelProvider,
@@ -135,7 +155,7 @@ async function sendOnce(
       { signal: controller.signal, timeoutMs: config.timeoutMs },
     );
     pending.catch(ignore);
-    return { kind: 'answer', answer: await Promise.race([pending, watcher.promise]) };
+    return { kind: 'answer', answer: storable(await Promise.race([pending, watcher.promise])) };
   } catch (error) {
     const failure = classifyFailure(error, {
       callerAborted: input.signal?.aborted === true,
