@@ -1,15 +1,7 @@
 import { getJobStatus, type DbClient } from '@document-translator/db';
 import { createIntake, type Intake, type IntakeDeps } from '@document-translator/intake';
 import { ProblemError } from '../problem';
-import type { IntakeAccount, IntakeRefusal, IntakePort, IntakeStatus, OutputDescriptor } from './intake.port';
-
-/**
- * The read side the intake package of DT-045 adds next to `intakeFile`. Until the integrator connects it the
- * output route answers intake_unavailable; nothing else of the port depends on it.
- */
-export interface IntakeOutputReader {
-  getOutput(account: IntakeAccount, jobId: string, as?: string): Promise<OutputDescriptor | IntakeRefusal>;
-}
+import type { IntakePort, IntakeStatus } from './intake.port';
 
 /** The status of the jobs table rows, plus the source language and who named it (user or detection). */
 export async function readStatus(db: DbClient, accountId: string, jobId: string): Promise<IntakeStatus | null> {
@@ -34,7 +26,7 @@ export async function readStatus(db: DbClient, accountId: string, jobId: string)
  * package); its refusals are thrown as they are and the problem filter renders each by its own code.
  */
 export function createRealIntakePort(
-  intake: Intake & Partial<IntakeOutputReader>,
+  intake: Intake,
   db: DbClient,
 ): IntakePort {
   return {
@@ -51,10 +43,12 @@ export function createRealIntakePort(
     },
     getStatus: (account, jobId) => readStatus(db, account.accountId, jobId),
     async getOutput(account, jobId, as) {
-      if (intake.getOutput === undefined) {
-        throw new ProblemError('intake_unavailable', 'The intake package does not provide the output yet.');
+      if (as !== undefined && as !== 'md') {
+        return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
       }
-      return intake.getOutput(account, jobId, as);
+      // The intake throws its own refusals (`job_not_found`, `output_not_ready`); the problem filter renders them.
+      const output = await intake.getOutput(account, jobId);
+      return { stream: output.stream, filename: output.name, contentType: 'text/markdown; charset=utf-8' };
     },
   };
 }

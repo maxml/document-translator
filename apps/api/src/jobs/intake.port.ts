@@ -22,12 +22,23 @@ export interface IntakeFileRequest {
   idempotencyKey: string;
 }
 
-export interface OutputDescriptor {
-  storageKey: string;
+interface OutputDescriptorBase {
   /** The stored name of the output, sanitized again before it reaches a header. */
   filename: string;
   contentType: string;
 }
+
+/** An output the API reads from the result store by key. */
+export interface StoredOutputDescriptor extends OutputDescriptorBase {
+  storageKey: string;
+}
+
+/** An output the intake already built and hands over as a stream (`getOutput` of the intake package). */
+export interface StreamOutputDescriptor extends OutputDescriptorBase {
+  stream: Readable;
+}
+
+export type OutputDescriptor = StoredOutputDescriptor | StreamOutputDescriptor;
 
 /** The status of a job as the rows hold it, with the source language and who named it. */
 export interface IntakeStatus extends JobStatus {
