@@ -3,3 +3,4 @@ export { databaseSlice } from './slices/database';
 export * from './deadlines';
 export { portsSlice } from './slices/ports';
 export { firstAdminSlice } from './slices/first-admin';
+export { unitsSlice, loadUnitLimit, MIN_UNIT_MAX_CHARS } from './slices/units';
