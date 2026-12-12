@@ -41,6 +41,14 @@ describe('the worker entrypoint with the environment Compose provides', () => {
     expect(started).toEqual([{ databaseUrl: `postgresql://${user}:${password}@${env['DB_HOST']}:${env['DB_PORT']}/${database}` }]);
   });
 
+  test('the real entry file goes through startFromEnvironment and has no check of its own on DATABASE_URL', () => {
+    const entry = readFileSync(join(__dirname, 'index.ts'), 'utf8');
+    expect(entry).toContain("import { startFromEnvironment } from './environment'");
+    expect(entry).toContain('startFromEnvironment(process.env, startWorker)');
+    expect(entry).not.toMatch(/DATABASE_URL/);
+    expect(entry).not.toMatch(/startWorker\(\s*\{/);
+  });
+
   test('an explicit DATABASE_URL still wins, and with neither the start is refused before the worker is called', async () => {
     const start = jest.fn();
     await startFromEnvironment({ DATABASE_URL: 'postgresql://x:y@h:1/d' }, start as never);

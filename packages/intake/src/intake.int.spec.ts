@@ -189,7 +189,8 @@ describe('intake of a Markdown file', () => {
 
     const items = await one(env.admin, "SELECT name, data FROM pgboss.job WHERE name = 'prepare' AND singleton_key = $1", [result.jobId]);
     expect(items).toHaveLength(1);
-    expect(items[0].data).toEqual({ jobId: result.jobId });
+    // The item names the job and the admitted size (the worker sizes the prepare deadline from it).
+    expect(items[0].data).toEqual({ jobId: result.jobId, bytes: Buffer.byteLength(README) });
   });
 
   test('refused inputs leave no file, no upload, no job, no document and no queue item', async () => {
