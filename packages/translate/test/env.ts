@@ -9,7 +9,8 @@ import type { StubEngine } from '../../engine/src/testing/stub-engine';
 import { createFileStore, newStorageKey } from '../../storage/src';
 import type { FileStore } from '../../storage/src';
 import { makeRoot, removeRoots, roomyOptions } from '../../storage/testing';
-import { handleFinalize, handlePrepare, handleUnit, registerTranslateStages } from '../src';
+import { startThresholds } from '../../accepted-translation/src';
+import { handleFinalize,handlePrepare, handleUnit, registerTranslateStages } from '../src';
 import type { TranslateDeps } from '../src';
 
 export interface TranslateEnv extends QueueEnv {
@@ -26,6 +27,8 @@ export const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x
 export const IDENTITY = { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate 1.10.0' };
 
 export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}, deadlineEnv: Record<string, string> = {}): Promise<TranslateEnv> {
+  // The thresholds of the accepted-translation check have no default and are never read lazily: a process starts them once.
+  startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.6', LENGTH_RATIO_CEILING: '1.6', LOW_CONFIDENCE_SHARE: '0.2' });
   const base = await setupQueueEnv({
     deadlineEnv: { MEMO_CLAIM_LEASE_S: '3', ENGINE_TIMEOUT_S: '1', ENGINE_RETRIES: '0', ENGINE_BACKOFF_S: '0.5', ...deadlineEnv },
   });
