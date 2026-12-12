@@ -1,5 +1,5 @@
-import { formatsErrors } from '../../shared-types/src/errors/formats';
-import messages from '../../shared-types/src/errors/formats.messages.json';
+import { formatsErrors } from '@document-translator/shared-types/errors/formats';
+import messages from '@document-translator/shared-types/errors/formats.messages.json';
 
 export type FormatErrorCode = keyof typeof formatsErrors;
 

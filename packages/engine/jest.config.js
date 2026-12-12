@@ -9,6 +9,7 @@ module.exports = {
   testPathIgnorePatterns: ['/node_modules/', '\\.int\\.spec\\.ts$'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
+    '^@document-translator/shared-types/errors/(.*)$': '<rootDir>/../shared-types/src/errors/$1',
     '^@document-translator/shared-types$': '<rootDir>/../shared-types/src',
     '^@document-translator/config$': '<rootDir>/../config/src',
   },

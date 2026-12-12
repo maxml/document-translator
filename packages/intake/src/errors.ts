@@ -1,5 +1,5 @@
-import { intakeErrors } from '../../shared-types/src/errors/intake';
-import messages from '../../shared-types/src/errors/intake.messages.json';
+import { intakeErrors } from '@document-translator/shared-types/errors/intake';
+import messages from '@document-translator/shared-types/errors/intake.messages.json';
 
 export type IntakeErrorCode = keyof typeof intakeErrors;
 

@@ -8,6 +8,7 @@
     "esModuleInterop": true,
     "types": ["node", "jest"],
     "paths": {
+      "@document-translator/shared-types/errors/*": ["../shared-types/src/errors/*"],
       "@document-translator/auth": ["../auth/src/auth-error.ts"],
       "@document-translator/db": ["../db/src/index.ts"],
       "@document-translator/config": ["../config/src/index.ts"],
