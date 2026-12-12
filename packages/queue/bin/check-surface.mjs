@@ -125,6 +125,8 @@ function main() {
     const inQueue = isWithin(full, queueDir);
     if (!inQueue && specs.some((s) => {
       if (testingEntry(s)) return false;
+      // The liveness subpath is a public entry of the package, not a deep import.
+      if (s === `${QUEUE_PKG}/liveness`) return false;
       if (s.startsWith(`${QUEUE_PKG}/`)) return true;
       return isRelativeSpecifier(s) && isWithin(path.resolve(dir, s), queueDir);
     })) {
