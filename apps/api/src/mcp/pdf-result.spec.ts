@@ -71,6 +71,51 @@ describe('get_translation for a PDF job', () => {
   });
 });
 
+describe('get_translation says in words when blocks stayed in the source language', () => {
+  const withKept = (count: number): TranslatorTools => {
+    const intake: IntakePort = {
+      submit: async () => ({ jobId: 'job-1', created: true }),
+      getStatus: async () => ({ ...SUCCEEDED, lowConfidence: count > 0, lowConfidenceCount: count }),
+      getOutput: async () => ({ stream: Readable.from([PDF_BYTES]), filename: 'translated-uk.pdf', contentType: 'application/pdf' }),
+      listRecent: async () => [],
+    };
+    return new TranslatorTools(intake, async () => {
+      throw new Error('not used');
+    });
+  };
+
+  test('a PDF result with kept blocks gives the count and a sentence that says they stayed in the source language', async () => {
+    const [first] = await answerTexts(withKept(3));
+    const body = JSON.parse(first!) as Record<string, unknown>;
+    expect(body.low_confidence_count).toBe(3);
+    expect(String(body.kept_in_source_language)).toMatch(/3 blocks? .*stayed in the source language/);
+  });
+
+  test('one block is named in the singular', async () => {
+    const [first] = await answerTexts(withKept(1));
+    expect(String(JSON.parse(first!).kept_in_source_language)).toMatch(/^1 block of the document stayed in the source language/);
+  });
+
+  test('a result with nothing kept carries no such sentence', async () => {
+    const [first] = await answerTexts(withKept(0));
+    expect(JSON.parse(first!)).not.toHaveProperty('kept_in_source_language');
+  });
+
+  test('an inline Markdown result says it too', async () => {
+    const intake: IntakePort = {
+      submit: async () => ({ jobId: 'job-1', created: true }),
+      getStatus: async () => ({ ...SUCCEEDED, lowConfidence: true, lowConfidenceCount: 2 }),
+      getOutput: async () => ({ stream: Readable.from([Buffer.from('# Title\n')]), filename: 'translated-uk.md', contentType: 'text/markdown; charset=utf-8' }),
+      listRecent: async () => [],
+    };
+    const tools = new TranslatorTools(intake, async () => {
+      throw new Error('not used');
+    });
+    const [first] = await answerTexts(tools);
+    expect(String(JSON.parse(first!).kept_in_source_language)).toMatch(/2 blocks .*stayed in the source language/);
+  });
+});
+
 describe('the texts of the tools', () => {
   const source = readFileSync(join(__dirname, 'translator.tools.ts'), 'utf8');
 
