@@ -22,8 +22,8 @@ describe('memo reader', () => {
 
   it('a hit after a restart makes no engine call and counts the hit', async () => {
     const req = makeRequest();
-    const stubBefore = env.stub.count('/translate');
-    const callsBefore = readCalls(env.callLog).length;
+    let stubBefore = 0;
+    let callsBefore = 0;
     const h1 = openMemo(env);
     const f1 = createFakeEngine();
     let firstText = '';
@@ -41,6 +41,9 @@ describe('memo reader', () => {
     } finally {
       await h1.close();
     }
+    // Baselines are taken after the first (claiming) caller: the second read must add nothing.
+    stubBefore = env.stub.count('/translate');
+    callsBefore = readCalls(env.callLog).length;
 
     await env.admin.query(
       `UPDATE translation_memo SET last_hit_at = '2020-01-01T00:00:00Z' WHERE key = $1`,
