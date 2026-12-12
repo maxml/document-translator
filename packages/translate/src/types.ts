@@ -20,7 +20,8 @@ export interface TranslateDeps {
   store: FileStore;
   deadlines: Deadlines;
   identity: EngineIdentity;
-  check: AcceptTranslation;
+  /** The check of a unit's answer; the real one when absent. */
+  check?: AcceptTranslation;
   /** Budget cap of one job in micro-units; the engine is free, so this only has to be a number. */
   capMicros: number;
   /** Share of units that kept their source text above which a job is low confidence. */

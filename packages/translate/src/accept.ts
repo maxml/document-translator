@@ -1,13 +1,26 @@
+import { acceptTranslation } from '@document-translator/accepted-translation';
 import type { Unit } from '@document-translator/units';
 
-/**
- * The check of an engine answer before it is accepted. The real check (numbers, units, links, code and
- * identifiers compared with the source) is written elsewhere; the stage only depends on this shape, so the real
- * one is passed in where the stage is built.
- */
-export type AcceptResult = { ok: true } | { ok: false; reason: string };
-export type AcceptTranslation = (unit: Unit, answer: string) => AcceptResult;
+/** What the check needs to know about the pair. */
+export interface Languages {
+  source: string;
+  target: string;
+}
 
-/** Stand-in used until the real check is wired in: refuses an empty answer and nothing else. */
-export const acceptNonEmpty: AcceptTranslation = (_unit, answer) =>
-  answer.trim() === '' ? { ok: false, reason: 'empty_answer' } : { ok: true };
+export type AcceptResult = { ok: true } | { ok: false; reason: string };
+export type AcceptTranslation = (unit: Unit, assembled: string, languages: Languages) => AcceptResult;
+
+/**
+ * The check of the assembled text of one unit, by the numbers-and-identifiers check of the accepted-translation
+ * package (the unit's source text stands as the block, and its protected spans are already back in the assembled
+ * text, so they are compared as part of the text). A block as a whole is checked again, and attached, in finalize.
+ */
+export const acceptUnit: AcceptTranslation = (unit, assembled, languages) => {
+  const result = acceptTranslation({
+    block: { id: unit.id, text: unit.text, protectedSpans: [], translatable: true },
+    language: languages.target,
+    sourceLanguage: languages.source,
+    text: assembled,
+  });
+  return result.ok ? { ok: true } : { ok: false, reason: result.reason };
+};

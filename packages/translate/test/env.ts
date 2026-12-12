@@ -9,7 +9,6 @@ import type { StubEngine } from '../../engine/src/testing/stub-engine';
 import { createFileStore, newStorageKey } from '../../storage/src';
 import type { FileStore } from '../../storage/src';
 import { makeRoot, removeRoots, roomyOptions } from '../../storage/testing';
-import { acceptNonEmpty } from '../src/accept';
 import { handleFinalize, handlePrepare, handleUnit } from '../src';
 import type { TranslateDeps } from '../src';
 
@@ -19,6 +18,9 @@ export interface TranslateEnv extends QueueEnv {
   deps: TranslateDeps;
   memoApp: any;
 }
+
+/** A Cyrillic word the stub puts in front of every answer, so the check sees a translated text. */
+export const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
 
 export const IDENTITY = { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate 1.10.0' };
 
@@ -32,10 +34,14 @@ export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}): Prom
     timeoutMs: 1000, retries: 0,
   });
   const memo = createMemo({ db: base.app, leaseMs: 3000, pollIntervalMs: 100 });
+  stub.on('POST /translate', (request: any) => {
+    const q = String((request.body as any).q);
+    return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q.replace('42', '43') : q) } };
+  });
   const store = await createFileStore(roomyOptions(await makeRoot()));
   const deps: TranslateDeps = {
     db: base.app, queue: base.queue, memo, engine, store, deadlines: base.deadlines, identity: IDENTITY,
-    check: acceptNonEmpty, capMicros: 1_000_000, lowConfidenceShare: 0.2, ...over,
+    capMicros: 1_000_000, lowConfidenceShare: 0.2, ...over,
   };
   return { ...base, stub, store, deps, memoApp: base.app };
 }

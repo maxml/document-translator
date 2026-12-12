@@ -1,5 +1,5 @@
 import {
-  setupTranslateEnv, teardownTranslateEnv, submitJob, drain, runJob, ledgerOf, outputOf, itemRows, sleep,
+  setupTranslateEnv, teardownTranslateEnv, PREFIX, submitJob, drain, runJob, ledgerOf, outputOf, itemRows, sleep,
 } from '../test/env';
 import type { TranslateEnv } from '../test/env';
 import { handleUnit } from './index';
@@ -56,11 +56,11 @@ describe('translation stage on a real README', () => {
     expect(events).toHaveLength(units.length);
     firstOutput = await outputOf(env, jobId);
     process.stdout.write('--- translated output (stub engine) ---\n' + firstOutput + '\n--- end ---\n');
-    expect(firstOutput).toContain('uk: Acme Widget');
+    expect(firstOutput).toContain(PREFIX + 'Acme Widget');
     expect(firstOutput).toContain('`node >= 20`');
     expect(firstOutput).toContain('(https://example.test/install)');
     expect(firstOutput).toContain('const w = require("widget");');
-    expect(firstOutput).not.toContain('uk: const w');
+    expect(firstOutput).not.toContain(PREFIX + 'const w');
   });
 
   it('a second identical job makes zero engine calls and writes no ledger row', async () => {
@@ -77,7 +77,7 @@ describe('translation stage on a real README', () => {
   });
 
   it('a rejected answer is kept as source, flagged, never stored in the memo, and the job is low confidence', async () => {
-    const rejecting = { ...env.deps, check: (_u: any, answer: string) => (answer.includes('REJECTME') ? { ok: false as const, reason: 'numbers_differ' } : { ok: true as const }) };
+    const rejecting = env.deps; // the real check: the stub changes 42 to 43 in this text
     const md = 'REJECTME the price is 42 dollars today.\n';
     const memoBefore = (await env.admin.query('SELECT count(*)::int AS n FROM translation_memo')).rows[0].n;
     const run = async (): Promise<string> => {
@@ -93,9 +93,9 @@ describe('translation stage on a real README', () => {
     const units = await unitRows(jobId);
     expect(units.map((u) => u.flag)).toEqual(['kept_source']);
     expect(units[0].result_text).toContain('REJECTME the price is 42 dollars today.');
-    expect(units[0].result_text).not.toContain('uk:');
+    expect(units[0].result_text).not.toContain(PREFIX);
     expect(await outputOf(env, jobId)).toContain('REJECTME the price is 42 dollars today.');
-    expect(await outputOf(env, jobId)).not.toContain('uk: REJECTME');
+    expect(await outputOf(env, jobId)).not.toContain(PREFIX + 'REJECTME');
     expect((await env.admin.query('SELECT count(*)::int AS n FROM translation_memo')).rows[0].n).toBe(memoBefore);
     const job = (await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id=$1', [jobId])).rows[0];
     expect(job).toEqual({ low_confidence: true, low_confidence_count: 1 });

@@ -611,6 +611,8 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/accepted-translation: {}
+
   packages/auth:
     dependencies:
       '@document-translator/shared-types':
@@ -995,6 +997,9 @@ importers:
 
   packages/translate:
     dependencies:
+      '@document-translator/accepted-translation':
+        specifier: workspace:^1.0.0
+        version: link:../accepted-translation
       '@document-translator/config':
         specifier: workspace:^1.0.0
         version: link:../config

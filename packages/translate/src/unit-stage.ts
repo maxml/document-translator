@@ -3,6 +3,7 @@ import type { Unit } from '@document-translator/units';
 import { reserve, settle } from '@document-translator/ledger';
 import type { HeldAttempt, QueueFencedTx } from '@document-translator/queue';
 import type { Claim } from '@document-translator/memo';
+import { acceptUnit } from './accept';
 import { loadDocument, loadJob } from './data';
 import { UNIT_STAGE } from './stages';
 import type { TextSource, TranslateDeps } from './types';
@@ -130,7 +131,7 @@ export async function handleUnit(deps: TranslateDeps, held: HeldAttempt, signal:
     }
 
     const assembled = assembleOrNull(unit, answer.text);
-    const verdict = assembled === null ? { ok: false as const, reason: 'placeholder_mismatch' } : deps.check(unit, answer.text);
+    const verdict = assembled === null ? { ok: false as const, reason: 'placeholder_mismatch' } : (deps.check ?? acceptUnit)(unit, assembled, { source: ctx.source, target: ctx.target });
     const settled = (tx: QueueFencedTx) =>
       settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
     if (assembled === null || !verdict.ok) {

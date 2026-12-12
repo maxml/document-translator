@@ -9,6 +9,7 @@
     "skipLibCheck": true,
     "types": ["node"],
     "paths": {
+      "@document-translator/accepted-translation": ["../accepted-translation/src/index.ts"],
       "@document-translator/config": ["../config/src/index.ts"],
       "@document-translator/db": ["../db/src/index.ts"],
       "@document-translator/document-model": ["../document-model/src/index.ts"],

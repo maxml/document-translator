@@ -16,6 +16,7 @@ module.exports = {
   moduleNameMapper: {
     '^@document-translator/db$': path.join(src('db'), 'index.ts'),
     '^@document-translator/db/errors$': path.join(src('db'), 'errors.ts'),
+    '^@document-translator/accepted-translation$': path.join(src('accepted-translation'), 'index.ts'),
     '^@document-translator/config$': path.join(src('config'), 'index.ts'),
     '^@document-translator/document-model$': path.join(src('document-model'), 'index.ts'),
     '^@document-translator/engine$': path.join(src('engine'), 'index.ts'),
