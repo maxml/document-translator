@@ -1,7 +1,8 @@
 import { createDbClient } from '@document-translator/db';
 import { assertDeadlines, loadDeadlines } from '@document-translator/config';
 import { createQueue, QueueError } from '@document-translator/queue';
-import type { HandlerEntry, Queue } from '@document-translator/queue';
+import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queue';
+import { bindFencedWrite, currentGateway } from './llm/startup';
 import { workerHandlers } from './generated/handlers';
 import { workerStartupHooks } from './generated/startup-hooks';
 import { startRuntime } from './runtime';
@@ -48,6 +49,8 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
   }
 
   try {
+    // The gateway writes its ledger rows through the queue's fenced write, so a stale attempt cannot reserve or settle.
+    bindFencedWrite((held, fn, writeOptions) => queue.fencedWrite(held as HeldAttempt, fn, writeOptions));
     for (const hook of hooks) {
       try {
         await hook.module.run();
@@ -63,7 +66,9 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     // The real translation handlers need their dependencies before the first fetch; a caller that passes its own
     // handlers has no use for them.
     if (options.handlers === undefined) {
-      setTranslateDeps(registerTranslateStages(await buildTranslateDeps({ db, queue, deadlines, env: process.env })));
+      setTranslateDeps(registerTranslateStages(await buildTranslateDeps({
+        db, queue, deadlines, env: process.env, gateway: currentGateway(),
+      })));
     }
     await queue.start({ work: false });
     runtime = startRuntime({ queue, db, handlers, deadlines });

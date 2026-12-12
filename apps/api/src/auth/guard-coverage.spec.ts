@@ -62,7 +62,9 @@ describe('every route except the public list resolves its principal through the 
     }
     for (const r of guarded()) {
       const res = await hit(r, undefined, { 'x-user-id': randomUUID(), authorization: 'Bearer abc' });
-      if (res.status !== 401) failures.push(`${key(r)} (forged headers) -> ${res.status}`);
+      // The MCP endpoint answers every HTTP method; Fastify refuses the unusual ones (QUERY) at the body parser, before
+      // any handler or the guard runs, so nothing is served. A token that does not resolve is 401 on every served method.
+      if (res.status !== 401 && !(isMcp(r) && res.status === 400)) failures.push(`${key(r)} (forged headers) -> ${res.status}`);
     }
     expect(failures).toEqual([]);
     expect(f.usersCalls()).toBe(0);

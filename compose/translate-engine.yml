@@ -7,6 +7,11 @@ services:
       args:
         BASE_IMAGE: libretranslate/libretranslate@sha256:6cf78d417741c979a12ba4f9731284b1e66066dc090c8c810174a442e0926ba2
     restart: unless-stopped
+    environment:
+      # The engine does not notice a client that went away. It ends a process that worked longer than this many seconds
+      # on one request and starts a new one, so nothing it was asked outlives the caller's wait: keep it at least
+      # ENGINE_BACKOFF_S + 3 below ENGINE_TIMEOUT_S. The image's own value is 2400.
+      LT_TIMEOUT: '50'
     networks:
       - engine-internal
     labels:

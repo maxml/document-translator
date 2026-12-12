@@ -88,8 +88,12 @@ Package: api
 | @document-translator/testing | workspace:^1.0.0 | development |
 | @fastify/multipart | ^10.1.9 | runtime |
 | @fastify/static | ^10.1.12 | runtime |
+| @modelcontextprotocol/client | ^2.5.0 | development |
+| @modelcontextprotocol/server | ^2.5.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
+| @nestjs/idempotency | ^1.0.0 | runtime |
+| @nestjs/mcp | 1.0.0 | runtime |
 | @nestjs/platform-fastify | ^12.6.3 | runtime |
 | @nestjs/swagger | ^12.1.3 | runtime |
 | @opentelemetry/api | ^1.10.0 | runtime |
@@ -165,6 +169,7 @@ Package: worker
 | @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
 | @document-translator/engine | workspace:^1.0.0 | runtime |
+| @document-translator/improve | workspace:^1.0.0 | runtime |
 | @document-translator/ledger | workspace:^1.0.0 | runtime |
 | @document-translator/llm | workspace:^1.0.0 | runtime |
 | @document-translator/memo | workspace:^1.0.0 | runtime |
@@ -266,6 +271,22 @@ Package: @document-translator/formats
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
 
+## packages/improve
+
+Package: @document-translator/improve
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @document-translator/llm | workspace:^1.0.0 | runtime |
+| @document-translator/translate | workspace:^1.0.0 | runtime |
+| @openai/agents | 0.23.2 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+| zod | ^4.6.7 | runtime |
+
 ## packages/intake
 
 Package: @document-translator/intake
@@ -304,11 +325,13 @@ Package: @document-translator/llm
 | @document-translator/db | workspace:^1.0.0 | development |
 | @document-translator/ledger | workspace:^1.0.0 | runtime |
 | @document-translator/queue | workspace:^1.0.0 | development |
+| @openai/agents | 0.23.2 | runtime |
 | @swc/jest | 0.2.39 | development |
 | @types/jest | ^30.0.0 | development |
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
 | openai | 7.72.0 | runtime |
+| zod | ^4.6.7 | runtime |
 
 ## packages/logger
 

@@ -85,7 +85,7 @@ describe('a negative, a zero and a non-numeric value are each refused with the v
     const d = loadDeadlines({ QUEUE_EXPIRY_S: '90', ENGINE_RETRIES: '0', PROVIDER_TIMEOUT_S: '', UPLOAD_LEASE_S: ' 75 ' });
     expect(d.base.QUEUE_EXPIRY_S).toBe(90);
     expect(d.base.ENGINE_RETRIES).toBe(0);
-    expect(d.engineCallS).toBe(35);
+    expect(d.engineCallS).toBe(65);
     expect(d.base.PROVIDER_TIMEOUT_S).toBe(60);
     expect(d.base.UPLOAD_LEASE_S).toBe(75);
   });

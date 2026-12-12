@@ -4,7 +4,14 @@ services:
       context: ..
       dockerfile: apps/worker/Dockerfile
     restart: unless-stopped
-    networks: [default, engine-internal]
+    networks:
+      default: {}
+      engine-internal: {}
+      # The PDF engine's internal network: the worker is its only other member and serves the translator bridge on this
+      # address alone (never on the default network).
+      pdf-internal:
+        ipv4_address: ${PDF_NETWORK_WORKER_ADDRESS:-10.88.88.2}
+        aliases: [pdf-bridge]
     stop_grace_period: 30s
     env_file:
       - path: ../.env.example
@@ -13,6 +20,12 @@ services:
     environment:
       NODE_ENV: development
       PORT: '4100'
+      # OPENAI_API_KEY, LLM_MODEL and LLM_JOB_CAP_MICROS come from env_file above: the key from the untracked .env, empty
+      # in .env.example. An empty key means no model call is made: the machine translation stands and flagged units are
+      # marked as skipped.
+      PDF_ENGINE_URL: http://pdf-engine:8090
+      PDF_BRIDGE_HOST: ${PDF_NETWORK_WORKER_ADDRESS:-10.88.88.2}
+      PDF_BRIDGE_PORT: '8091'
     volumes:
       - uploaded_files:/data/uploads
       - produced_files:/data/results

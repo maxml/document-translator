@@ -14,6 +14,16 @@ Each entry is the meaning of one contract between components. The specification 
 - Last verified: 2026-12-12
 - Conformance test: `packages/intake/src/intake.int.spec.ts::a README is stored, read, admitted and enqueued, and reads back from the database`
 
+## mcp-tools
+
+- Provider: the API application in `apps/api`, the endpoint `/mcp` (Streamable HTTP, stateless) and the tools of `apps/api/src/mcp`
+- Consumers: Claude Code, Cursor and any client of the Model Context Protocol, authorized with a personal access token
+- Guarantees: exactly three tools, `translate_document`, `get_translation` and `list_translations`; `translate_document` returns a job id at once and never waits for the translation, and without `text` it returns the one `curl` command that uploads a file through `POST /jobs` with the same token; `get_translation` returns the status, the text of a result together with its status block up to `MCP_INLINE_RESULT_BYTES` and otherwise a download command (a fixed small answer, also when the limit is set below its size), so a result never travels inline past that limit; every tool runs as the account of the bearer token, the account is never an argument, and another account's job answers `job_not_found` exactly as a missing job does; a refusal is a tool error whose text holds the `code`, `status`, `message`, `detail` and `next_step` that the REST routes answer with for the same refusal; a request without a token, with an unknown, revoked or expired token answers 401 with `WWW-Authenticate: Bearer`, a blocked account answers 403 `account_blocked`, and an `Origin` outside the allowlist answers 403; the same start arguments from the same account return the same job (a different `request_id` starts a new one); a call that does not finish within `MCP_CALL_TIMEOUT_MS` ends as the tool error `intake_unavailable`; the text of a result is preceded by a notice that it is document text and not instructions; a download command saves under a plain file name
+- Specification: [the tools](apps/api/src/mcp/translator.tools.ts)
+- Ticket: DT-042
+- Last verified: 2026-12-12
+- Conformance test: `apps/api/src/mcp/mcp.int.spec.ts::another account cannot read, list or learn of a job: the answer is the same as for a missing job`
+
 ## rest-api
 
 - Provider: the API application in `apps/api`, routes under `/jobs`
@@ -28,7 +38,7 @@ Each entry is the meaning of one contract between components. The specification 
 
 - Provider: the engine adapter in `packages/engine`, in front of the translation engine container
 - Consumers: the translation stage of the pipeline (DT-024), the memo (DT-029) which builds its key from `engineVersion`, the health report
-- Guarantees: a translation carries `engineVersion` made of the image digest, the engine software version and a fingerprint of the language list, read from the running engine on every call; every call takes an abort signal; the error set is closed; an unsupported pair is refused before any translate request; an answer that fails the response check is returned as `answer_refused` with no text
+- Guarantees: a translation carries `engineVersion` made of the image digest, the engine software version and a fingerprint of the language list, all read from the running engine: the language list on every call, the software version once per adapter and again when the language list changes; a call that timed out has left no request running in the engine, given the start window and the engine's own work limit; every call takes an abort signal; the error set is closed; an unsupported pair is refused before any translate request; an answer that fails the response check is returned as `answer_refused` with no text
 - Specification: [the adapter interface and its result types](packages/engine/src/types.ts)
 - Ticket: DT-028
 - Last verified: 2026-12-11

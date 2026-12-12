@@ -107,6 +107,30 @@ test('a second queue library outside the fixed list (BullMQ Pro) fails and is na
   });
 });
 
+test('a tsconfig that maps another project to its source fails and names the file and the alias', () => {
+  for (const file of ['tsconfig.json', 'tsconfig.test.json']) {
+    withWorkspace((f) => {
+      f[`packages/core/${file}`] = JSON.stringify({
+        compilerOptions: { paths: { '@fixture/other': ['../other/src/index.ts'], '@/*': ['./src/*'] } },
+      });
+    }, (res) => {
+      expect(res.status).not.toBe(0);
+      expect(res.text).toContain(`packages/core/${file}`);
+      expect(res.text).toContain('@fixture/other');
+      expect(res.text).not.toContain('paths maps @/*');
+    });
+  }
+});
+
+test('a tsconfig with paths inside its own project, or none, passes', () => {
+  withWorkspace((f) => {
+    f['packages/core/tsconfig.json'] = JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } });
+    f['packages/core/tsconfig.build.json'] = JSON.stringify({ compilerOptions: { paths: {} } });
+  }, (res) => {
+    expect(res.status).toBe(0);
+  });
+});
+
 test('the printed queue line reports what was found, not a constant', () => {
   withWorkspace((f) => {
     f['packages/core/package.json'] = JSON.stringify({

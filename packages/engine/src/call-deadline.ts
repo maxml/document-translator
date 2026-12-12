@@ -16,7 +16,9 @@ export async function withCallDeadline<T>(
       !signal.aborted &&
       deadline.aborted
     ) {
-      throw new EngineError('engine_timeout', 'The engine call exceeded its deadline');
+      const timedOut = new EngineError('engine_timeout', 'The engine call exceeded its deadline');
+      if (error.lostAtWork) timedOut.lostAtWork = true;
+      throw timedOut;
     }
     throw error;
   }

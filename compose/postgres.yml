@@ -17,7 +17,9 @@ services:
     labels:
       health.probe: 'check:db'
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      # Over TCP on purpose: the init phase of the image runs a temporary server on the unix socket only, and a socket
+      # check would report healthy before the services that connect over the network can connect.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 3s
       retries: 20

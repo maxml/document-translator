@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { acceptTranslation, attachAccepted } from '@document-translator/accepted-translation';
+import { acceptTranslation, attachAccepted, judgeUnchanged } from '@document-translator/accepted-translation';
 import { FormatError, writeDocument } from '@document-translator/formats';
 import { memoKey } from '@document-translator/memo';
 import { joinUnits, splitDocument } from '@document-translator/units';
@@ -53,6 +53,19 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
     if (verdict.ok) document = attachAccepted(document, verdict.value);
     else flaggedBlocks.set(blockId, verdict.reason);
   }
+  // The check above accepts a short unchanged answer, because one may be a name. Here the whole document is judged: when
+  // it came back largely in its source language, every block that did is flagged, and its answers leave the memo below.
+  const pieces = [...joinUnits(units, results)].map(([blockId, text]) => {
+    const source = document.block(blockId)?.text ?? '';
+    return { blockId, source, result: flaggedBlocks.has(blockId) ? source : text };
+  });
+  const whole = judgeUnchanged(pieces);
+  if (whole.largelyUnchanged) {
+    for (const position of whole.unchanged) {
+      const { blockId } = pieces[position]!;
+      if (!flaggedBlocks.has(blockId)) flaggedBlocks.set(blockId, 'document_unchanged');
+    }
+  }
 
   // The answers of a rejected block passed their own unit check and went into the memo; they must not stay reusable
   // as accepted results. They are dropped before the job is marked, in fenced batches; repeating is harmless.
@@ -89,7 +102,7 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
   const flaggedCount = flaggedBlocks.size;
   // The share is of translatable blocks, not of units: cutting a block into more units must not change it.
   const blocksTotal = new Set(units.map((u) => u.blockId)).size;
-  const lowConfidence = blocksTotal > 0 && flaggedCount / blocksTotal > deps.lowConfidenceShare;
+  const lowConfidence = whole.largelyUnchanged || (blocksTotal > 0 && flaggedCount / blocksTotal > deps.lowConfidenceShare);
   const key = newStorageKey();
   try {
     // The format layer refuses before anything is stored (for instance when the final text changed code or a link
