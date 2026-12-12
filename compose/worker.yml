@@ -8,6 +8,7 @@ services:
     stop_grace_period: 30s
     volumes:
       - uploaded_files:/data/uploads
+      - produced_files:/data/results
     env_file:
       - path: ../.env.example
       - path: ../.env

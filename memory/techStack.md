@@ -162,6 +162,7 @@ Package: worker
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/accepted-translation | workspace:^1.0.0 | runtime |
 | @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
 | @document-translator/engine | workspace:^1.0.0 | runtime |

@@ -13,7 +13,12 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/*.int.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'mjs', 'json'],
-  moduleNameMapper: { '^pg-boss$': require.resolve('pg-boss', { paths: [queue] }) },
+  // The snapshot of a test run has no workspace links: a package name resolves to its sources.
+  moduleNameMapper: {
+    '^pg-boss$': require.resolve('pg-boss', { paths: [queue] }),
+    '^@document-translator/([a-z-]+)/([a-z-]+)$': path.resolve(__dirname, '../../../packages/$1/src/$2'),
+    '^@document-translator/([a-z-]+)$': path.resolve(__dirname, '../../../packages/$1/src/index.ts'),
+  },
   globalSetup: path.join(db, 'bin/jest-global-setup.js'),
   globalTeardown: path.join(db, 'test/global-teardown.js'),
   maxWorkers: 3,

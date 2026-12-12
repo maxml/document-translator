@@ -1,4 +1,5 @@
 import { engineSlice, llmSlice, readSlice, storageSlice, translateSlice } from '@document-translator/config';
+import { startThresholds } from '@document-translator/accepted-translation';
 import type { Deadlines } from '@document-translator/config';
 import type { DbClient } from '@document-translator/db';
 import { createEngineAdapter } from '@document-translator/engine';
@@ -25,6 +26,13 @@ export async function buildTranslateDeps(input: {
   const engine = readSlice(engineSlice, env);
   const storage = readSlice(storageSlice, env);
   const base = deadlines.base;
+  const floors = {
+    freeSpaceFloorBytes: storage.STORAGE_FREE_FLOOR_BYTES,
+    freeSpaceFloorPercent: storage.STORAGE_FREE_FLOOR_PERCENT,
+  };
+
+  // The accepted-translation check reads its thresholds from the process, never lazily; a bad value stops the start.
+  startThresholds(input.env);
 
   return {
     db,
@@ -37,11 +45,8 @@ export async function buildTranslateDeps(input: {
       timeoutMs: base.ENGINE_TIMEOUT_S * 1000,
       retries: base.ENGINE_RETRIES,
     }),
-    store: await createFileStore({
-      root: storage.STORAGE_UPLOAD_ROOT,
-      freeSpaceFloorBytes: storage.STORAGE_FREE_FLOOR_BYTES,
-      freeSpaceFloorPercent: storage.STORAGE_FREE_FLOOR_PERCENT,
-    }),
+    store: await createFileStore({ root: storage.STORAGE_UPLOAD_ROOT, ...floors }),
+    resultStore: await createFileStore({ root: storage.STORAGE_RESULT_ROOT, ...floors }),
     deadlines,
     identity: {
       engineId: 'libretranslate',

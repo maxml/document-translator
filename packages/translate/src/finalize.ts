@@ -95,10 +95,10 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
     // The format layer refuses before anything is stored (for instance when the final text changed code or a link
     // target), so a refusal leaves no output at all and is a permanent failure that keeps the format layer's code.
     const bytes = writeDocument(document, { language: job.targetLanguage });
-    await deps.store.put(key, Readable.from([Buffer.from(bytes)]), { declaredSize: bytes.length });
+    await (deps.resultStore ?? deps.store).put(key, Readable.from([Buffer.from(bytes)]), { declaredSize: bytes.length });
   } catch (error) {
     const code = error instanceof FormatError ? error.code : 'translation_output_failed';
-    await deps.store.delete(key).catch(() => undefined);
+    await (deps.resultStore ?? deps.store).delete(key).catch(() => undefined);
     await deps.queue.fencedWrite(held, async (tx) => {
       await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'failed', ${code}::text)`;
       await deps.queue.complete(tx, held);
@@ -126,7 +126,7 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
     }, { rows: 6 });
   } catch (error) {
     if (rolledBack || (error as { code?: unknown }).code === 'stale_attempt') {
-      await deps.store.delete(key).catch(() => undefined);
+      await (deps.resultStore ?? deps.store).delete(key).catch(() => undefined);
     }
     throw error;
   }
