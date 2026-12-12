@@ -36,9 +36,10 @@ describe('the create route over the real intake package', () => {
   });
 
   test('a job created without a source language is refused with source_language_required and creates nothing', async () => {
+    const before = await s.counts();
     const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'de', sourceLanguage: '' });
     expect([res.status, res.json.code]).toEqual([400, 'source_language_required']);
-    expect(await s.counts()).toEqual({ jobs: 0, uploads: 0, documents: 0, queue: 0 });
+    expect(await s.counts()).toEqual(before);
   });
 
   test('a retry with the same key and the same file answers the same job and makes no second row, file or queue item', async () => {
