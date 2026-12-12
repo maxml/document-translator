@@ -173,7 +173,7 @@ function costOf(rows, succeeded, expected) {
   // A job with no ledger row at all made no engine call and no model call: every block came from the memo (the memo
   // is shared by all accounts, so a second run on the same stack is served from it), or this is not the database
   // the stack writes to. Either way its cost is not the cost of translating the document, so it is not averaged.
-  const silent = rows.filter((r) => stagesOf(r).length === 0 && stateOf(r) === 'succeeded').length;
+  const silent = rows.filter((r) => stagesOf(r).length === 0 && r.state === 'succeeded').length;
   const byStage = {};
   let totalMicros = 0;
   let unknown = 0;

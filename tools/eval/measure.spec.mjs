@@ -181,7 +181,7 @@ describe('summarize', () => {
       const golden = new Map([['a', { source: SRC, reference: REF }]]);
       const none = summarizeRaw([], { ...meta, golden });
       expect(none.ok).toBe(false);
-      expect(none.problems).toEqual([{ document: 'a', reason: 'missing', detail: expect.any(String) }]);
+      expect(none.problems).toEqual([{ document: 'a', reason: 'missing', kind: 'run', detail: expect.any(String) }]);
       expect(() => summarizeRaw([], { ...meta, golden: new Map() })).toThrow(/golden/);
       expect(() => summarizeRaw([], meta)).toThrow(/golden/);
       for (const bad of [{ source: '', reference: REF }, { source: SRC, reference: '  ' }, { source: undefined, reference: REF }]) {
