@@ -1,10 +1,7 @@
 'use strict';
 // Test-only network guard. Plain CommonJS so that `node --require` can preload it
 // into child processes and worker threads (the typed wrapper is testing-guard.ts).
-const fs = require('node:fs');
 const net = require('node:net');
-const os = require('node:os');
-const nodePath = require('node:path');
 const workerThreads = require('node:worker_threads');
 
 const key = Symbol.for('document-translator.network-guard');
@@ -53,34 +50,6 @@ function hasRequire(args) {
   return args.some((arg, index) => arg === '--require' && args[index + 1] === guardPath);
 }
 
-function appendLog(record, address) {
-  const file = record.logPath;
-  if (!file) return false;
-  try {
-    fs.appendFileSync(file, `${address}\n`);
-    return true;
-  } catch {
-    return false; // a logging failure must never unblock the guard
-  }
-}
-
-function drainLog(record) {
-  const file = record.logPath;
-  if (!file) return [];
-  let text;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return []; // a missing file is fine
-  }
-  try {
-    fs.writeFileSync(file, '');
-  } catch {
-    // Truncation failed: lines may be reported again, which beats losing them.
-  }
-  return text.split('\n').filter((line) => line !== '');
-}
-
 function addNodeOptions() {
   const flag = `--require ${guardPath}`;
   const current = process.env.NODE_OPTIONS ?? '';
@@ -103,23 +72,19 @@ function wrapWorker() {
 }
 
 function installNetworkGuard() {
-  const flag = '--require ' + guardPath;
-  const preloaded = (process.env.NODE_OPTIONS ?? '').includes(flag);
   addNodeOptions();
   wrapWorker();
   const original = net.Socket.prototype.connect;
   if (key in original) return;
-  const logPath = process.env.DT_NETWORK_GUARD_LOG || nodePath.join(os.tmpdir(), 'dt-network-guard-' + (preloaded ? process.ppid : process.pid) + '.log');
-  // Attempts written to the log file are not kept in memory too, or they would be counted twice.
-  const record = { attempts: [], logPath };
-  process.env.DT_NETWORK_GUARD_LOG = record.logPath;
+  // Attempts of this process only; children and worker threads are blocked by their own copy of the guard.
+  const record = { attempts: [] };
   function guarded(...args) {
     const target = targetFor(args);
     if (target === undefined || isAllowedHost(target.host)) {
       return Reflect.apply(original, this, args);
     }
     const address = `${target.host}:${target.port}`;
-    if (!appendLog(record, address)) record.attempts.push(address);
+    record.attempts.push(address);
     const error = new Error(`network guard: connection to ${address} blocked`);
     process.nextTick(() => this.destroy(error));
     return this;
@@ -131,7 +96,7 @@ function installNetworkGuard() {
 function assertNoRemoteConnection() {
   const record = net.Socket.prototype.connect[key];
   if (record === undefined) return;
-  const attempts = [...record.attempts.splice(0), ...drainLog(record)];
+  const attempts = record.attempts.splice(0);
   if (attempts.length === 0) return;
   throw new Error(`network guard: remote connections attempted: ${attempts.join(', ')}`);
 }
