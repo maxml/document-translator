@@ -43,7 +43,7 @@ describe('chrF', () => {
   });
 
   it('does not score a decomposed letter differently from the composed one', () => {
-    const composed = 'Закрито на ремонт, книжки не видаємо';
+    const composed = 'Йому видали книжки, які він не повертав';
     expect(chrf(composed.normalize('NFD'), composed)).toBe(100);
     expect(composed.normalize('NFD')).not.toBe(composed);
   });
