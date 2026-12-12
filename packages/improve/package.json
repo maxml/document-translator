@@ -19,7 +19,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.js --maxWorkers=2",
-    "smoke:live": "node --import tsx scripts/live-smoke.ts"
+    "smoke:live": "LIVE_SMOKE=1 node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.live.config.js --runInBand"
   },
   "dependencies": {
     "@document-translator/ledger": "workspace:^1.0.0",
@@ -32,7 +32,6 @@
     "@swc/jest": "0.2.39",
     "@types/jest": "^30.0.0",
     "@types/node": "26.6.11",
-    "jest": "^30.5.2",
-    "tsx": "^4.23.15"
+    "jest": "^30.5.2"
   }
 }

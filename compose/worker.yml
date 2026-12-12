@@ -13,6 +13,10 @@ services:
     environment:
       NODE_ENV: development
       PORT: '4100'
+      # The key comes from .env (or the shell) and is never written in a tracked file. Empty means no model call is
+      # made: the machine translation stands and flagged units are marked as skipped. LLM_MODEL and LLM_JOB_CAP_MICROS
+      # come from .env.example and .env through env_file above.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - uploaded_files:/data/uploads
       - produced_files:/data/results
