@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { attachTranslation, createDocument, DocumentModelError, fromJSON, fromRows, toJSON, toRows, translationOf } from './index';
+import { createDocument, DocumentModelError, fromJSON, fromRows, toJSON, toRows, translationOf } from './index';
+import { attachTranslation } from './unchecked';
 
 const meta = { format: 'markdown' };
 const base = { id: 'p', kind: 'paragraph', text: 'Hello', locator: 1 as unknown };
