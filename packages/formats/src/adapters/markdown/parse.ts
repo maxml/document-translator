@@ -199,7 +199,7 @@ function listMarker(rest: string, startColumn = 0): ListMarker | null {
 }
 
 const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:[ \t]*/;
-const LINK_DEFINITION = /^ {0,3}\[[^\]\n]{1,999}\]:/;
+const LINK_DEFINITION = /^[ \t]*\[[^\]\n]{1,999}\]:/;
 
 function cellSegments(rest: string): { start: number; end: number }[] {
   // Pipe positions that are not escaped; the cells are the stretches between them.
@@ -387,6 +387,8 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
       const inner = insideOf(j, chain);
       if (inner === null) break;
       if (inner.text !== '') end = j;
+      // a closing fence has at most three columns of indentation inside its containers (four make it content of the code)
+      if (indentColumns(inner.text, inner.col) > 3) continue;
       const closing = inner.text.trim();
       if (closing.length >= fence.length && closing.split(fence.char).join('') === '') return j;
     }
@@ -418,17 +420,18 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
     return end;
   };
   /** The last line of a link reference definition that starts on line `from` (destination and title may follow on later lines), or -1 when line `from` does not start one. */
-  const definitionEnd = (from: number, depth: number): number => {
-    const first = splitQuote(lines[from]!.body, limits.maxQuoteDepth, depth);
-    const head = /^ {0,3}\[[^\]\n]{1,999}\]:[ \t]*/.exec(first.rest);
-    if (!head || first.rest.startsWith('[^', leadingSpace(first.rest))) return -1;
+  const definitionEnd = (from: number, leaf: string, chain: Container[]): number => {
+    const head = /^[ \t]*\[[^\]\n]{1,999}\]:[ \t]*/.exec(leaf);
+    if (!head || leaf.startsWith('[^', leadingSpace(leaf))) return -1;
+    // the lines after the first are read inside the same containers as the first
     const sameDepth = (j: number): string | null => {
       if (j >= n) return null;
-      const q = splitQuote(lines[j]!.body, limits.maxQuoteDepth, depth);
-      return q.depth === depth && !isBlank(q.rest) ? q.rest.trim() : null;
+      const inner = insideOf(j, chain);
+      return inner !== null && inner.text !== '' ? inner.text.trim() : null;
     };
+    const depth = chain.map((c) => (c.kind === 'quote' ? 'q' : String(c.col))).join(',');
     let end = from;
-    let tail = first.rest.slice(head[0].length).trim();
+    let tail = leaf.slice(head[0].length).trim();
     const onNextLine = tail === '';
     if (onNextLine) {
       const next = sameDepth(from + 1);
@@ -607,7 +610,8 @@ export function parseMarkdown(input: FormatInput, limits: MarkdownLimits = { ...
       }
     }
 
-    const definition = LINK_DEFINITION.test(rest) && !rest.startsWith('[^', indent) ? definitionEnd(i, quote.depth) : -1;
+    // Read on the leaf of the containers, so a definition after a list or quote marker or on a continuation line is one too.
+    const definition = leafIndent < 4 && LINK_DEFINITION.test(leaf) ? definitionEnd(i, leaf, chain) : -1;
     if (definition >= 0) {
       verbatim(raw(i, definition));
       i = definition + 1;

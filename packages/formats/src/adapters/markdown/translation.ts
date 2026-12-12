@@ -25,7 +25,13 @@ function blockOpenerAt(rest: string, first: boolean): number {
   return -1;
 }
 
-/** The block syntax each line of the source text starts with, by line index: the syntax the source block already has at that place. */
+/** The complete structural marker a block-opening line starts with: `#` and `##` differ, `-` and `*` differ, `1.` and `1)` and `2.` differ. */
+function markerOf(rest: string, at: number): string {
+  const marker = /^(?:#{1,6}|\d{1,9}[.)]|[-+*])(?=[ \t]|$)|^>/.exec(rest);
+  return marker ? marker[0] : rest.slice(0, at + 1);
+}
+
+/** The block syntax each line of the source text starts with, by line index: the complete marker the source block already has at that place. */
 function sourceOpeners(text: string): Map<number, string> {
   const openers = new Map<number, string>();
   const parts = splitLines(text);
@@ -33,7 +39,7 @@ function sourceOpeners(text: string): Map<number, string> {
     const line = parts[p]!;
     const rest = line.trimStart();
     const at = blockOpenerAt(rest, p === 0);
-    if (at !== -1) openers.set(p / 2, rest.slice(0, at + 1));
+    if (at !== -1) openers.set(p / 2, markerOf(rest, at));
   }
   return openers;
 }
@@ -59,6 +65,7 @@ function neutralize(text: string, block: Block, locator: MarkdownLocator): strin
   const present = sourceOpeners(block.text);
   const parts = splitLines(text);
   let position = 0;
+  let kept = 0;
   for (let p = 0; p < parts.length; p += 2) {
     const line = parts[p]!;
     const start = position;
@@ -67,12 +74,20 @@ function neutralize(text: string, block: Block, locator: MarkdownLocator): strin
     const rest = line.slice(indent);
     const at = blockOpenerAt(rest, p === 0);
     if (at === -1) continue;
-    if (present.get(p / 2) === rest.slice(0, at + 1)) continue;
+    if (present.get(p / 2) === markerOf(rest, at)) {
+      kept++;
+      continue;
+    }
     const where = indent + at;
     if (spanStarts.has(start + where)) {
       throw new FormatError('protected_content_changed', 'A protected span of the translation would start a new block.');
     }
     parts[p] = `${line.slice(0, where)}\\${line.slice(where)}`;
+  }
+  // The nested syntax of the source (a heading inside a list item, a list inside a list item) must come back with the same
+  // marker at the same line: a changed level or marker, or one that was dropped, is another structure than the source's.
+  if (kept !== present.size) {
+    throw new FormatError('protected_content_changed', 'The translation changes or drops block syntax the source text has (a heading level, a list marker or a quote marker).');
   }
   return parts.join('');
 }
