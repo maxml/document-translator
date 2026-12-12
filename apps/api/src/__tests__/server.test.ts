@@ -65,7 +65,7 @@ describe('NestJS server', () => {
       headers: { origin: origins.user, 'access-control-request-method': 'DELETE' },
     });
     expect(res.statusCode).toBe(204);
-    expect(String(res.headers['access-control-allow-methods']).split(',')).toContain('DELETE');
+    expect(String(res.headers['access-control-allow-methods']).split(',').map((method) => method.trim())).toContain('DELETE');
     await app.close();
   });
 
