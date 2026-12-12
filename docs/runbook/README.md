@@ -1,6 +1,6 @@
 # Runbook
 
-What to look at when the service misbehaves. Everything here is something that exists in the repository today: two health endpoints per service, structured logs, the job event log, the queue tables and the ledger. There is no dashboard, no metrics endpoint and no alert rules in this repository, and no page is written for a component that does not exist (PDF engine, scanner, parser sandbox).
+What to look at when the service misbehaves. Everything here is something that exists in the repository today: two health endpoints per service, structured logs, the job event log, the queue tables and the ledger. There is no dashboard, no metrics endpoint and no alert rules in this repository, and no page is written for a component that does not exist (scanner, parser sandbox). The PDF engine is part of the default stack and has its own section (7).
 
 Queries run in `psql` against the application database. Under the default compose file that is `docker compose exec postgres psql -U <user> -d <database>` with the values of `.env`. Replace `<job id>` with the id the API returned.
 
@@ -54,7 +54,7 @@ SELECT seq, kind, state, payload, created_at
 FROM job_events WHERE job_id = '<job id>'::uuid ORDER BY seq;
 ```
 
-States: `received`, `checking`, `queued`, `running`, `succeeded`, `failed`, `cancelled` (nothing sets `cancelled`). Event kinds the worker and the state function write: `state_changed` (with the new state in `state`), `unit_done` and `output_stored`.
+States: `received`, `checking`, `queued`, `running`, `succeeded`, `failed`, `cancelled` (nothing sets `cancelled`). Event kinds the worker and the state function write: `state_changed` (with the new state in `state`), `unit_done`, `output_stored`, `item_failure` (a failed delivery of an item that is not a unit, a `pdf-run` among them) and `improvement` (one per flagged unit or string that the model repair handled, with its outcome).
 
 Units of the job, by state (`pending`, `running`, `done`, `dead`):
 
@@ -76,7 +76,7 @@ WHERE j.state IN ('received', 'checking', 'queued', 'running')
 GROUP BY j.id ORDER BY idle_for DESC LIMIT 20;
 ```
 
-Then the queue items of that job (the queue is pg-boss in the `pgboss` schema; one queue per item kind: `prepare`, `unit`, `finalize`):
+Then the queue items of that job (the queue is pg-boss in the `pgboss` schema; one queue per item kind: `prepare`, `unit`, `finalize` for Markdown and `pdf-run` for a PDF):
 
 ```sql
 SELECT name, state, retry_count, retry_limit, created_on, started_on, heartbeat_on, completed_on
@@ -102,6 +102,12 @@ FROM units u JOIN documents d ON d.id = u.document_id
 WHERE u.state = 'dead' ORDER BY d.job_id, u.position LIMIT 50;
 ```
 
+A PDF job has no unit rows: its one `pdf-run` item that fails too often fails the job with `unit_dead` all the same, and the query above shows nothing for it. The failed deliveries of that item are job events, and the worker log has the `handler_failed` and `unit_dead` events with `"kind":"pdf-run"`:
+
+```sql
+SELECT seq, payload, created_at FROM job_events WHERE job_id = '<job id>'::uuid AND kind = 'item_failure' ORDER BY seq;
+```
+
 ## 4. Failed jobs and what each code means
 
 ```sql
@@ -125,7 +131,11 @@ The user sees a fixed message and next step for each code (catalogues in `packag
 | `translation_output_failed` | The translated document could not be written or stored. | Worker log for the job; storage first. |
 | `empty_document`, `empty_file`, `file_too_large`, `unsupported_type`, `invalid_utf8`, `binary_in_text`, `input_too_large`, `nesting_too_deep`, `parse_timeout` | The input is the problem. They are refusals the user sees at upload or in the status. | None, unless the rate suddenly rises. |
 | `idempotency_conflict` (409) | The same `Idempotency-Key` was sent with a different file. | A client bug. |
-| `provider_*` | The model provider. Only relevant once the improvement stage is wired. | Provider status, quota, key. |
+| `pdf_corrupt` (422), `pdf_encrypted` (422), `pdf_scanned` (422), `pdf_too_many_pages` (413) | The PDF is the problem: damaged or not a PDF, password protected, no text layer (a scan), more pages than allowed. The engine service finds this when it reads the file, and the job fails with the code and no output. | None, unless the rate suddenly rises. |
+| `pdf_engine_failed` (502) | The PDF engine ran and produced no output file, or the service reported something that is not one of the codes above. | Section 7: the engine's log of the run and the service log. |
+| `pdf_engine_timeout` (504) | The run outlived its deadline: the start-up allowance (`PDF_STARTUP_S`, 360) plus `PDF_PER_PAGE_S` (15) for each page. | A large file is a user matter. If small files time out, the engine service is slow or starved: section 7. |
+| `pdf_output_invalid` (502) | The engine's output did not open, its page count differs from the input, or a page that had text has none. | Report the document; section 7 for the engine log. |
+| `provider_unavailable`, `provider_timeout`, `provider_quota`, `provider_refused`, `provider_invalid_request`, `provider_not_configured`, `provider_aborted` | The model provider, in the repair stage. They never fail a job: the machine translation stands and the repair record says why (`improvements.note`). | Provider status, quota, key (`OPENAI_API_KEY`). Section 5 has the query. |
 
 ## 5. Money: the ledger
 
@@ -158,12 +168,46 @@ WHERE r.job_id = '<job id>'::uuid AND r.event = 'reserved'
 GROUP BY r.stage ORDER BY r.stage;
 ```
 
-The job cap (`LLM_JOB_CAP_MICROS`) bounds what is reserved before a call, using the call's estimate; it is not a hard ceiling on the money spent. A settled call can cost more than its estimate, so a job can end above the cap (`packages/ledger/src/review-probes.int.spec.ts` pins this: "the cap bounds estimates"). No paid stage runs today, so nothing has been spent this way yet. There is no daily cap.
+The job cap (`LLM_JOB_CAP_MICROS`) bounds what is reserved before a call, using the call's estimate; it is not a hard ceiling on the money spent. A settled call can cost more than its estimate, so a job can end above the cap (`packages/ledger/src/review-probes.int.spec.ts` pins this: "the cap bounds estimates"). The one paid stage is the model repair (ledger stage `improve`), and it runs only when `OPENAI_API_KEY` is set in `.env` (the readiness check shows `provider_key` as `degraded` while it is empty, and the repair records say `provider_not_configured`). The engine stage (`engine`) is local and costs nothing. In the tests the model is a fake and the live check against the real provider has not been run, so the repository shows no real spend. There is no daily cap.
+
+What the repair did with a job's flagged units or strings, and why it did not improve the rest (`improved` is an edit that passed the check, `kept_engine` and `skipped` leave the machine translation in place, and `note` names the reason, for example a provider code, a turn limit or `provider_not_configured`):
+
+```sql
+SELECT outcome, note, count(*) AS records, sum(turns) AS turns
+FROM improvements WHERE job_id = '<job id>'::uuid
+GROUP BY outcome, note ORDER BY records DESC;
+```
 
 ## 6. Restart after a crash
 
 What the code is built to do, not yet shown by a run of the whole stack (that run has not been completed): a restart of the worker should be safe at any moment. A killed worker's items return to the queue after their expiry plus the supervision interval, writes by a worker that no longer holds an item are refused, and finished units are found again in the engine memo (`translation_memo`). If the database volume is lost, the job rows and files are lost with it: files live on Docker volumes of one host with no backup.
 
-## 7. Not covered
+## 7. The PDF engine
 
-No page exists for a scanner, a PDF engine, a parser sandbox, a metrics endpoint or alert rules, because none of them is part of this repository's running stack. Add a page when the component lands.
+A PDF job runs through the service `pdf-engine` (`compose/pdf-engine.yml`, the engine pdf2zh-next from an image pinned by digest, started by a small supervisor). It sits on the internal network `pdf-internal`, which has no route out; its only other member is the worker, which has a fixed address on it (`10.88.88.2` unless `PDF_NETWORK_WORKER_ADDRESS` says otherwise) and answers the engine's string-by-string translation calls there. The service's port 8090 is not published to the host, so look at it from inside the container. A PDF takes minutes, not seconds: the allowance is `PDF_STARTUP_S` (360) plus `PDF_PER_PAGE_S` (15) for each page, and the service runs one document at a time (`PDF_MAX_RUNS`, 1), so a second PDF waits in the queue behind the first. Waiting is not a fault; a PDF job in `running` with its `pdf-run` item `active` is normal until its deadline.
+
+Is it up (the second command is the compose healthcheck of the service):
+
+```
+docker compose ps pdf-engine worker
+docker compose exec pdf-engine python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8090/healthz", timeout=3).read().decode())'
+```
+
+The first command shows `healthy` for both; the second prints `{"status": "ok"}`. If the engine is restarting, read its log with `docker compose logs --no-log-prefix pdf-engine`: the service refuses to start when its engine command is not set, and says which setting. The memory and process limits (`PDF_ENGINE_MEMORY_LIMIT`, 4g, and `PDF_ENGINE_PIDS_LIMIT`, 512) are defaults, not measured values; a run that ends without an output file is `pdf_engine_failed`, whatever the cause.
+
+What one run is doing. The service keeps a directory per run under `/work`, named by a run token that only the worker holds, and the engine's own output for the run is in `engine.log` there. The directory is removed as soon as the worker has collected the result, failed or not (one nobody collected is removed after an hour), so after a failure there is no engine log to read: the record of a finished run is the job's code and events, and the service log, which holds only start-up refusals and a line `run <token> failed` for an error inside the supervisor. For a run that is still going and looks stuck, read the directory while it is there:
+
+```
+docker compose exec pdf-engine python -c 'import os; print(sorted(os.listdir("/work")))'
+docker compose exec pdf-engine python -c 'print(open("/work/<run token>/engine.log", errors="replace").read()[-4000:])'
+```
+
+The job's own record is in sections 3 and 4: the job row and its events, the queue item of kind `pdf-run`, and the codes `pdf_corrupt`, `pdf_encrypted`, `pdf_scanned`, `pdf_too_many_pages`, `pdf_engine_failed`, `pdf_engine_timeout` and `pdf_output_invalid`. A run that ends with strings the engine got no answer for (the worker's bridge was unreachable, or a call was cut) is not a result: the item is delivered again, and strings already stored in the memo are answered with no engine call, so only the layout work is repeated. After the failure maximum the job fails with `unit_dead` (the `item_failure` events show each try).
+
+On success the `output_stored` event carries `format` `pdf`, the output size and `kept_source`, the number of strings that stayed in the source language; `jobs.low_confidence_count` holds the same number. A string whose engine answer was refused, or came back unchanged (from three words and twelve letters), goes to the model repair when a key is set (section 5); a refused one with no accepted repair is translated sentence by sentence through the engine, also when no key is set, and only a sentence that still fails keeps its source text. The repair is bounded: no new repair starts 120 s after the first one in a run, the model gets 60 s per string, the whole path of one string 150 s, and a worker repairs two strings at once; a string that runs out of its 150 s keeps its source text. An engine that cannot be reached is never counted as kept source: the string stays unanswered and the item is delivered again (an `item_failure` event). `improved_blocks` counts the strings the model repaired, and a string that kept any sentence in the source language is counted in `low_confidence_count`.
+
+If the worker does not start with `Address already in use` on a host that runs a second copy of the stack, the two stacks share the fixed range of `pdf-internal`. Give the second one its own range with `PDF_NETWORK_SUBNET`, `PDF_NETWORK_WORKER_ADDRESS` and `PDF_NETWORK_AUTO_RANGE` and check the set with `node tools/submodules/pdf-network.mjs`.
+
+## 8. Not covered
+
+No page exists for a scanner, a parser sandbox, a metrics endpoint or alert rules, because none of them is part of this repository's running stack. Add a page when the component lands.

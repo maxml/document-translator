@@ -101,6 +101,8 @@ With the real translation engine (English to and from Ukrainian and German):
 docker compose up --build
 ```
 
+To start in the background and wait until every service is healthy, use `docker compose up --build --wait`; it exits 0 when the stack is up. How long a start takes, as measured on one development laptop that was busy with other work (not an idle machine, one run each, so treat the numbers as a rough guide): the first start needs the network, and downloading the language models alone took 297 s; the whole first start took 15 minutes; a repeated start with fresh volumes took 89 s.
+
 With the engine stand-in, a small container that takes the engine's name and answers every translation with the input behind a marker such as `[stand-in uk <native>] `. It needs no models and starts in seconds, and it is for checking the pipeline, not for reading the output:
 
 ```

@@ -12,7 +12,7 @@ Sections marked "not measured yet" are filled from real runs before submission. 
 
 People who publish the same YouTube channel in several languages: one video, one channel per language. Their document is the transcript. They upload a file (or paste a video link, if that part ships; see the order of work below), and get the same document back in the target language, with timestamps kept so the text can go back onto the video.
 
-What a person gets from this delivery is narrower than that: they upload a transcript or script as a Markdown file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitle files and timestamps kept for a video are not built. PDF is in the design because the brief requires it and because the same people translate scripts and briefs; the README says what is built.
+What a person gets from this delivery is narrower than that: they upload a transcript or script as a Markdown or PDF file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitle files and timestamps kept for a video are not built. PDF is in because the brief requires it and because the same people translate scripts and briefs; the README says what is built.
 
 ## Trade-offs taken knowingly
 
@@ -56,7 +56,11 @@ The engine does the layout work itself: it extracts the text, sends each string 
 
 ### The Agents SDK in JavaScript
 
-The brief names the Python package `openai-agents`. This service is written in TypeScript end to end, so a model stage would run inside the worker and share its transaction, ledger and budget code; a Python sidecar for one stage would add a second runtime, a second set of tests and a network hop inside the unit of recovery. In this delivery the model stage is not built, and the code does not use any agents SDK: the model gateway in `packages/llm` calls the Chat Completions endpoint through the `openai` package, pinned at 7.72.0, and nothing in the worker calls the gateway. Whether the JavaScript agents package would have lacked anything was not tried.
+The brief names the Python package `openai-agents`. This service is written in TypeScript end to end, so the model stage runs inside the worker and shares its transaction, ledger and budget code; a Python sidecar for one stage would add a second runtime, a second set of tests and a network hop inside the unit of recovery.
+
+The model stage is built and wired. `packages/improve` runs an `Agent` of the JavaScript package `@openai/agents` (0.23.2) through the SDK's `Runner`, with four read-only tools, and the worker registers it as the step after the engine: a unit whose engine answer failed the acceptance check, or came back unchanged although it has at least three words and twelve letters, goes to it, and every other unit costs no model call. The SDK is given a model object that is an adapter over the gateway in `packages/llm` (`createGatewayModel`), tracing is off, and the SDK builds no client of its own: every turn is a reserved and a settled ledger row under the stage `improve`, the per-document cost cap applies before a request leaves, and the gateway calls the Chat Completions endpoint through the `openai` package, pinned at 7.72.0. Without `OPENAI_API_KEY` the step is skipped and says so in its record (`provider_not_configured`). The same step is wired into the PDF bridge for a string whose engine answer was refused or came back unchanged (the same three words and twelve letters), ahead of a sentence-by-sentence translation of a refused string; the records of a PDF string are keyed by the string, not by a unit row.
+
+What the JavaScript package needed was that adapter, so that the ledger and the cap stay the gateway's; nothing else it lacked was found. Not run: the check against the real provider is a manual file (`packages/improve/live/smoke.live.ts`) that has not been run, so no model call by this stage has been made outside the tests, which use a fake provider.
 
 ### Accounts in the first version
 
@@ -70,7 +74,9 @@ What the token gives. The server stores only the SHA-256 of the token and shows 
 
 Why not OAuth. The service has one kind of client, a developer's own editor or agent acting for the developer's own account, and both clients the brief names accept a static header. OAuth would add an authorization server, client registration, consent and token refresh, and none of it changes what a reviewer can do with the service. The cost of the simpler choice is real: a token in a configuration file is a long-lived secret on the user's disk, it has no scopes narrower than the account, and a client that supports only the OAuth flow cannot connect. Expiry, revocation, a per-token rate limit and "last used" in the token list bound the first of these.
 
-What a probe has shown: a guard of this kind was run on NestJS with each of the three HTTP adapters, with the official MCP client. A request with no token, with an unknown token and with a token of a blocked account got 401; a foreign `Origin` got 403; the tool list and a tool call carried the account's identity, and a second account's call carried its own. The client output is the same on all three adapters. Not shown: revoked and expired tokens, that one account cannot read another's jobs, and the challenge header (the probe's 401 carried none). The MCP server is not built in this delivery, so there was no live run from an editor.
+What a probe has shown, before the server was written: a guard of this kind was run on NestJS with each of the three HTTP adapters, with the official MCP client. A request with no token, with an unknown token and with a token of a blocked account got 401; a foreign `Origin` got 403; the tool list and a tool call carried the account's identity, and a second account's call carried its own. The client output is the same on all three adapters. The probe did not show revoked and expired tokens, that one account cannot read another's jobs, or the challenge header (its 401 carried none).
+
+The server is built: the API serves `/mcp` with three tools (`translate_document`, `get_translation`, `list_translations`) on the same intake as the REST routes, and the personal access tokens are the table `access_tokens` with the routes `POST /tokens`, `GET /tokens` and `DELETE /tokens/:id`. What the API's own specs now pin, with the official client and a real database: no token, an unknown token, a revoked token and a blocked account are refused, a 401 carries `WWW-Authenticate: Bearer`, an expired token is refused, another account's job reads as not found and is absent from the list, and a document goes through start, status and result with the engine stand-in and a file sent by the command the start tool returns (`apps/api/src/mcp/mcp.int.spec.ts`, `apps/api/src/mcp/live.int.spec.ts`). A run from an editor is not part of any test; the README gives the recipe for Claude Code and Cursor, and a token has no rate limit of its own.
 
 With more time: the OAuth flow of the specification next to the token, so that a client can connect without the user handling a secret.
 
@@ -365,7 +371,7 @@ The accepted trade-offs are:
 - Listing jobs (`GET /jobs`) and cancelling a job (`DELETE /jobs/:id`) are not in this delivery.
 - The separate upload route (`POST /uploads`) is not in this delivery; the file travels with the create request.
 - The output route streams the file that `getOutput` of the intake package builds (the one rendition of a job is its own translated file, `md` for a Markdown job and `pdf` for a PDF job, served with its own content type; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
-- The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
+- The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts are not in the status; the improvement progress is only the count `improved_blocks`, and the `improvements` link in the status has no route behind it.
 
 ### The web interface follows a job by its id and holds no session of its own
 
@@ -586,7 +592,7 @@ entry gate: no findings
 - A market study of this product: competitors and why the market would care. A backlog ticket.
 - Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
 
-The list above was written for the full product, and several of its items describe a decision with no code behind it in this delivery: the rejection of scanned PDFs, the personal access token, the plan limits shown in an interface, the administrator screens. The part below, "Scope of this delivery", is the list of what is cut, and it takes precedence.
+The list above was written for the full product, and several of its items describe a decision with no code behind it in this delivery: the plan limits shown in an interface and the administrator screens. Others have code now and are no longer cut: a scanned PDF is refused with `pdf_scanned`, and the personal access token and the MCP endpoint exist. The part below, "Scope of this delivery", is the list of what is cut, and it takes precedence.
 
 ### Markdown and PDF are the two formats, and the PDF network range is a setting
 
@@ -596,7 +602,7 @@ The PDF engine's internal network has a fixed address range so that the worker c
 
 ### Scope of this delivery
 
-A signed-in account uploads a Markdown file to `POST /jobs` with an idempotency key, a source language and a target language, a worker translates it unit by unit with the local engine through the memo, every answer passes the acceptance check or the block keeps its source text, and the account downloads Markdown that is byte-identical to the input outside the translated text.
+A signed-in account uploads a Markdown or a PDF file to `POST /jobs` (or through the MCP tools, or the web interface) with an idempotency key, a source language and a target language. For Markdown a worker translates it unit by unit with the local engine through the memo, every answer passes the acceptance check or the block keeps its source text, and the account downloads Markdown that is byte-identical to the input outside the translated text. For a PDF the worker hands the file to the PDF engine, answers the engine's string-by-string calls through the same memo, engine and check, and the account downloads a PDF with the page count of the input.
 
 These parts are cut and stay cut. Each was cut for time against the end-to-end path above:
 
@@ -606,7 +612,7 @@ These parts are cut and stay cut. Each was cut for time against the end-to-end p
 - Continuous integration. The checks are commands that run on a developer machine (`pnpm test`, `node tools/gen/all.mjs --check`, `pnpm check:product`); no pipeline runs them on a push.
 - Storybook as a deployed service.
 - YouTube links, subtitle files and speech recognition.
-- Glossaries beyond the one fixed system glossary: no glossary management and no terminology steps after the engine.
+- Glossaries beyond the one fixed system glossary: no glossary management and no terminology step after the engine. The one step after the engine is the model repair of flagged strings.
 - Chat about a translated document.
 - The administrator application and its screens.
 - Paid plans and payments.
@@ -702,12 +708,14 @@ The translation engine is a third-party project pinned by digest. Its model chec
 
 ## Where the work stopped
 
-The last piece finished is the two-phase intake of a file, the one function behind `POST /jobs`. What exists and is wired from end to end: accounts with sessions, `POST /jobs`, `GET /jobs/:id` and `GET /jobs/:id/output`, the intake, the queue and worker with the prepare, unit and finalize stages, the memo, the ledger, the acceptance check, the Markdown adapter, the local translation engine and its stand-in for tests, the health routes, and a measurement command with a golden set.
-- Not built and staying cut: the upload quarantine, the parser sandbox and the malware scan, edge limits beyond the size check, the load test, continuous integration, Storybook as a service, YouTube links and subtitle files, glossaries beyond the fixed one, chat, the administrator application and paid plans. The reason for each is under "Scope of this delivery".
-- Not in the API: listing jobs, cancelling a job, a separate upload route and a committed OpenAPI file with a drift check. The interactive API description is served at `/docs`, and it is generated from the running code.
-- Not in the intake: source language detection (a request without a source language is refused with `source_language_required`), the upload history states `receiving` and `rejected` (they exist in the table and nothing writes them, and a refused file leaves no row), and steps after the engine (the memo key carries a fixed `no-hint` glossary).
-- The status shows the source language and who named it, the unit counts and the low-confidence figures; it does not list the flagged blocks.
-- Not measured: the cost per document and the latency through the stack. The measurement command exists and was run against the engine alone only.
+The last pieces finished are the PDF repair path and the MCP door, on top of the Markdown path that was finished first. What exists and is wired from end to end: accounts with sessions and personal access tokens, the REST routes (`POST /jobs`, `GET /jobs/:id`, `GET /jobs/:id/output`, the token routes), the MCP endpoint `/mcp` with three tools, the web interface, the intake, the queue and the worker with the prepare, unit and finalize stages for Markdown and the `pdf-run` item for a PDF, the memo, the ledger, the acceptance check, the Markdown and PDF adapters, the local translation engine and its stand-in for tests, the PDF engine service with the bridge that the worker serves to it, the model gateway with the repair stage (`packages/improve`), the health routes, and a measurement command with a golden set.
+- The model stage: a unit (Markdown) or string (PDF) that the acceptance check refused, or that the engine returned unchanged, goes to the repair agent when `OPENAI_API_KEY` is set; without a key it is skipped and the record says so. An unchanged answer counts only from three words and twelve letters. For a PDF a string whose engine answer was refused and that has no accepted repair is then translated sentence by sentence through the engine, also when no key is set and the model stage is skipped, and a sentence that still fails keeps its source text. The PDF repair is bounded in time: no new repair starts 120 s after the first one in a run, the model gets 60 s per string, the whole path of one string (model, then sentences) 150 s, and a worker repairs two strings at once. A string that runs out of its 150 s keeps its source text; an engine that cannot be reached is never counted as kept source: the string stays unanswered and the item is delivered again. `improved_blocks` counts the strings that the model repaired, and a string that kept any sentence in the source language is counted in `low_confidence_count`. It has been run with a fake provider only; the check against the real provider is a manual file that has not been run.
+- Not built and staying cut: the upload quarantine, the parser sandbox and the malware scan, edge limits beyond the size check, the load test, continuous integration, Storybook as a service, YouTube links and subtitle files, plain text as a format (a `.txt` file is refused with `unsupported_type`), glossaries beyond the fixed one, chat (the gateway accepts the stage `chat` and nothing calls it), the administrator application (a skeleton with a health route and a start page) and paid plans. The reason for each is under "Scope of this delivery".
+- Not in the API: listing jobs, cancelling a job, a separate upload route, the route `GET /jobs/:id/improvements` (the link to it is in the status and nothing answers it) and a committed OpenAPI file with a drift check. The interactive API description is served at `/docs`, and it is generated from the running code.
+- Not in the intake: source language detection (a request without a source language is refused with `source_language_required`) and the upload history states `receiving` and `rejected` (they exist in the table and nothing writes them, and a refused file leaves no row).
+- Not in the stages after the engine: a glossary tool and a document-level term sheet (the memo key carries a fixed `no-hint` glossary, and the repair agent reads the earlier sentences instead).
+- The status shows the source language and who named it, the unit counts, `improved_blocks` and the low-confidence figures; it does not list the flagged blocks.
+- Not measured: the cost per document and the latency through the stack, the limits of the PDF engine's memory and process count (defaults, not measured values), and a kill and restart of the whole compose stack. The measurement command exists and was run against the engine alone only.
 
 ## With three more weeks
 
