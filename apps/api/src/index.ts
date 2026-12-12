@@ -10,6 +10,7 @@ import { createPlans } from '@document-translator/plans';
 import { getDatabase, disconnectDatabase } from './db';
 import { buildServer, getAppMetrics } from './server';
 import { reportError } from './error-reporter';
+import { composeIntake } from './jobs/compose-intake';
 import { apiStartupChecks } from './generated/startup-checks';
 
 // The app's structured logger (structured, one JSON object per line). service/env/version and the
@@ -38,6 +39,9 @@ async function main(): Promise<void> {
     admin: process.env.ADMIN_APP_ORIGIN ?? 'http://localhost:3100',
   };
 
+  // The real intake behind the routes; without storage and engine settings the routes answer intake_unavailable.
+  const intake = await composeIntake(cfg.DATABASE_URL);
+
   const app = await buildServer({
     database,
     auth,
@@ -56,6 +60,7 @@ async function main(): Promise<void> {
     await app.close();
     // Flush and stop the metrics exporter (no-op when metrics are disabled).
     await getAppMetrics(app)?.shutdown();
+    await intake?.close();
     await auth.close();
     await plans.close();
     await disconnectDatabase();

@@ -13,7 +13,7 @@ import type { Plans } from '@document-translator/plans';
 import { AuthErrorFilter } from './auth/auth-error.filter';
 import { ensureFirstAdminFromEnv } from './auth/first-admin';
 import multipart from '@fastify/multipart';
-import { uploadCeilingBytes } from './uploads/uploads.controller';
+import { uploadCeilingBytes } from './jobs/upload-limit';
 
 export interface BuildServerDeps {
   database: AppDatabase;

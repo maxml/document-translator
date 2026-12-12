@@ -52,26 +52,26 @@ describe('the REST API for jobs, started as it ships, against a real database', 
   });
   afterAll(() => s.stop());
 
-  async function newJob(account: Account, key?: string): Promise<{ uploadId: string; jobId: string; res: Awaited<ReturnType<JobsFixture['create']>> }> {
-    const up = await s.upload(account.cookie, 'README.md', README);
-    expect(up.status).toBe(201);
-    const res = await s.create(account.cookie, up.json.upload_id, key);
-    return { uploadId: up.json.upload_id, jobId: res.json?.id, res };
+  const file = { name: 'README.md', content: README };
+
+  async function newJob(account: Account, key?: string): Promise<{ jobId: string; res: Awaited<ReturnType<JobsFixture['submit']>> }> {
+    const res = await s.submit(account.cookie, file, { key });
+    expect(res.status).toBe(202);
+    return { jobId: res.json.id, res };
   }
 
-  test('a real Markdown README goes through upload, create, status and download', async () => {
-    const up = await s.upload(alice.cookie, 'README.md', README);
-    expect(up.status).toBe(201);
-    const stored = s.intake.uploads.get(up.json.upload_id);
+  test('a real Markdown README goes through create, status and download', async () => {
+    const created = await s.submit(alice.cookie, file, { fields: { sourceLanguage: '' } });
+    expect(created.status).toBe(202);
+    const stored = s.intake.uploads.at(-1);
     expect(stored?.bytes.toString('utf8')).toBe(README);
     expect(stored?.name).toBe('README.md');
-
-    const created = await s.create(alice.cookie, up.json.upload_id, randomUUID(), { sourceLanguage: '' });
-    expect(created.status).toBe(202);
+    expect(stored?.accountId).toBe(alice.accountId);
+    expect(s.intake.requests.at(-1)!.request.targetLanguage).toBe('uk');
     const jobId = created.json.id as string;
     expect(created.headers.get('location')).toBe(`/jobs/${jobId}`);
     // an empty source language reaches intake as absent
-    expect('sourceLanguage' in s.intake.requests.at(-1)!.request).toBe(false);
+    expect(s.intake.requests.at(-1)!.request.sourceLanguage).toBeUndefined();
 
     const before = await s.http('GET', `/jobs/${jobId}`, { cookie: alice.cookie });
     expect(before.status).toBe(200);
@@ -106,26 +106,24 @@ describe('the REST API for jobs, started as it ships, against a real database', 
   });
 
   test('two identical creates call submit once and return the same response', async () => {
-    const up = await s.upload(bob.cookie, 'README.md', README);
     const key = randomUUID();
     const before = s.intake.calls.submit;
-    const first = await s.create(bob.cookie, up.json.upload_id, key);
-    const second = await s.create(bob.cookie, up.json.upload_id, key);
+    const first = await s.submit(bob.cookie, file, { key });
+    const second = await s.submit(bob.cookie, file, { key });
     expect(first.status).toBe(202);
     expect(second.status).toBe(202);
     expect(second.json).toEqual(first.json);
     expect(second.headers.get('location')).toBe(first.headers.get('location'));
     expect(s.intake.calls.submit - before).toBe(1);
-    // the same key with another body is refused, not replayed
-    const other = await s.create(bob.cookie, up.json.upload_id, key, { targetLanguage: 'de' });
+    // the same key with another request is refused, not replayed
+    const other = await s.submit(bob.cookie, file, { key, fields: { targetLanguage: 'de' } });
     expect(other.status).toBe(422);
     expect(other.json.code).toBe('idempotency_key_reused');
   });
 
   test('a create without the Idempotency-Key header names the header and creates nothing', async () => {
-    const up = await s.upload(bob.cookie, 'README.md', README);
     const before = s.intake.calls.submit;
-    const res = await s.create(bob.cookie, up.json.upload_id, '');
+    const res = await s.submit(bob.cookie, file, { key: '' });
     expect(res.status).toBe(400);
     expect(res.headers.get('content-type')).toContain('application/problem+json');
     expect(res.json.code).toBe('idempotency_key_required');
@@ -151,15 +149,19 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     expect((await s.http('GET', '/jobs/not-an-id', { cookie: owner.cookie })).status).toBe(404);
   });
 
-  test('another account cannot create a job from an upload that is not its own', async () => {
-    const up = await s.upload(alice.cookie, 'README.md', README);
-    const res = await s.create(bob.cookie, up.json.upload_id);
+  test('a create without the target language names the field and calls nothing', async () => {
+    const before = s.intake.calls.submit;
+    const form = new FormData();
+    form.append('file', new Blob([README]), 'README.md');
+    const res = await s.http('POST', '/jobs', { cookie: alice.cookie, headers: { 'idempotency-key': randomUUID() }, body: form });
     expect(res.status).toBe(400);
     expect(res.json.code).toBe('invalid_input');
+    expect(res.json.detail).toContain('targetLanguage');
+    expect(s.intake.calls.submit).toBe(before);
   });
 
   test('without a session every route answers 401 as a problem', async () => {
-    for (const [method, path] of [['GET', '/jobs'], ['POST', '/jobs'], ['POST', '/uploads'], ['GET', `/jobs/${randomUUID()}`], ['GET', `/jobs/${randomUUID()}/output`]]) {
+    for (const [method, path] of [['GET', '/jobs'], ['POST', '/jobs'], ['GET', `/jobs/${randomUUID()}`], ['GET', `/jobs/${randomUUID()}/output`]]) {
       const res = await s.http(method, path);
       expect([path, res.status]).toEqual([path, 401]);
       expect(res.headers.get('content-type')).toContain('application/problem+json');
@@ -193,9 +195,8 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     const carol = await s.register();
     await newJob(carol);
     await newJob(carol);
-    const up = await s.upload(carol.cookie, 'README.md', README);
     const before = s.intake.calls.submit;
-    const res = await s.create(carol.cookie, up.json.upload_id);
+    const res = await s.submit(carol.cookie, file);
     expect(s.intake.calls.submit - before).toBe(1);
     expect(res.status).toBe(429);
     expect(res.json.code).toBe('translations_at_once_limit');
@@ -208,18 +209,18 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     const saved = process.env.UPLOAD_MAX_BYTES;
     process.env.UPLOAD_MAX_BYTES = '1000';
     try {
-      const before = s.intake.calls.receiveUpload;
-      const res = await s.upload(alice.cookie, 'big.md', 'x'.repeat(50_000));
+      const before = s.intake.calls.submit;
+      const res = await s.submit(alice.cookie, { name: 'big.md', content: 'x'.repeat(50_000) });
       expect(res.status).toBe(413);
       expect(res.json.code).toBe('upload_too_large');
-      expect(s.intake.calls.receiveUpload).toBe(before);
+      expect(s.intake.calls.submit).toBe(before);
     } finally {
       if (saved === undefined) delete process.env.UPLOAD_MAX_BYTES; else process.env.UPLOAD_MAX_BYTES = saved;
     }
   });
 
   test('a request with no file part is refused as upload_missing', async () => {
-    const res = await s.http('POST', '/uploads', { cookie: alice.cookie, body: new FormData() });
+    const res = await s.http('POST', '/jobs', { cookie: alice.cookie, headers: { 'idempotency-key': randomUUID() }, body: new FormData() });
     expect(res.status).toBe(400);
     expect(res.json.code).toBe('upload_missing');
   });

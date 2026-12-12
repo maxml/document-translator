@@ -9,16 +9,16 @@ import { createFileStore, newStorageKey, type FileStore } from '@document-transl
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
 import { intakeHolder } from './intake.holder';
-import type { IntakeAccount, IntakePort, IntakeRefusal, JobListPage, OutputDescriptor, SubmitRequest } from './intake.port';
+import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, JobListPage, OutputDescriptor } from './intake.port';
 
 export interface Account { accountId: string; email: string; password: string; cookie: string }
 
 /** The stand-in for the intake package: it stores uploads on a real file store and writes real job rows. */
 export class FakeIntake implements IntakePort {
-  readonly uploads = new Map<string, { accountId: string; bytes: Buffer; name: string; type: string }>();
+  readonly uploads: { accountId: string; bytes: Buffer; name: string; type: string | undefined }[] = [];
   readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string }>();
-  readonly calls = { submit: 0, receiveUpload: 0 };
-  readonly requests: { request: SubmitRequest; key: string }[] = [];
+  readonly calls = { submit: 0 };
+  readonly requests: { request: Omit<IntakeFileRequest, 'stream'>; account: string }[] = [];
   cancelled: string[] = [];
 
   constructor(
@@ -26,27 +26,18 @@ export class FakeIntake implements IntakePort {
     private readonly results: FileStore,
   ) {}
 
-  async receiveUpload(account: IntakeAccount, stream: Readable, name: string, type: string) {
-    this.calls.receiveUpload += 1;
+  async submit(account: IntakeAccount, request: IntakeFileRequest): Promise<{ jobId: string; created: boolean }> {
+    this.calls.submit += 1;
+    const { stream, ...rest } = request;
+    this.requests.push({ request: rest, account: account.accountId });
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(Buffer.from(chunk));
-    const uploadId = randomUUID();
-    this.uploads.set(uploadId, { accountId: account.accountId, bytes: Buffer.concat(chunks), name, type });
-    return { uploadId };
-  }
-
-  async submit(account: IntakeAccount, request: SubmitRequest, key: string): Promise<{ jobId: string } | IntakeRefusal> {
-    this.calls.submit += 1;
-    this.requests.push({ request, key });
-    const upload = request.source.kind === 'upload' ? this.uploads.get(request.source.uploadId) : undefined;
-    if (upload === undefined || upload.accountId !== account.accountId) {
-      return { refusal: { code: 'invalid_input', detail: 'The upload does not exist for this account.' } };
-    }
+    this.uploads.push({ accountId: account.accountId, bytes: Buffer.concat(chunks), name: request.declaredName, type: request.declaredType });
     const client = await this.fixture.appClient();
     // admitJob throws the plan's limit refusal exactly as the real intake would.
     const jobId = await this.fixture.admitAndInsert(client, account.accountId);
     this.jobs.set(jobId, { accountId: account.accountId });
-    return { jobId };
+    return { jobId, created: true };
   }
 
   /** The worker's part: the job runs to the end and its output is stored. */
@@ -92,8 +83,12 @@ export interface JobsFixture {
   baseUrl: string;
   register(): Promise<Account>;
   http(method: string, path: string, init?: { cookie?: string; headers?: Record<string, string>; body?: BodyInit }): Promise<{ status: number; headers: Headers; text: string; json: any; bytes: Buffer }>;
-  upload(cookie: string, name: string, content: Buffer | string, type?: string): Promise<{ status: number; json: any; headers: Headers }>;
-  create(cookie: string, uploadId: string, key?: string, extra?: Record<string, unknown>): ReturnType<JobsFixture['http']>;
+  /** One multipart create: the file and its fields in one request, with an Idempotency-Key ('' leaves it out). */
+  submit(
+    cookie: string,
+    file: { name: string; content: Buffer | string; type?: string },
+    options?: { key?: string; fields?: Record<string, string> },
+  ): ReturnType<JobsFixture['http']>;
   stop(): Promise<void>;
 }
 
@@ -149,17 +144,17 @@ export async function startJobsFixture(): Promise<JobsFixture> {
       if (res.status !== 200 || setCookie === undefined) throw new Error('sign-in failed: ' + res.status);
       return { accountId, email, password, cookie: setCookie.split(';')[0].slice('dt_user_session='.length) };
     },
-    async upload(cookie, name, content, type = 'text/markdown') {
+    submit(cookie, file, options = {}) {
       const form = new FormData();
-      form.append('file', new Blob([content], { type }), name);
-      const res = await fx.http('POST', '/uploads', { cookie, body: form });
-      return { status: res.status, json: res.json, headers: res.headers };
-    },
-    create(cookie, uploadId, key = randomUUID(), extra = {}) {
+      // the fields go before the file part, so the streaming reader sees them first
+      const fields: Record<string, string> = { targetLanguage: 'uk', ...(options.fields ?? {}) };
+      for (const [name, value] of Object.entries(fields)) form.append(name, value);
+      form.append('file', new Blob([file.content], { type: file.type ?? 'text/markdown' }), file.name);
+      const key = options.key ?? randomUUID();
       return fx.http('POST', '/jobs', {
         cookie,
-        headers: { 'content-type': 'application/json', ...(key === '' ? {} : { 'idempotency-key': key }) },
-        body: JSON.stringify({ uploadId, targetLanguage: 'uk', ...extra }),
+        headers: key === '' ? {} : { 'idempotency-key': key },
+        body: form,
       });
     },
     async stop() {

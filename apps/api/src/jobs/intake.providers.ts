@@ -15,7 +15,6 @@ function current(): IntakePort {
 }
 
 const delegating: IntakePort = {
-  receiveUpload: (...args) => current().receiveUpload(...args),
   submit: (...args) => current().submit(...args),
   getOutput: (...args) => current().getOutput(...args),
   listJobs: (...args) => current().listJobs(...args),

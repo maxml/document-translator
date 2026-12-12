@@ -1,11 +1,15 @@
 import authMessages from './errors/auth.messages.json';
 import engineMessages from './errors/engine.messages.json';
+import formatsMessages from './errors/formats.messages.json';
+import intakeMessages from './errors/intake.messages.json';
 import jobsApiMessages from './errors/jobs-api.messages.json';
 import plansMessages from './errors/plans.messages.json';
 import queueMessages from './errors/queue.messages.json';
 import storageMessages from './errors/storage.messages.json';
 import { AUTH_ERROR_STATUS } from './errors/auth';
 import { engineErrors } from './errors/engine';
+import { formatsErrors } from './errors/formats';
+import { intakeErrors } from './errors/intake';
 import { jobsApiErrors } from './errors/jobs-api';
 import { queueErrors } from './errors/queue';
 
@@ -34,6 +38,8 @@ const STORAGE_STATUS: Record<string, number> = {
 const DOMAINS: { fragment: Fragment; status: (code: string) => number | undefined }[] = [
   { fragment: authMessages, status: (code) => (AUTH_ERROR_STATUS as Record<string, { status: number }>)[code]?.status },
   { fragment: engineMessages, status: (code) => (engineErrors as Record<string, { status: number }>)[code]?.status },
+  { fragment: formatsMessages, status: (code) => (formatsErrors as Record<string, { status: number }>)[code]?.status },
+  { fragment: intakeMessages, status: (code) => (intakeErrors as Record<string, { status: number }>)[code]?.status },
   { fragment: jobsApiMessages, status: (code) => (jobsApiErrors as Record<string, { status: number }>)[code]?.status },
   { fragment: plansMessages, status: (code) => PLAN_STATUS[code] },
   { fragment: queueMessages, status: (code) => (queueErrors as Record<string, { status: number }>)[code]?.status },

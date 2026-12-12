@@ -358,12 +358,21 @@ importers:
       '@document-translator/db':
         specifier: workspace:^1.0.0
         version: link:../../packages/db
+      '@document-translator/engine':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/engine
+      '@document-translator/intake':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/intake
       '@document-translator/logger':
         specifier: workspace:^1.0.0
         version: link:../../packages/logger
       '@document-translator/plans':
         specifier: workspace:^1.0.0
         version: link:../../packages/plans
+      '@document-translator/queue':
+        specifier: workspace:^1.0.0
+        version: link:../../packages/queue
       '@document-translator/shared-types':
         specifier: workspace:^1.0.0
         version: link:../../packages/shared-types

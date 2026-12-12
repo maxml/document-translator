@@ -10,11 +10,15 @@ export interface IntakeRefusal {
   refusal: { code: string; detail?: string };
 }
 
-export interface SubmitRequest {
-  source: { kind: 'upload'; uploadId: string };
+/** One request to translate one file: the file bytes and the fields that go with them. */
+export interface IntakeFileRequest {
+  stream: Readable;
+  declaredName: string;
+  declaredType?: string | undefined;
   targetLanguage: string;
   /** Absent when the caller left it empty; detection then runs. */
-  sourceLanguage?: string;
+  sourceLanguage?: string | undefined;
+  idempotencyKey: string;
 }
 
 export interface OutputDescriptor {
@@ -38,20 +42,13 @@ export interface JobListPage {
 
 /**
  * The one function set both doors call (the intake package of the product). The API holds no rule of its own:
- * it passes the account and the request through and renders what comes back.
+ * it passes the account and the request through and renders what comes back. A refusal of the intake rules is
+ * thrown as the error class of its own catalogue (intake, formats, plans, auth) and the problem filter renders it
+ * by its code; the port-level refusal result is used by the read side.
  */
 export interface IntakePort {
-  receiveUpload(
-    account: IntakeAccount,
-    stream: Readable,
-    declaredName: string,
-    declaredType: string,
-  ): Promise<{ uploadId: string } | IntakeRefusal>;
-  submit(
-    account: IntakeAccount,
-    request: SubmitRequest,
-    idempotencyKey: string,
-  ): Promise<{ jobId: string } | IntakeRefusal>;
+  /** Reads the file, checks it, and creates the upload, the job and its first queue item in one step. */
+  submit(account: IntakeAccount, request: IntakeFileRequest): Promise<{ jobId: string; created: boolean }>;
   getOutput(account: IntakeAccount, jobId: string, as?: string): Promise<OutputDescriptor | IntakeRefusal>;
   listJobs(account: IntakeAccount, page: { limit: number; cursor?: string }): Promise<JobListPage>;
   cancelJob(account: IntakeAccount, jobId: string): Promise<{ cancelled: true } | IntakeRefusal>;

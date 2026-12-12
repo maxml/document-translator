@@ -43,6 +43,14 @@ function classify(exception: unknown): Classified {
     const { limit, value, plan } = exception.detail;
     return { code: exception.code, detail: `The ${plan} plan allows ${value} for ${limit.replace(/_/g, ' ')}.` };
   }
+  // The refusals of the intake and format packages: their message already holds the cause of this request.
+  if (
+    exception instanceof Error &&
+    (exception.name === 'IntakeError' || exception.name === 'FormatError') &&
+    typeof (exception as { code?: unknown }).code === 'string'
+  ) {
+    return { code: (exception as { code: string }).code, detail: exception.message };
+  }
   if (exception instanceof AuthError) {
     return {
       code: exception.code,
