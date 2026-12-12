@@ -39,7 +39,7 @@ describe('migrate compose fragment', () => {
     expect(joined(service.command).trim()).not.toBe('true');
     expect(joined(service.healthcheck?.test).trim()).not.toBe('CMD true');
     const pgImage = load('postgres.yml').services.postgres.image;
-    if (service.image !== undefined && service.image === pgImage) {
+    if (service.image !== undefined && pgImage !== undefined && service.image === pgImage) {
       expect(`${joined(service.command)} ${joined(service.entrypoint)}`).toMatch(/migrate/);
     }
   });

@@ -1,6 +1,7 @@
 // The checks the PDF scenario applies to a translated document. They start nothing, so they run without a stack.
 import {
   cyrillicLetters, cyrillicShare, emailsOf, languageNamesIn, missingEmails, missingNumbers, normalizeNumbers, numbersOf, untranslatedLines,
+  untranslatedSentences,
 } from './support/pdf-checks';
 
 describe('numbers are compared as numbers, not as spellings', () => {
@@ -69,5 +70,16 @@ describe('the language of the result', () => {
     expect(untranslatedLines(source, 'Квартальний звіт\nThe queue holds jobs   until a worker is free.')).toEqual([
       'The queue holds jobs until a worker is free.',
     ]);
+  });
+
+  it('finds a kept sentence the engine laid out again, once for every time the translation holds it', () => {
+    // The source wraps the sentence over two lines; the result wraps it elsewhere and drops the space at its wrap.
+    const source = 'The mean delay is short. In 95% of the runs the delay stayed below 4.5\nseconds.\nMara Quill';
+    const relaid = 'Середня затримка коротка. In 95%of the runs the delay\nstayed below 4.5 seconds.\nMara Quill';
+    expect(untranslatedLines(source, relaid)).toEqual([]);
+    expect(untranslatedSentences(source, relaid)).toEqual(['In 95% of the runs the delay stayed below 4.5 seconds.']);
+    const twice = `${relaid}\nДругий розділ. In 95% of the runs the delay stayed below 4.5 seconds.`;
+    expect(untranslatedSentences(source, twice)).toHaveLength(2);
+    expect(untranslatedSentences(source, 'Середня затримка коротка. У 95% запусків затримка була нижче 4,5 секунди.')).toEqual([]);
   });
 });
