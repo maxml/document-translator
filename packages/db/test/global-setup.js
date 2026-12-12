@@ -17,11 +17,12 @@ function docker(args) {
   return execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function readImage() {
-  const text = fs.readFileSync(path.join(ROOT, 'compose', 'postgres.yml'), 'utf8');
-  const m = /^\s*image:\s*(postgres:16@sha256:[0-9a-f]+)\s*$/m.exec(text);
-  if (!m) throw new Error('cannot read the postgres image from compose/postgres.yml');
-  return m[1];
+// The image of the compose database (compose/postgres/Dockerfile: the pinned image with the role script copied in). It
+// is built, not run with the script mounted, so the modes of the clone's files do not matter.
+function buildImage() {
+  const id = docker(['build', '-q', path.join(ROOT, 'compose', 'postgres')]).trim().split('\n').pop();
+  if (!/^sha256:[0-9a-f]{64}$/.test(id)) throw new Error('cannot build the postgres image of compose/postgres: ' + id);
+  return id;
 }
 
 function readEnv() {
@@ -61,13 +62,11 @@ function isReady(id, env) {
 
 async function globalSetup() {
   if (URL_VARS.every((name) => process.env[name])) return;
-  const image = readImage();
+  const image = buildImage();
   const env = readEnv();
   const envArgs = KEYS.flatMap((key) => ['-e', key + '=' + env[key]]).concat(['-e', 'TZ=UTC']);
-  const script = path.join(ROOT, 'compose', 'postgres', 'init-roles.sh');
   const id = docker([
     'run', '-d', '-p', '127.0.0.1::5432', ...envArgs,
-    '-v', script + ':/docker-entrypoint-initdb.d/10-init-roles.sh:ro',
     image, 'postgres', '-c', 'timezone=UTC', '-c', 'max_connections=200',
   ]).trim();
   const idFile = path.join(os.tmpdir(), 'dt020-pg-container-' + process.pid + '.id');

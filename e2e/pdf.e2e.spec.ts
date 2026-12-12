@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  cyrillicShare, languageNamesIn, missingEmails, missingNumbers, untranslatedLines,
+  cyrillicShare, languageNamesIn, missingEmails, missingNumbers, untranslatedSentences,
 } from './support/pdf-checks';
 import {
   askTranslateEngine, fullStatus, outputBytes, pdfText, registerUser, sql, stackServices, startStack, stopStack, upload,
@@ -98,8 +98,9 @@ describe('a PDF through HTTP with the real translation engine', () => {
     const share = cyrillicShare(result.text, UNCHANGED_NAMES);
     const kept = status.low_confidence_count as number;
     // Every string translated: the share is at the bound. Strings the API reports as kept in English lower it by the
-    // letters of those strings, which are the source lines still standing word for word in the result.
-    const englishLetters = untranslatedLines(source.text, result.text).join('').replace(/[^\p{L}]/gu, '').length;
+    // letters of those strings, which are the source sentences still standing word for word in the result (each time
+    // it holds them, compared without white space, because the engine lays a kept sentence out again).
+    const englishLetters = untranslatedSentences(source.text, result.text).join('').replace(/[^\p{L}]/gu, '').length;
     const allLetters = (result.text.match(/\p{L}/gu) ?? []).length;
     const allowedShortfall = kept === 0 ? 0 : englishLetters / allLetters;
     expect({ share, kept }).toEqual({ share: expect.any(Number), kept: expect.any(Number) });
@@ -124,7 +125,7 @@ describe('a PDF through HTTP with the real translation engine', () => {
     const kept = status.low_confidence_count;
     expect(typeof kept).toBe('number');
     expect(typeof status.low_confidence).toBe('boolean');
-    const stayed = untranslatedLines(source.text, result.text);
+    const stayed = untranslatedSentences(source.text, result.text);
     // English that stood word for word in the result without the API saying so is a silent loss.
     if (stayed.length > 0) expect(kept).toBeGreaterThan(0);
     // A string reported as kept that left no English behind would be a number with nothing behind it.
