@@ -90,10 +90,6 @@ The brief fixed the points the ticket left open: the request log is kept on a vo
 - Accounts and authorization are in the first version, for the web app and for the MCP server.
 - The second input format is Markdown.
 
-## What I wrote myself
-
-TODO(placeholder): written at submission, from the record of the build: which text and code came from my own hands, and which corrections to AI output I made in review.
-
 ## Where I overruled the AI
 
 1. Translation by LLM. The AI read the brief literally ("Translates the content using an LLM") and proposed sending every chunk to a chat model through a free OpenAI-compatible provider. I rejected it. Machine translation was a solved, cheap, repeatable problem before LLMs, and a model that rewrites a 200-page document is slow, expensive and different on every run. The LLM is kept for the part where it adds something: fixing terminology, context and tone in the draft.

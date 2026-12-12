@@ -8,7 +8,7 @@ Install once with `pnpm install --frozen-lockfile`. Start the whole stack with `
 
 `pnpm run typecheck` checks types with `tsc --noEmit` in every project. `pnpm run lint` and `pnpm run format:check` check style. `pnpm test` runs the tests of every project, and `pnpm run test:tools` runs the specs of the scripts under `tools/`.
 
-`pnpm run check:product` is the check that runs on every commit. It runs the product check (`tools/workspace/product.mjs`), the secret scan, the compose check (`tools/submodules/compose-check.mjs`), the document ownership check (`node tools/workspace/check.mjs --documents`) and the workspace check (`node tools/workspace/check.mjs`). Later work adds a product wide check by putting a `product-check.mjs` under its own directory in `tools/`; the product check runs every such file it finds.
+`pnpm run check:product` is the check that runs on every commit. It runs the product check (`tools/workspace/product.mjs`), the secret scan, the compose check (`tools/submodules/compose-check.mjs`), the document ownership check (`node tools/workspace/check.mjs --documents`) the workspace check (`node tools/workspace/check.mjs`) and the project graph check (`node tools/workspace/cycles.mjs`: the nx graph of our own projects has no cycle, which `nx run-many` needs for `pnpm build` and `pnpm test`). Later work adds a product wide check by putting a `product-check.mjs` under its own directory in `tools/`; the product check runs every such file it finds.
 
 The secret scan command is `pnpm run scan:secrets`. It exits 0 when no key shaped string is tracked. The redaction tests of the logger and telemetry packages hold made up tokens on purpose and are left out of the scan by path.
 
