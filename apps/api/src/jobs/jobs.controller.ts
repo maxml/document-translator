@@ -144,10 +144,7 @@ export class JobsController {
     }
     const found = await this.intake.getOutput(callerAccount(request), id, as);
     if (isRefusal(found)) refuse(found);
-    const stream =
-      found.stream ??
-      (found.storageKey === undefined ? undefined : await (await this.results()).get(storageKey(found.storageKey)));
-    if (stream === undefined) throw new ProblemError('output_not_ready', 'The output has no stored file yet.');
+    const stream = 'stream' in found ? found.stream : await (await this.results()).get(storageKey(found.storageKey));
     return new StreamableFile(stream, {
       type: found.contentType,
       disposition: contentDisposition(found.filename),
