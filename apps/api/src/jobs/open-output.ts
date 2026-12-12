@@ -23,9 +23,6 @@ export async function openOutput(
 ): Promise<OpenedOutput> {
   const found = await intake.getOutput(account, jobId, as);
   if (isRefusal(found)) throw new ProblemError(found.refusal.code, found.refusal.detail);
-  const stream =
-    found.stream ??
-    (found.storageKey === undefined ? undefined : await (await results()).get(storageKey(found.storageKey)));
-  if (stream === undefined) throw new ProblemError('output_not_ready', 'The output has no stored file yet.');
+  const stream = 'stream' in found ? found.stream : await (await results()).get(storageKey(found.storageKey));
   return { stream, filename: found.filename, contentType: found.contentType };
 }

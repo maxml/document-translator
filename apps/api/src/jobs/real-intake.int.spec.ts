@@ -35,12 +35,13 @@ describe('the create route over the real intake package', () => {
     expect(await status.json()).toMatchObject({ id: jobId, state: 'queued', source_language: 'en', source_language_origin: 'user' });
   });
 
-  test('a job created without a source language is refused with source_language_required and creates nothing', async () => {
-    const before = await s.counts();
-    const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'de', sourceLanguage: '' });
-    expect([res.status, res.json.code]).toEqual([400, 'source_language_required']);
-    // The account already holds the job of the first test: the refusal adds nothing to it.
-    expect(await s.counts()).toEqual(before);
+  test('a request without a source language is refused as source_language_required and creates nothing', async () => {
+    for (const fields of [{ targetLanguage: 'de' }, { targetLanguage: 'de', sourceLanguage: '' }]) {
+      const before = { counts: await s.counts(), files: await s.storedFiles() };
+      const res = await s.post({ name: 'README.md', content: README }, randomUUID(), fields);
+      expect([res.status, res.json.code]).toEqual([400, 'source_language_required']);
+      expect({ counts: await s.counts(), files: await s.storedFiles() }).toEqual(before);
+    }
   });
 
   test('a retry with the same key and the same file answers the same job and makes no second row, file or queue item', async () => {
@@ -52,6 +53,23 @@ describe('the create route over the real intake package', () => {
     expect(second.status).toBe(202);
     expect(second.json).toEqual(first.json);
     expect({ counts: await s.counts(), files: (await s.storedFiles()).length }).toEqual(afterFirst);
+  });
+
+  test('a replay of a job that has moved on answers the state the job has now, the one the status route reads', async () => {
+    const key = randomUUID();
+    const body = { name: 'README.md', content: README + 'moved on\n' };
+    const fields = { targetLanguage: 'de', sourceLanguage: 'en' };
+    const first = await s.post(body, key, fields);
+    expect(first.json.state).toBe('queued');
+    for (const to of ['running', 'succeeded']) {
+      await s.env.admin.query('SELECT public.transition_job($1::uuid, $2::text, NULL::text)', [first.json.id, to]);
+    }
+    const replay = await s.post(body, key, fields);
+    expect(replay.status).toBe(202);
+    expect(replay.json.id).toBe(first.json.id);
+    const status = await (await get(`/jobs/${first.json.id}`)).json();
+    expect(status.state).toBe('succeeded');
+    expect(replay.json.state).toBe(status.state);
   });
 
   test('the same key with another file of the same length is refused as idempotency_conflict and stores nothing', async () => {

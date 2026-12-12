@@ -116,7 +116,9 @@ export class JobsController {
       });
       const url = `/jobs/${result.jobId}`;
       reply.header('Location', url);
-      return { id: result.jobId, state: 'queued', status_url: url };
+      // A new job was committed queued. A replay answers the job as it is now, the state the status route reads.
+      const state = result.created ? 'queued' : ((await this.intake.getStatus(account, result.jobId))?.state ?? 'queued');
+      return { id: result.jobId, state, status_url: url };
     } finally {
       // A refusal before the body was read must not leave the request waiting on an unread file.
       part.file.resume();
