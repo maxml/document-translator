@@ -179,6 +179,28 @@ describe('the improvement agent after the engine', () => {
     expect((await jobOf(jobId)).improved_blocks).toBe(1);
   });
 
+  it('a unit delivered again after it finished is billed once: no request, no new ledger row, one record', async () => {
+    const provider = createFakeProvider([
+      call('c1', 'propose_edit', { text: GOOD_EDIT }),
+      done,
+    ]);
+    const deps = depsFor({ provider });
+    const jobId = await submitJob(env, FLAGGED + '\n');
+    await drain(env, 'prepare', deps);
+    const held = await env.queue.fetch('unit');
+    await handleUnit(deps, held, new AbortController().signal);
+    const ledgerBefore = await improveLedger(jobId);
+    expect(provider.requests).toHaveLength(2);
+    // The queue delivers the same item again (the worker died after the write, before it acknowledged).
+    await env.admin.query("UPDATE pgboss.job SET state='retry', retry_count = retry_count + 1, start_after = now() WHERE id=$1", [held.itemId]);
+    await drain(env, 'unit', deps);
+    await drain(env, 'finalize', deps);
+    expect(provider.requests).toHaveLength(2);
+    expect(await improveLedger(jobId)).toEqual(ledgerBefore);
+    expect((await env.admin.query('SELECT 1 FROM improvements WHERE job_id=$1', [jobId])).rowCount).toBe(1);
+    expect((await jobOf(jobId)).improved_blocks).toBe(1);
+  });
+
   it('an unflagged job runs as before with the step registered', async () => {
     const deps = depsFor({ provider: createFakeProvider([]) });
     const jobId = await submitJob(env, 'Plain sentence number one here.\n');
