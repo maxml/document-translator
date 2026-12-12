@@ -4,6 +4,7 @@
 import { tracingHandle } from './instrument';
 import 'reflect-metadata';
 import { appServiceName, createLogger, defineMessages } from '@document-translator/logger';
+import { assertDeadlines, loadDeadlines, HANDLER_KINDS } from '@document-translator/config';
 import { loadConfig } from './config';
 import { createAuth } from './auth';
 import { createPlans } from '@document-translator/plans';
@@ -22,6 +23,16 @@ defineMessages(['listening', 'shutdown', 'fatal bootstrap error'] as const);
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
+  // Check deadline relations before accepting requests.
+  try {
+    const deadlines = loadDeadlines(process.env);
+    assertDeadlines(deadlines, HANDLER_KINDS, { pages: 3 });
+    assertDeadlines(deadlines, HANDLER_KINDS, { pages: deadlines.base.PAGE_CEILING });
+  } catch (error) {
+    // The structured logger hides error messages; the operator needs both values of the relation.
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    throw error;
+  }
 
   const database = getDatabase();
   await database.connect();

@@ -1,0 +1,171 @@
+import type { Deadlines } from '@document-translator/config';
+import type { DbClient } from '@document-translator/db';
+import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queue';
+import { createClaims } from '@document-translator/queue/liveness';
+import { loadCaps } from './caps';
+import { releaseItem, runItem } from './item';
+import type { InFlight, ItemDeps } from './item';
+import { startJobReaper } from './reaper/job-reaper';
+
+export interface RuntimeOptions {
+  queue: Queue;
+  db: DbClient;
+  handlers: readonly HandlerEntry[];
+  deadlines: Deadlines;
+  env?: Record<string, string | undefined>;
+}
+
+export interface Runtime {
+  stop(): Promise<void>;
+}
+
+export function startRuntime(options: RuntimeOptions): Runtime {
+  const { db, deadlines, queue } = options;
+  const caps = loadCaps(options.env ?? process.env);
+  const claims = createClaims({ db });
+  const inflight = new Set<InFlight>();
+  const wakeCallbacks = new Set<() => void>();
+  let stopping = false;
+
+  const log = (line: Record<string, unknown>): void => {
+    process.stderr.write(JSON.stringify(line) + '\n');
+  };
+
+  const deps: ItemDeps = {
+    queue,
+    claims,
+    db,
+    deadlines,
+    caps,
+    inflight,
+    isStopping: () => stopping,
+    log,
+    exit: (code: number): void => {
+      process.exit(code);
+    },
+  };
+
+  const reaper = startJobReaper({
+    db,
+    intervalS: deadlines.base.QUEUE_SUPERVISION_INTERVAL_S,
+    log,
+  });
+
+  const sleep = (): Promise<void> => {
+    if (stopping) {
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer);
+        wakeCallbacks.delete(wake);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        wakeCallbacks.delete(wake);
+        resolve();
+      }, 250);
+      wakeCallbacks.add(wake);
+    });
+  };
+
+  const fetchLoop = async (entry: HandlerEntry): Promise<void> => {
+    const kind = entry.module.kind;
+    while (!stopping) {
+      let held: HeldAttempt | null;
+      try {
+        held = await queue.fetch(kind);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log({ event: 'fetch_failed', kind, message });
+        await sleep();
+        continue;
+      }
+
+      if (held === null) {
+        await sleep();
+        continue;
+      }
+
+      if (stopping) {
+        await releaseItem(
+          deps,
+          {
+            held,
+            controller: new AbortController(),
+            ended: false,
+            abortReason: null,
+          },
+          0,
+        );
+        return;
+      }
+
+      await runItem(deps, entry, held);
+    }
+  };
+
+  const handlersByKind = new Map<string, HandlerEntry>();
+  for (const entry of options.handlers) {
+    if (!handlersByKind.has(entry.module.kind)) {
+      handlersByKind.set(entry.module.kind, entry);
+    }
+  }
+
+  const loops = Array.from(handlersByKind.values(), (entry) => fetchLoop(entry));
+
+  let stopPromise: Promise<void> | null = null;
+  const stop = (): Promise<void> => {
+    if (stopPromise !== null) {
+      return stopPromise;
+    }
+
+    stopping = true;
+    reaper.stop();
+    for (const wake of Array.from(wakeCallbacks)) {
+      wake();
+    }
+    for (const item of inflight) {
+      if (item.abortReason === null) {
+        item.abortReason = 'shutdown';
+        item.controller.abort();
+      }
+    }
+
+    stopPromise = (async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.all(loops),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(
+              resolve,
+              deadlines.base.STOP_GRACE_PERIOD_S * 1000,
+            );
+          }),
+        ]);
+      } catch {
+        // A failed loop must not block shutdown.
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+      }
+
+      await Promise.all(
+        Array.from(inflight).map(async (item) => {
+          try {
+            await releaseItem(deps, item, 0);
+          } catch {
+            // Release failures are swallowed during shutdown.
+          }
+        }),
+      );
+    })();
+
+    return stopPromise;
+  };
+
+  return { stop };
+}

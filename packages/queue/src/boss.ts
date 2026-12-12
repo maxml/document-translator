@@ -102,7 +102,8 @@ export function createBoss(databaseUrl: string, tuning: BossTuning): Boss {
         await boss.createQueue(kind, {
           policy: 'standard',
           expireInSeconds: plan.expireInSeconds,
-          retryLimit: 10,
+          // Above any delivery cap: the worker runtime ends an item by its own cap, never the library.
+          retryLimit: 100000,
           retryDelay: 0,
           ...(plan.heartbeatSeconds !== null ? { heartbeatSeconds: plan.heartbeatSeconds } : {}),
         });
