@@ -44,6 +44,17 @@ describe('workspace Dockerfiles share one dependency stage', () => {
   test('a change to the shared stage in one file is reported', () => {
     withCopy((root) => {
       edit(root, 'apps/web/Dockerfile', (t) => t.replace('RUN pnpm fetch\n# END', 'RUN pnpm fetch --prod\n# END'));
+      // Two true findings about the one edited file, and none about the five untouched files.
+      expect(messages(root)).toEqual([
+        'apps/web/Dockerfile: the shared stage must run `pnpm fetch`',
+        'apps/web/Dockerfile: shared dependency stage differs from the one in the other Dockerfiles',
+      ]);
+    });
+  });
+
+  test('a stage that differs only in a harmless line is reported as differing, and as nothing else', () => {
+    withCopy((root) => {
+      edit(root, 'apps/web/Dockerfile', (t) => t.replace('RUN corepack enable\n', 'RUN corepack enable\nENV CI=1\n'));
       expect(messages(root)).toEqual([
         'apps/web/Dockerfile: shared dependency stage differs from the one in the other Dockerfiles',
       ]);

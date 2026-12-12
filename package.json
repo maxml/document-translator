@@ -14,7 +14,8 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs,json,md,yml,yaml,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,cjs,mjs,json,md,yml,yaml,css}\"",
     "scan:secrets": "! git grep -nIE -e 'sk-[A-Za-z0-9_-]{20,}' -e 'BEGIN [A-Z ]*PRIVATE KEY' -e 'AKIA[0-9A-Z]{16}' -e 'ghp_[A-Za-z0-9]{30,}' -- . ':!pnpm-lock.yaml' ':!packages/logger/src/j-v3-logger.test.ts' ':!packages/logger/src/review-v2-r1.test.ts' ':!packages/logger/src/review-v3-r3.test.ts' ':!packages/telemetry/src/__tests__/review-v3-r1.spec.ts' ':!packages/telemetry/src/__tests__/support/j-v3.ts'",
-    "check:product": "node tools/workspace/product.mjs && pnpm run scan:secrets && node tools/submodules/compose-check.mjs && node tools/workspace/check.mjs --documents && node tools/workspace/check.mjs"
+    "check:cycles": "node tools/workspace/cycles.mjs",
+    "check:product": "node tools/workspace/product.mjs && pnpm run scan:secrets && node tools/submodules/compose-check.mjs && node tools/workspace/check.mjs --documents && node tools/workspace/check.mjs && node tools/workspace/cycles.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
