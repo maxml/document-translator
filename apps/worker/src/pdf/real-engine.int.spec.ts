@@ -159,7 +159,7 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     writeFileSync(inFile, input);
     const inPages = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [inFile], { encoding: 'utf8' }))![1]);
     const text = execFileSync('pdftotext', ['-enc', 'UTF-8', file, '-'], { encoding: 'utf8' });
-    const cyrillic = (text.match(/[Ѐ-ӿ]/g) ?? []).length;
+    const cyrillic = [...text].filter((ch) => ch.codePointAt(0)! >= 0x400 && ch.codePointAt(0)! <= 0x4ff).length;
     // eslint-disable-next-line no-console
     console.log(`REAL-RUN job=${jobId} state=${row.state} seconds=${seconds} in_pages=${inPages} out_pages=${pages} engine_calls=${engineCalls} cyrillic_letters=${cyrillic} bytes=${output.length}`);
     expect(row).toEqual({ state: 'succeeded', error_code: null });
