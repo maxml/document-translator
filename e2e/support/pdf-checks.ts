@@ -50,6 +50,19 @@ export function languageNamesIn(text: string): number {
   return LANGUAGE_NAMES.filter((name) => name.test(text)).length;
 }
 
+/**
+ * The share of Cyrillic letters among all letters of the text, after the e-mail addresses and the given names that no
+ * translation changes (a person, an institution) are taken out. A fully translated report is close to 1; a report of
+ * which only a few strings were translated is far below it. 20 Cyrillic letters in a thousand would pass a count, not a share.
+ */
+export function cyrillicShare(text: string, unchanged: readonly string[] = []): number {
+  let rest = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, ' ');
+  for (const name of unchanged) rest = rest.split(name).join(' ');
+  const letters = rest.match(/\p{L}/gu) ?? [];
+  if (letters.length === 0) return 0;
+  return letters.filter((letter) => /[Ѐ-ӿ]/.test(letter)).length / letters.length;
+}
+
 /** The sentences of the source (split at line ends) that the translation still holds word for word, in the source language. */
 export function untranslatedLines(source: string, translated: string): string[] {
   const squash = (text: string): string => text.replace(/\s+/g, ' ').trim();

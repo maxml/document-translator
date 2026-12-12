@@ -77,7 +77,8 @@ describe('the texts of the tools', () => {
   test('say that a PDF is translated and travels as a file, and do not claim Markdown and text only', () => {
     expect(source).toMatch(/PDF/);
     expect(source).not.toMatch(/Markdown and plain text only|only Markdown|Markdown or text only/i);
-    // The text argument is for Markdown and plain text; a PDF goes by the command.
-    expect(source).toMatch(/Markdown or plain-text document[^']*PDF/);
+    // The text argument is for Markdown; a PDF goes by the command. Plain text is not a format of the product.
+    expect(source).toMatch(/short Markdown document[^']*PDF/);
+    expect(source).not.toMatch(/plain[- ]text (is|are) translated|Markdown or plain/i);
   });
 });

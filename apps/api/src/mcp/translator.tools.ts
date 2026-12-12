@@ -37,7 +37,7 @@ const translateInput = z.object({
   text: z
     .string()
     .optional()
-    .describe('The document text itself, for a short Markdown or plain-text document (a PDF is a binary file and cannot be passed as text). Leave it out for a file on disk, a PDF included: the result then holds the one shell command that uploads that file from this computer.'),
+    .describe('The document text itself, for a short Markdown document (a PDF is a binary file and cannot be passed as text; other types, plain text included, are refused with unsupported_type). Leave it out for a file on disk, a PDF included: the result then holds the one shell command that uploads that file from this computer.'),
   file_name: z.string().max(255).optional().describe('A name for the text, for example "notes.md". Only used with text.'),
   request_id: z
     .string()
@@ -134,7 +134,7 @@ export class TranslatorTools {
     name: 'translate_document',
     description:
       'Start translating a document and return a job id at once; the translation takes minutes, so do not wait for it. ' +
-      'Markdown, plain text and PDF are translated. For short Markdown or plain text pass text. For a file on disk, and always for a PDF, omit text: the result holds one shell command that uploads the file from disk to the service (the command is what sends the file) and prints the job id. ' +
+      'Markdown and PDF files are translated (any other type is refused with unsupported_type). For short Markdown pass text. For a file on disk, and always for a PDF, omit text: the result holds one shell command that uploads the file from disk to the service (the command is what sends the file) and prints the job id. ' +
       'Then call get_translation with the job id until it is done.',
     inputSchema: translateInput,
     annotations: { readOnlyHint: false, openWorldHint: false },

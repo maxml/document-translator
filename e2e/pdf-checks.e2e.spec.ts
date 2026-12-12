@@ -1,6 +1,6 @@
 // The checks the PDF scenario applies to a translated document. They start nothing, so they run without a stack.
 import {
-  cyrillicLetters, emailsOf, languageNamesIn, missingEmails, missingNumbers, normalizeNumbers, numbersOf, untranslatedLines,
+  cyrillicLetters, cyrillicShare, emailsOf, languageNamesIn, missingEmails, missingNumbers, normalizeNumbers, numbersOf, untranslatedLines,
 } from './support/pdf-checks';
 
 describe('numbers are compared as numbers, not as spellings', () => {
@@ -44,6 +44,17 @@ describe('the language of the result', () => {
   it('counts Cyrillic letters only', () => {
     expect(cyrillicLetters('Привіт, world 123 їжак')).toBe(10);
     expect(cyrillicLetters('English only')).toBe(0);
+  });
+
+  it('measures the share of Cyrillic among the letters, without addresses and unchanged names', () => {
+    const translated = 'Квартальний звіт про чергу завдань Mara Quill mara.quill@example.org';
+    expect(cyrillicShare(translated, ['Mara Quill'])).toBe(1);
+    expect(cyrillicShare(translated)).toBeLessThan(1);
+    // Mostly English with a few translated words: far under 0.97, although it has well over 20 Cyrillic letters.
+    const mostlyEnglish = `Звіт про чергу ${'The queue holds jobs until a worker is free. '.repeat(20)}`;
+    expect(cyrillicLetters(mostlyEnglish)).toBeGreaterThanOrEqual(10);
+    expect(cyrillicShare(mostlyEnglish)).toBeLessThan(0.1);
+    expect(cyrillicShare('1,250,000 4.5')).toBe(0);
   });
 
   it('counts the different language names, in English and in Ukrainian', () => {

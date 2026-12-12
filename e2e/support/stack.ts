@@ -9,7 +9,20 @@ import { pdfNetworkEnv } from './subnet';
 
 const ROOT = resolve(__dirname, '..', '..');
 export const PROJECT = `dtres-${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
-const COMPOSE = ['compose', '-p', PROJECT, '-f', 'docker-compose.yml', '-f', 'compose/overrides/engine-stand-in.yml', '-f', 'e2e/compose.test-storage.yml'];
+let standIn = true;
+/**
+ * Call before `startStack` to run the stack with the real translation engine (compose/translate-engine.yml) instead of
+ * the stand-in. Every test file has its own copy of this module, so the choice belongs to that file's stack alone.
+ */
+export function useRealEngine(): void {
+  standIn = false;
+}
+const composeFiles = (): string[] => [
+  'docker-compose.yml',
+  ...(standIn ? ['compose/overrides/engine-stand-in.yml'] : []),
+  'e2e/compose.test-storage.yml',
+];
+const composeArgs = (): string[] => ['compose', '-p', PROJECT, ...composeFiles().flatMap((file) => ['-f', file])];
 export const MARK = `[stand-in uk ${String.fromCodePoint(0x443, 0x43a)}] `;
 const DOCKER_CONFIG = mkdtempSync(join(tmpdir(), 'dtres-docker-'));
 
@@ -34,7 +47,7 @@ const env = (): NodeJS.ProcessEnv => ({
 });
 
 export function compose(args: string[], timeoutMs = 900000): string {
-  return execFileSync('docker', [...COMPOSE, ...args], {
+  return execFileSync('docker', [...composeArgs(), ...args], {
     cwd: ROOT,
     encoding: 'utf8',
     timeout: timeoutMs,
@@ -44,7 +57,7 @@ export function compose(args: string[], timeoutMs = 900000): string {
 }
 
 export function logs(services: string[] = ['worker', 'api']): string {
-  const r = spawnSync('docker', [...COMPOSE, 'logs', '--no-color', '--tail=150', ...services], {
+  const r = spawnSync('docker', [...composeArgs(), 'logs', '--no-color', '--tail=150', ...services], {
     cwd: ROOT,
     encoding: 'utf8',
     env: env(),
@@ -177,7 +190,7 @@ export async function upload(
   query = 'targetLanguage=uk&sourceLanguage=en',
 ): Promise<Upload> {
   const form = new FormData();
-  form.append('file', new Blob([content], { type }), filename);
+  form.append('file', new Blob([typeof content === 'string' ? content : new Uint8Array(content)], { type }), filename);
   const res = await raw(`/jobs?${query}`, { method: 'POST', headers: { 'idempotency-key': key }, body: form }, user);
   const body = await res.text();
   let json: Record<string, unknown> | undefined;
@@ -246,6 +259,40 @@ export async function output(user: User, id: string): Promise<string> {
   const body = await res.text();
   if (res.status !== 200) throw new Error(`GET /jobs/${id}/output -> ${res.status} ${body}`);
   return body;
+}
+
+/** The whole status of a job as the API answers it (every field), for the checks that read more than the state. */
+export async function fullStatus(user: User, id: string): Promise<Record<string, unknown>> {
+  const res = await raw(`/jobs/${id}`, {}, user);
+  if (res.status !== 200) throw new Error(`GET /jobs/${id} -> ${res.status} ${await res.text()}`);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** GET /jobs/:id/output (with `as` when given): the status, the content type and the bytes. */
+export async function outputBytes(user: User, id: string, as?: string): Promise<{ status: number; contentType: string; bytes: Buffer }> {
+  const res = await raw(`/jobs/${id}/output${as === undefined ? '' : `?as=${as}`}`, {}, user);
+  return { status: res.status, contentType: res.headers.get('content-type') ?? '', bytes: Buffer.from(await res.arrayBuffer()) };
+}
+
+const PDF_TEXT_SCRIPT = [
+  'import sys, json, pymupdf',
+  'doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")',
+  'print(json.dumps({"pages": doc.page_count, "text": "\\n".join(page.get_text("text") for page in doc)}))',
+].join('\n');
+
+/**
+ * The page count and the text of a PDF, read with the PDF reader inside the engine image (the repository parses no PDF
+ * content itself). The bytes go in through standard input; nothing is written in the container.
+ */
+export function pdfText(bytes: Buffer): { pages: number; text: string } {
+  const out = execFileSync('docker', [...composeArgs(), 'exec', '-T', 'pdf-engine', 'python', '-c', PDF_TEXT_SCRIPT], {
+    cwd: ROOT,
+    env: env(),
+    input: bytes,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return JSON.parse(out.trim().split('\n').pop() as string) as { pages: number; text: string };
 }
 
 /** The engine's POST /translate requests: the text `q` of each, in arrival order. */
