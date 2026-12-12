@@ -10,7 +10,7 @@ services:
       # The PDF engine's internal network: the worker is its only other member and serves the translator bridge on this
       # address alone (never on the default network).
       pdf-internal:
-        ipv4_address: 10.88.88.2
+        ipv4_address: ${PDF_NETWORK_WORKER_ADDRESS:-10.88.88.2}
         aliases: [pdf-bridge]
     stop_grace_period: 30s
     env_file:
@@ -21,7 +21,7 @@ services:
       NODE_ENV: development
       PORT: '4100'
       PDF_ENGINE_URL: http://pdf-engine:8090
-      PDF_BRIDGE_HOST: 10.88.88.2
+      PDF_BRIDGE_HOST: ${PDF_NETWORK_WORKER_ADDRESS:-10.88.88.2}
       PDF_BRIDGE_PORT: '8091'
     volumes:
       - uploaded_files:/data/uploads
