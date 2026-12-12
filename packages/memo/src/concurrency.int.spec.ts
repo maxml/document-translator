@@ -49,6 +49,16 @@ async function expectOneClaim(env: Env, before: Snap, results: Result[], core: s
   expect(await memoRows(env, key)).toHaveLength(1);
 }
 
+/** Waits until the call log holds at least `count` engine calls; fails after `ms`. */
+async function waitForCalls(env: Env, count: number, ms: number): Promise<void> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    if ((await readCalls(env.callLog)).length >= count) return;
+    if (Date.now() >= deadline) throw new Error('timed out waiting for ' + count + ' engine calls');
+    await sleep(50);
+  }
+}
+
 describe('memo concurrency', () => {
   let env: Env;
 
@@ -129,7 +139,10 @@ describe('memo concurrency', () => {
   it('waiting requests hold no connection and no transaction while the engine call is in flight', async () => {
     const req = makeRequest();
     const before = await snapshot(env);
-    const handle = await openMemo(env, { poolSize: 4 });
+    // The claim must not lapse while the gate holds the claimant: a lease shorter than the time a loaded machine needs
+    // here lets a waiter take the claim over (a second engine call and claim_lost for the first), which is the lease
+    // working as designed and is pinned by the next test, not what this test is about.
+    const handle = await openMemo(env, { poolSize: 4, leaseMs: 120000 });
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -139,6 +152,9 @@ describe('memo concurrency', () => {
       const callers = Array.from({ length: 30 }, (_, i) =>
         runCaller(deps, req, actor('w-' + i), { gate }),
       );
+      // Wait for the event, not for a duration: the claimant has started its engine call (recorded before the gate).
+      await waitForCalls(env, before.calls + 1, 60000);
+      // Then give every waiter time to reach its waiting state; they hold nothing while they wait.
       await sleep(1500);
       expect(await idleInTransaction(env)).toBe(0);
       expect(env.stub.count('/translate') - before.translate).toBe(0);
@@ -148,6 +164,37 @@ describe('memo concurrency', () => {
       expect(results.filter((r) => r.kind === 'claimed')).toHaveLength(1);
       expect(results.filter((r) => r.kind === 'hit')).toHaveLength(29);
       expect(env.stub.count('/translate') - before.translate).toBe(1);
+    } finally {
+      release();
+      await handle.close();
+    }
+  }, 60000);
+
+  it('a claimant held past its lease is replaced: a waiter claims and calls, and the first store is refused as claim_lost', async () => {
+    const req = makeRequest();
+    const before = await snapshot(env);
+    const handle = await openMemo(env, { poolSize: 4, leaseMs: 400, pollMs: 50 });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      const deps = flowDeps(env, handle);
+      // Two callers only: nobody else can claim again once the replacement holds a fresh lease.
+      const callers = Array.from({ length: 2 }, (_, i) =>
+        runCaller(deps, req, actor('l-' + i), { gate }).then(
+          (value: Result) => ({ ok: true as const, value }),
+          (error: { code?: string }) => ({ ok: false as const, code: error.code }),
+        ),
+      );
+      // The first claimant is held at the gate past its 400 ms lease; a waiter takes the expired claim over.
+      await waitForCalls(env, before.calls + 2, 30000);
+      release();
+      const settled = await within(Promise.all(callers), 40000, 'callers');
+      // Exactly one store succeeds (the claim holder that is still current); the replaced holder is refused.
+      expect(settled.filter((s) => s.ok)).toHaveLength(1);
+      expect(settled.filter((s) => !s.ok).map((s) => (s as { code?: string }).code)).toEqual(['claim_lost']);
+      expect((await memoRows(env)).filter((r) => !before.keys.has(r.key))).toHaveLength(1);
     } finally {
       release();
       await handle.close();
