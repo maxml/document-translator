@@ -5,6 +5,8 @@ export interface Variable<T> {
   comment: string;
   parse: (raw: string) => T;
   local?: string;
+  /** A value written into the development template only. The reader never falls back to it. */
+  example?: string;
 }
 
 export type Slice = Record<string, Variable<unknown>>;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { fromJSON, toJSON, fromRows, toRows, BLOCK_KINDS, createDocument, attachTranslation } from './index';
+import { fromJSON, toJSON, fromRows, toRows, BLOCK_KINDS, createDocument } from './index';
+import { attachTranslation } from './unchecked';
 import { generateDocument, readMarkdown, writeMarkdown } from './test-support';
 
 describe('serialisation', () => {

@@ -66,6 +66,14 @@ Delegated: the key module, the error codes with their catalogue and the claim st
 
 The briefs fixed the points the ticket left open: the order of the key fields, what a whitespace-only text answers, that the boundary whitespace is kept in the claim row, and that the fence check goes through the ledger's public function.
 
+### Accepted translation check
+
+Delegated: the whole package (token extraction, the number convention table, the length-ratio guard, the error catalogue, the single constructor and the attach helper, the specs and fixtures), the config slice with its variables and the decision text, to one executor from the ticket text and the research record of the unit-size sweep.
+
+Carried over from earlier work: nothing. The code was written for this repository from the ticket.
+
+Constrained in the briefs: a rejected answer is never stored as a translation; the check is deterministic and uses no model; fixtures are engine-like outputs written by hand from the research records, including the loss of a digit; and each check has a mutation that turns its test red.
+
 ### Engine stand-in container
 
 Delegated: the stand-in server, its Dockerfile, the compose override, the contract run, the stack script and the specs, from one brief that listed the routes the adapter calls, the behaviour of the stub engine to copy, the scripted failures and the rule that the stand-in publishes no port. Written by hand: this record.

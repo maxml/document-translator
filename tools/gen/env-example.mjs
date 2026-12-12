@@ -110,7 +110,7 @@ export async function generate(root) {
       for (const line of comment) lines.push(line === '' ? '#' : `# ${line}`);
       for (const [name, def] of vars) {
         for (const line of def.comment.split('\n')) lines.push(`# ${line}`);
-        lines.push(`${name}=${typeof def.local === 'string' ? def.local : ''}`);
+        lines.push(`${name}=${typeof def.local === 'string' ? def.local : typeof def.example === 'string' ? def.example : ''}`);
       }
     } catch (err) {
       errors.push(`${path}: ${err && err.message !== undefined ? err.message : String(err)}`);
