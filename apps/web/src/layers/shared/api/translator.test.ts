@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { allErrorTextCodes, describeError, errorText } from '@document-translator/shared-types';
 import { server } from '@/test/msw/server';
 import { API, authProblem, problem } from '@/test/msw/handlers';
-import { ApiError, downloadOutput, failureText, getJob, isConnectionLost, signIn } from './translator';
+import { ApiError, downloadOutput, failureText, getJob, isConnectionLost, signIn, statusView, type JobStatus } from './translator';
 
 async function failureOf(run: () => Promise<unknown>): Promise<ApiError> {
   try {
@@ -79,6 +79,49 @@ describe('every code of the error catalogue has its own message', () => {
     const failure = await failureOf(() => getJob('j1'));
     expect(failure.code).toBe('http_418');
     expect(failure.message).toContain('418');
+  });
+});
+
+describe('what a status says on a screen', () => {
+  const status = (over: Partial<JobStatus>): JobStatus => ({
+    id: 'j',
+    state: 'succeeded',
+    percent: 100,
+    units: { done: 3, dead: 0, total: 3 },
+    source_language: 'en',
+    source_language_origin: 'user',
+    error_code: null,
+    improved_blocks: 0,
+    low_confidence: false,
+    low_confidence_count: 0,
+    ...over,
+  });
+
+  it.each([
+    [false, 1],
+    [false, 2],
+    [true, 2],
+    [true, 9],
+  ])('a finished job with low_confidence=%s and %i blocks kept names the count and the source language, in the label and the notice', (low, count) => {
+    const view = statusView(status({ low_confidence: low, low_confidence_count: count }));
+    expect(view.kept).toBe(count);
+    expect(view.keptNotice).toContain(String(count));
+    expect(view.keptNotice).toMatch(/stays? in the source language/);
+    expect(view.label).toContain(String(count));
+    expect(view.label).toMatch(/source language/);
+  });
+
+  it('a job with nothing kept says nothing of the kind, whatever low_confidence is', () => {
+    for (const low of [false, true]) {
+      const view = statusView(status({ low_confidence: low, low_confidence_count: 0 }));
+      expect(view).toEqual({ label: 'Translation ready', kept: 0, keptNotice: null });
+    }
+  });
+
+  it('a count that is not a positive number counts as none', () => {
+    for (const count of [Number.NaN, -3, Number.POSITIVE_INFINITY]) {
+      expect(statusView(status({ low_confidence_count: count })).kept).toBe(0);
+    }
   });
 });
 

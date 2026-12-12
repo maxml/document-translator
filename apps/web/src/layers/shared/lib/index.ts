@@ -9,6 +9,7 @@ export { saveFile } from './save-file';
 export {
   forgetEverything,
   forgetJob,
+  storeEpoch,
   forgetOtherAccounts,
   recalledLanguages,
   recentJobs,

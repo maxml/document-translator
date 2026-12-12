@@ -3,7 +3,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Panel, ProgressBar, Stack, Table, Text, TextLink } from '@document-translator/ui';
-import { STATE_LABEL, downloadOutput, failureText, type JobStatus } from '@/layers/shared/api';
+import { downloadOutput, failureText, statusView, type JobStatus } from '@/layers/shared/api';
 import { paths, saveFile } from '@/layers/shared/lib';
 import { FailureAlert } from '@/layers/shared/ui';
 import { useJobPolling } from '../model/useJobPolling';
@@ -28,7 +28,7 @@ function languageText(status: JobStatus): string {
 const SLOW_AFTER_MS = 45_000;
 
 function Running({ status, slowAfterMs }: { status: JobStatus; slowAfterMs: number }) {
-  const label = STATE_LABEL[status.state] ?? status.state;
+  const label = statusView(status).label;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), slowAfterMs);
@@ -55,6 +55,7 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
       saveFile(file.blob, file.filename);
     },
   });
+  const view = statusView(status);
   const rows = [
     { item: 'Source language', value: languageText(status) },
     { item: 'Blocks improved by the model', value: String(status.improved_blocks) },
@@ -62,13 +63,17 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
   return (
     <Stack gap="large">
       <Alert severity="success" code="succeeded" title="Your translation is ready">
-        Download the translated file below.
+        {view.keptNotice === null
+          ? 'Download the translated file below.'
+          : 'Download the translated file below. It is not complete: some blocks stayed in the source language, as the warning says.'}
       </Alert>
       {status.low_confidence ? (
         <Alert severity="warning" code="low_confidence" title="The translation has low confidence">
-          {status.low_confidence_count > 0
-            ? `${status.low_confidence_count} ${status.low_confidence_count === 1 ? 'block may' : 'blocks may'} be translated less accurately. Read the result before you rely on it.`
-            : 'Some blocks may be translated less accurately. Read the result before you rely on it.'}
+          {view.keptNotice ?? 'Some blocks may be translated less accurately.'} Read the result before you rely on it.
+        </Alert>
+      ) : view.keptNotice !== null ? (
+        <Alert severity="warning" code="blocks_kept_in_source" title="Part of the document was not translated">
+          {view.keptNotice} Read the result before you rely on it.
         </Alert>
       ) : null}
       {download.isError ? <FailureAlert error={download.error} /> : null}

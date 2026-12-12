@@ -13,6 +13,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/en',
 }));
 
+let epoch = 0;
+let remembered: unknown[] = [];
 const rememberJob = vi.fn(() => Promise.resolve());
 const forgetOtherAccounts = vi.fn(() => Promise.resolve());
 const forgetEverything = vi.fn(() => Promise.resolve());
@@ -22,11 +24,14 @@ vi.mock('@/layers/shared/lib', async (importOriginal) => ({
   forgetEverything: () => forgetEverything(),
   rememberLanguages: () => Promise.resolve(),
   recalledLanguages: () => Promise.resolve(undefined),
-  recentJobs: () => Promise.resolve([]),
+  recentJobs: () => Promise.resolve(remembered),
+  storeEpoch: () => epoch,
   forgetOtherAccounts: (...args: unknown[]) => (forgetOtherAccounts as (...a: unknown[]) => Promise<void>)(...args),
 }));
 
 beforeEach(() => {
+  epoch = 0;
+  remembered = [];
   rememberJob.mockClear();
   forgetOtherAccounts.mockClear();
   push.mockClear();
@@ -136,6 +141,51 @@ describe('the translate page and the account that is signed in', () => {
     current = 'account-b';
     await queryClient.invalidateQueries({ queryKey: ['session'] });
     await waitFor(() => expect(screen.queryByText('b.md')).not.toBeInTheDocument());
+  });
+
+  it('a job whose proof of owner arrives after a sign out is not written back into the cleared store', async () => {
+    let hold = false;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(`${API}/auth/me`, async () => {
+        if (hold) await held;
+        return HttpResponse.json({ accountId: 'account-a' });
+      }),
+      http.get(`${API}/jobs/job-9`, () => {
+        hold = true;
+        return HttpResponse.json(jobStatus({ id: 'job-9', state: 'queued' }));
+      }),
+      created(),
+    );
+    renderWithClient(<TranslatePage />);
+    const user = await fillForm();
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    epoch += 1; // the person signs out: the store is wiped while the final proof is still on its way
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(rememberJob).not.toHaveBeenCalled();
+  });
+
+  it('shows no list at all for a cached account while the latest session check has failed', async () => {
+    let failing = false;
+    server.use(
+      http.get(`${API}/auth/me`, () =>
+        failing ? HttpResponse.json({ code: 'intake_unavailable', message: 'x' }, { status: 503 }) : HttpResponse.json({ accountId: 'account-a' }),
+      ),
+      http.get(`${API}/jobs/:id`, ({ params }) => HttpResponse.json(jobStatus({ id: String(params.id), state: 'succeeded' }))),
+    );
+    remembered = [{ id: 'j1', accountId: 'account-a', fileName: 'confidential-of-a.md', sourceLanguage: 'en', targetLanguage: 'uk', createdAt: 1 }];
+    const { queryClient } = renderWithClient(<TranslatePage />);
+    expect(await screen.findByText('confidential-of-a.md')).toBeInTheDocument();
+    failing = true;
+    await queryClient.invalidateQueries({ queryKey: ['session'] });
+    await waitFor(() => expect(screen.queryByText('confidential-of-a.md')).not.toBeInTheDocument());
+    expect(screen.getByText('Translate a document')).toBeInTheDocument();
   });
 
   it('moves to the job at once, whatever the checks of its owner are doing', async () => {
