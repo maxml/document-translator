@@ -88,8 +88,11 @@ Package: api
 | @document-translator/testing | workspace:^1.0.0 | development |
 | @fastify/multipart | ^10.1.9 | runtime |
 | @fastify/static | ^10.1.12 | runtime |
+| @modelcontextprotocol/client | ^2.5.0 | development |
+| @modelcontextprotocol/server | ^2.5.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
+| @nestjs/mcp | 1.0.0 | runtime |
 | @nestjs/platform-fastify | ^12.6.3 | runtime |
 | @nestjs/swagger | ^12.1.3 | runtime |
 | @opentelemetry/api | ^1.10.0 | runtime |

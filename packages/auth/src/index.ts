@@ -4,7 +4,7 @@ export type { LoginRateOptions } from './login-rate';
 export type { Audience, AccountRole } from './account-store';
 export { bindPrincipal, requireAdministrator, assertAdministratorRole } from './principal';
 export type { Principal, RoleReader } from './principal';
-export { createAuth, type Auth, type CreateAuthOptions } from './auth';
+export { createAuth, TOKEN_PREFIX, type Auth, type CreateAuthOptions, type TokenSummary } from './auth';
 export { createOwnedQueries } from './owned-queries';
 export type { OwnedQueries, JobRecord, DocumentRecord, JobEventRecord } from './owned-queries';
 
