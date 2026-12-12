@@ -10,7 +10,18 @@ import { useJobPolling } from '../model/useJobPolling';
 
 function progressText(status: JobStatus): string {
   const { done, total } = status.units;
-  return total === 0 ? 'The document is being prepared.' : `${done} of ${total} parts translated.`;
+  return total === 0
+    ? 'The service is working on the document. A long one can take a few minutes.'
+    : `${done} of ${total} parts translated.`;
+}
+
+// The name of a language as the form shows it ("English"), falling back to the code the service sent.
+function languageName(code: string): string {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 }
 
 function languageText(status: JobStatus): string {
@@ -21,7 +32,7 @@ function languageText(status: JobStatus): string {
       : status.source_language_origin === 'user'
         ? 'chosen by you'
         : 'origin not reported';
-  return `${status.source_language} (${origin})`;
+  return `${languageName(status.source_language)} (${origin})`;
 }
 
 // A long document (a PDF of many pages) can run for minutes. After this long on screen the page says so.
@@ -36,7 +47,7 @@ function Running({ status, slowAfterMs }: { status: JobStatus; slowAfterMs: numb
   }, [slowAfterMs]);
   return (
     <Stack>
-      <ProgressBar label={label} value={status.percent ?? 0} />
+      <ProgressBar label={label} value={status.percent === null || (status.units.total === 0 && status.percent === 0) ? null : status.percent} />
       <Text variant="muted">{progressText(status)}</Text>
       {slow ? (
         <Text variant="muted">
@@ -58,21 +69,21 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
   const view = statusView(status);
   const rows = [
     { item: 'Source language', value: languageText(status) },
-    { item: 'Blocks improved by the model', value: String(status.improved_blocks) },
+    { item: 'Parts of the text improved by the model', value: String(status.improved_blocks) },
   ];
   return (
     <Stack gap="large">
-      <Alert severity="success" code="succeeded" title="Your translation is ready">
+      <Alert severity="success" title="Your translation is ready">
         {view.keptNotice === null
           ? 'Download the translated file below.'
-          : 'Download the translated file below. It is not complete: some blocks stayed in the source language, as the warning says.'}
+          : 'Download the translated file below. It is not complete: some parts of the text stayed in the source language, as the warning says.'}
       </Alert>
       {status.low_confidence ? (
-        <Alert severity="warning" code="low_confidence" title="The translation has low confidence">
-          {view.keptNotice ?? 'Some blocks may be translated less accurately.'} Read the result before you rely on it.
+        <Alert severity="warning" title="The translation has low confidence">
+          {view.keptNotice ?? 'Some parts of the text may be translated less accurately.'} Read the result before you rely on it.
         </Alert>
       ) : view.keptNotice !== null ? (
-        <Alert severity="warning" code="blocks_kept_in_source" title="Part of the document was not translated">
+        <Alert severity="warning" title="Part of the document was not translated">
           {view.keptNotice} Read the result before you rely on it.
         </Alert>
       ) : null}
