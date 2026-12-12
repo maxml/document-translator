@@ -32,3 +32,6 @@ export interface TranslateDeps {
 }
 
 export type TextSource = 'engine' | 'memo' | 'shared_call';
+
+/** The transaction an item's fenced write hands out. */
+export type QueueFencedTx = Parameters<Parameters<Queue['fencedWrite']>[1]>[0];

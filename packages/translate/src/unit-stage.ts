@@ -1,7 +1,8 @@
 import { splitDocument, UnitsError } from '@document-translator/units';
 import type { Unit } from '@document-translator/units';
 import { reserve, settle } from '@document-translator/ledger';
-import type { HeldAttempt, QueueFencedTx } from '@document-translator/queue';
+import type { HeldAttempt } from '@document-translator/queue';
+import type { QueueFencedTx } from './types';
 import type { Claim } from '@document-translator/memo';
 import { acceptUnit } from './accept';
 import { loadDocument, loadJob } from './data';
