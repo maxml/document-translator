@@ -214,6 +214,12 @@ Package: @document-translator/db
 | pg | 8.23.1 | runtime |
 | prisma | 7.10.1 | runtime |
 
+## packages/document-model
+
+Package: @document-translator/document-model
+
+No dependencies.
+
 ## packages/engine
 
 Package: @document-translator/engine
@@ -224,6 +230,40 @@ Package: @document-translator/engine
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
 | typescript | ~6.0.3 | development |
+
+## packages/formats
+
+Package: @document-translator/formats
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+
+## packages/intake
+
+Package: @document-translator/intake
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/auth | workspace:^1.0.0 | runtime |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @document-translator/formats | workspace:^1.0.0 | runtime |
+| @document-translator/plans | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | runtime |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
+| @document-translator/storage | workspace:^1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| @types/pg | 8.23.1 | development |
+| jest | ^30.5.2 | development |
+| pg | 8.23.1 | development |
 
 ## packages/ledger
 

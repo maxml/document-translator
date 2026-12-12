@@ -1,0 +1,7 @@
+{
+  "name": "@document-translator/intake",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/intake/src",
+  "projectType": "library",
+  "tags": ["type:lib", "scope:shared"]
+}

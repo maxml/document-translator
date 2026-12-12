@@ -1,0 +1,26 @@
+{
+  "empty_file": {
+    "message": "The file is empty.",
+    "next_step": "Choose a file that has some text in it and upload it again."
+  },
+  "file_too_large": {
+    "message": "The file is larger than this service accepts at all.",
+    "next_step": "Split the file into smaller parts and upload them one by one."
+  },
+  "unsupported_language": {
+    "message": "The translation engine does not offer this language or this language pair.",
+    "next_step": "Pick a source and a target language from the list of languages the service offers."
+  },
+  "same_language": {
+    "message": "The source language and the target language are the same.",
+    "next_step": "Choose a target language that differs from the language of the file."
+  },
+  "idempotency_conflict": {
+    "message": "This request key was already used for a different request.",
+    "next_step": "Use a new request key for a new request, or send the same request again to get the earlier job."
+  },
+  "invalid_intake_request": {
+    "message": "The request is missing a required field or a field has the wrong form.",
+    "next_step": "Send the file, its name, the target language and the request key, then try again."
+  }
+}

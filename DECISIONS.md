@@ -233,6 +233,20 @@ Two decisions about the spec text. A6 says the application role is refused every
 
 Open: none for the database layer.
 
+### Internal document structure
+
+The package `packages/document-model` holds the one shape every format converts into: `Document { meta, blocks }` and `Block { id, kind, text, timing?, locator, protectedSpans, translatable, translations }`. It has no dependency on a format library, the database client or NestJS (a spec reads its imports and manifest to prove it). The block kinds are `heading`, `paragraph`, `list_item`, `table_cell`, `code`, `caption_segment` and `other`.
+
+`createDocument` is the only way to get a `Document`: the class constructor needs a module-private token, and `fromJSON` and `fromRows` both end in `createDocument`. It refuses duplicate block ids, an unknown kind, a missing or null locator, timing that ends before it starts or a timed block that starts before the preceding timed block, a protected span outside the text, and a locator that is not plain JSON. Everything it returns is deep frozen and does not alias the caller's objects.
+
+The source text of a block never changes. `attachTranslation(document, blockId, language, text)` returns a new document with the translation set for that language, keeps the other languages, and is refused for a block that is not translatable. `translatableBlocks` is the only source of text for translation and leaves out `code` blocks; the constructor sets `translatable` from the kind, so a translation cannot be built onto a code block either.
+
+Block ids are the first 32 hex characters of SHA-256 over the length-prefixed position path and source text (`deriveBlockId`), the default the ticket named: the same bytes give the same ids and an edited block gets a new id. The adapter chooses the position path; it must be unique per block.
+
+Inline code and link targets stay inside the paragraph's text. The adapter marks them as `protectedSpans` (UTF-16 offsets, sorted, not overlapping) and the invariant check of DT-058 verifies they survived; they are not blocks of their own. `meta.adapter` and every `locator` are opaque JSON that only the producing adapter reads, which is how the output keeps the user's structure.
+
+Storage: the migration `20261211140000_document_core` adds `documents.meta` and, on `blocks`, `block_key` (the block id; `blocks.id` stays a database uuid), `locator`, `timing`, `protected_spans` and `translations`, with a unique `(document_id, block_key)`, a kind check and a check that a code block holds no translation. The package maps to and from rows in `toRows` and `fromRows` and runs no SQL itself. The reader test stores documents through the application role and loads them in a separate process.
+
 ### The translation engine runs unmodified, baked with its models, behind one adapter
 
 The engine image is pinned by digest in the compose file and in the Dockerfile, and `services/translate-engine/verify.sh` fails when either file uses a tag, when the two digests differ, or when `models.lock` no longer matches the seal recorded in the Dockerfile. The language models (English, Ukrainian, German, both directions between English and each) are downloaded at build time and each file is compared with the checksum in `models.lock`; a mismatch fails the build. The container then starts with no route out: `services/translate-engine/offline-start.sh` starts it on an internal network, waits for health and translates a sentence.
@@ -257,6 +271,16 @@ A claim is one row with a lease counted by the database clock from the moment it
 
 The error catalogue of the package (`memoMessages`, each code with a message and a next step) lives in the package and is not exported from its index; the shared catalogue of the shared-types package does not list these codes yet.
 
+### Format port and the Markdown adapter
+
+A file format is one directory under `packages/formats/src/adapters/<id>/` whose `index.ts` exports `adapter`, a `FormatAdapter { id, detect, toDocument, fromDocument, exportsTo }`. The generated barrel (`format-adapters` convention, `tools/gen/barrels.config.formats.json`) finds it; the registry detects by file name or MIME type and refuses an unknown file with `unsupported_type` and the list of accepted ids. The caller surface is two functions: `readDocument({ bytes, name })` and `writeDocument(document, { language })`. The conformance suite is exported (`runConformanceSuite`) for the next adapters.
+
+The Markdown adapter is a line-based reader written for this package, with no Markdown library: a library parses to a tree and prints it back normalised, which cannot give the same bytes back. The reader keeps everything that is not translatable text in `meta.adapter.gaps` (the bytes between blocks) and each block's margins in its locator (`lead`, `trail`, per-line prefixes for quote markers and indentation). Writing joins gaps, margins and either the source text or the translation, so an untouched document is byte-identical and a translated one differs only in translatable text.
+
+The model has one untranslatable kind, `code`, so front matter, fenced and indented code, HTML blocks, comments and link definitions are blocks of kind `code`; constructs outside the supported set stay in gaps as literal text. Inline code, link targets, autolinks, bare URLs, inline HTML and footnote references are protected spans inside the block text. A translation is made safe for its place on write: a heading or table cell stays on one line, a `|` in a cell is escaped, extra lines of a quoted paragraph get the quote marker.
+
+The file is untrusted: 10 MiB size cap, block quote nesting cap of 100, a 20 s time cap checked while parsing, a NUL byte refused as `binary_in_text`, invalid UTF-8 refused as `invalid_utf8` (fatal decoder, never replacement characters). The reader is iterative and every inline search is bounded or remembered, so deep nesting and many links stay linear. Known gaps against full CommonMark: an empty list item (a marker with no text) is read as a paragraph, and a list continuation line is attached to the paragraph above it rather than parsed as a nested block.
+
 ### Accounts, sessions and the administrator role
 
 Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.
@@ -278,6 +302,19 @@ The application role has column-level grants only: it reads `accounts`, inserts 
 The old `/api/auth/*` routes and the legacy session guard of the placeholder module are removed; the routes are `/auth/register`, `/auth/session` and `/admin/session` with the cookies `dt_user_session` and `dt_admin_session`. The legacy `custom.ts` of the auth package stays, because its own unit tests still cover it. Two legacy API tests that used the old routes (`server.test.ts`, `accounts-require-session.test.ts`) were rewritten to use a fake `Auth` and the new cookie, and `registration-claim.test.ts` was removed with the code it tested.
 
 The mutation of removing the advisory lock from `create_first_admin` survived the concurrency test of the ticket, because four starts hash their passwords for different times and rarely meet inside the function. `first-admin-lock.int.spec.ts` holds the lock from another connection and shows the function waits; with the lock removed that test fails.
+
+### One intake function for a file
+
+`packages/intake` exposes `createIntake(deps)` and one function, `intakeFile(account, input)`, that both doors call. Every call takes the authenticated account first. A door holds no rule of its own: the blocked-account check, the type and size checks, the language checks, the plan limit and the idempotency rule all live here.
+
+The order is chosen so that a refusal leaves nothing behind. Everything that needs only the bytes in memory runs first (account not blocked, read within the server ceiling, not empty, a known type, the plan's size limit read through `limitsFor`, the file read into a `Document`, the languages on the engine's list). Only then are the bytes stored, and one READ COMMITTED transaction takes the account lock, looks up the idempotency key, admits the job with `admitJob`, and writes the upload row, the job row with the limits it was accepted under and its deadline, the document with its blocks, and the first queue item (`prepare`). If the transaction fails for any reason the stored file is deleted again.
+
+A `ReleasedFile` can be built only by the release gate: its constructor needs a token that never leaves the gate module.
+
+The accepted trade-offs are:
+- A process killed between the file write and the transaction leaves one file with no row; recovery of such files belongs to a later ticket.
+- The upload row is written together with the job, so the states `receiving` and `rejected` exist in the table but are not used yet; a refused file leaves no row at all.
+- Only the Markdown format and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
 
 ### Branding and the interface
 

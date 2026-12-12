@@ -19,6 +19,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "binary_in_text": {
+      "message": "The file is offered as text but contains a NUL byte, so it is binary.",
+      "next_step": "Upload the file in its text form, or export it from the source program as plain text.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "connection_wait_timeout": {
       "message": "No database connection was free within the wait time, so nothing was written.",
       "next_step": "Retry later, and check for connection pool exhaustion or long running transactions.",
@@ -36,6 +42,12 @@
       "next_step": "Sign in with this email or register with another one.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "empty_file": {
+      "message": "The file is empty.",
+      "next_step": "Choose a file that has some text in it and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "engine_bad_output": {
       "message": "The translation service returned an answer that cannot be used.",
@@ -73,6 +85,18 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "file_too_large": {
+      "message": "The file is larger than this service accepts at all.",
+      "next_step": "Split the file into smaller parts and upload them one by one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
+    "idempotency_conflict": {
+      "message": "This request key was already used for a different request.",
+      "next_step": "Use a new request key for a new request, or send the same request again to get the earlier job.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "idempotency_key_in_use": {
       "message": "A request with this Idempotency-Key is still being processed.",
       "next_step": "Wait a moment and send the same request again.",
@@ -97,6 +121,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/jobs-api.messages.json"
     },
+    "input_too_large": {
+      "message": "The file is larger than the size this format is read at.",
+      "next_step": "Split the file into smaller parts and upload them one by one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "intake_unavailable": {
       "message": "The service cannot take new work right now.",
       "next_step": "Try again in a few minutes. If it keeps happening, tell the operator.",
@@ -115,11 +145,23 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "invalid_format_document": {
+      "message": "The document was not written by this format, so it cannot be written back to it.",
+      "next_step": "Write a document with the adapter that read it.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "invalid_input": {
       "message": "The request is not valid.",
       "next_step": "Correct the highlighted fields and send the request again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "invalid_intake_request": {
+      "message": "The request is missing a required field or a field has the wrong form.",
+      "next_step": "Send the file, its name, the target language and the request key, then try again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "invalid_item": {
       "message": "The item data is malformed, or its kind may not be enqueued by a handler.",
@@ -139,6 +181,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/storage.messages.json"
     },
+    "invalid_utf8": {
+      "message": "The file is not valid UTF-8 text.",
+      "next_step": "Save the file as UTF-8 and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "isolation_not_supported": {
       "message": "The queue needs a transaction with READ COMMITTED isolation.",
       "next_step": "Open the transaction with READ COMMITTED isolation, or remove the stricter isolation setting.",
@@ -150,6 +198,12 @@
       "next_step": "Check the job id, and look in your list of jobs for the right one.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "nesting_too_deep": {
+      "message": "The file nests blocks deeper than the format reader allows.",
+      "next_step": "Flatten the nesting of the file and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
     },
     "not_a_transaction": {
       "message": "Enqueue needs the caller's open interactive transaction but received the database client.",
@@ -175,6 +229,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/jobs-api.messages.json"
     },
+    "parse_timeout": {
+      "message": "Reading the file took longer than the time allowed.",
+      "next_step": "Split the file into smaller parts and upload them one by one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "pdf_pages_limit": {
       "message": "This PDF has more pages than your plan allows.",
       "next_step": "Upload a PDF with fewer pages, or split it into several documents.",
@@ -192,6 +252,12 @@
       "next_step": "Wait a few minutes and try again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "same_language": {
+      "message": "The source language and the target language are the same.",
+      "next_step": "Choose a target language that differs from the language of the file.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "stale_attempt": {
       "message": "The worker no longer holds this item because another attempt took it or it already ended, so nothing was written.",
@@ -253,6 +319,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "unsupported_language": {
+      "message": "The translation engine does not offer this language or this language pair.",
+      "next_step": "Pick a source and a target language from the list of languages the service offers.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "unsupported_language_pair": {
       "message": "The translation service has no model for this pair of languages.",
       "next_step": "Choose another source or target language.",
@@ -264,6 +336,12 @@
       "next_step": "Leave the as parameter out to get the default output, or use a form the service offers.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+    },
+    "unsupported_type": {
+      "message": "No supported file format matches this file.",
+      "next_step": "Upload a file of one of the accepted types listed in the message.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
     },
     "upload_missing": {
       "message": "The request holds no file.",

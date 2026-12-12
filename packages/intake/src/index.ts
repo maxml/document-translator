@@ -1,0 +1,54 @@
+// Public surface of the intake package: the one function both doors call to turn an uploaded file into a job.
+//   const intake = createIntake({ db, queue, store, plans, deadlines, languages });
+//   const { jobId, uploadId, created } = await intake.intakeFile(account, { stream, declaredName, targetLanguage, idempotencyKey });
+// Order: the account is not blocked; the file is read within the server ceiling, is not empty, has a known type, fits the
+// plan's size limit and is read into a Document; the languages are on the engine's list; the bytes are stored; then one
+// READ COMMITTED transaction admits the job (plan limit on translations at once) and writes the upload, the job with its
+// limits and deadline, the document and the first queue item. Any refusal leaves no file, no job and no queue item.
+import type { Readable } from 'node:stream';
+import { assertNotBlocked, submitTranslation } from './submit';
+import type { SubmitDeps, SubmittedJob, TranslationRequest } from './submit';
+import { releaseFile } from './release/gate';
+
+export { IntakeError } from './errors';
+export type { IntakeErrorCode } from './errors';
+export { ReleasedFile } from './release/gate';
+export type { SubmitDeps, SubmittedJob, TranslationRequest, LanguageEntry } from './submit';
+
+/** The authenticated account; every function takes it first, so a call without an identity cannot be written. */
+export interface Account {
+  readonly accountId: string;
+}
+
+export interface IntakeFileInput extends TranslationRequest {
+  stream: Readable;
+  declaredName: string;
+  declaredType?: string | undefined;
+  idempotencyKey: string;
+}
+
+export interface IntakeDeps extends SubmitDeps {
+  /** The size no plan may pass; default 25 MiB. */
+  ceilingBytes?: number;
+}
+
+export interface Intake {
+  intakeFile(account: Account, input: IntakeFileInput): Promise<SubmittedJob>;
+}
+
+const DEFAULT_CEILING_BYTES = 26214400;
+
+export function createIntake(deps: IntakeDeps): Intake {
+  const ceilingBytes = deps.ceilingBytes ?? DEFAULT_CEILING_BYTES;
+  return {
+    async intakeFile(account, input) {
+      await assertNotBlocked(deps.db, account.accountId);
+      const released = await releaseFile({ plans: deps.plans, ceilingBytes }, account.accountId, {
+        stream: input.stream,
+        declaredName: input.declaredName,
+        ...(input.declaredType ? { declaredType: input.declaredType } : {}),
+      });
+      return submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
+    },
+  };
+}
