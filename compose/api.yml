@@ -13,6 +13,8 @@ services:
       # The local stack talks to a PostgreSQL container without TLS, which the production profile refuses.
       NODE_ENV: development
       PORT: '4000'
+      # The same interpolation the engine's LT_TIMEOUT uses, so a value set in the shell or in .env reaches both.
+      ENGINE_WORK_LIMIT_S: '${ENGINE_WORK_LIMIT_S:-50}'
       CORS_ORIGIN: 'http://localhost:${WEB_PORT:-3000},http://localhost:${ADMIN_PORT:-3100}'
       USER_APP_ORIGIN: 'http://localhost:${WEB_PORT:-3000}'
       ADMIN_APP_ORIGIN: 'http://localhost:${ADMIN_PORT:-3100}'
