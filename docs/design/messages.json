@@ -55,6 +55,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/translation.messages.json"
     },
+    "empty_file": {
+      "message": "The file is empty.",
+      "next_step": "Choose a file that has some text in it and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "engine_bad_output": {
       "message": "The translation service returned an answer that cannot be used.",
       "next_step": "Try again, and report the problem if it keeps happening.",
@@ -91,6 +97,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "file_too_large": {
+      "message": "The file is larger than this service accepts at all.",
+      "next_step": "Split the file into smaller parts and upload them one by one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "handler_deadline_exceeded": {
       "message": "The handler was still running when the deadline for its item kind was reached, so it was cancelled and a failure was counted.",
       "next_step": "Retry the job, and if this keeps happening, report the document.",
@@ -102,6 +114,12 @@
       "next_step": "The item will be tried again after a delay, so no action is needed until the unit is marked dead.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/runtime.messages.json"
+    },
+    "idempotency_conflict": {
+      "message": "This request key was already used for a different request.",
+      "next_step": "Use a new request key for a new request, or send the same request again to get the earlier job.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "input_too_large": {
       "message": "The file is larger than the size this format is read at.",
@@ -132,6 +150,12 @@
       "next_step": "Correct the highlighted fields and send the request again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "invalid_intake_request": {
+      "message": "The request is missing a required field or a field has the wrong form.",
+      "next_step": "Send the file, its name, the target language and the request key, then try again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "invalid_item": {
       "message": "The item data is malformed, or its kind may not be enqueued by a handler.",
@@ -259,6 +283,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "same_language": {
+      "message": "The source language and the target language are the same.",
+      "next_step": "Choose a target language that differs from the language of the file.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "source_language_required": {
       "message": "The language of this document could not be determined.",
       "next_step": "Choose the source language of the document and start the translation again.",
@@ -342,6 +372,12 @@
       "next_step": "Register a handler for this kind in the worker, or enqueue one of the registered kinds.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
+    },
+    "unsupported_language": {
+      "message": "The translation engine does not offer this language or this language pair.",
+      "next_step": "Pick a source and a target language from the list of languages the service offers.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "unsupported_language_pair": {
       "message": "The translation service has no model for this pair of languages.",

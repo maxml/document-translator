@@ -327,6 +327,19 @@ The old `/api/auth/*` routes and the legacy session guard of the placeholder mod
 
 The mutation of removing the advisory lock from `create_first_admin` survived the concurrency test of the ticket, because four starts hash their passwords for different times and rarely meet inside the function. `first-admin-lock.int.spec.ts` holds the lock from another connection and shows the function waits; with the lock removed that test fails.
 
+### One intake function for a file
+
+`packages/intake` exposes `createIntake(deps)` and one function, `intakeFile(account, input)`, that both doors call. Every call takes the authenticated account first. A door holds no rule of its own: the blocked-account check, the type and size checks, the language checks, the plan limit and the idempotency rule all live here.
+
+The order is chosen so that a refusal leaves nothing behind. Everything that needs only the bytes in memory runs first (account not blocked, read within the server ceiling, not empty, a known type, the plan's size limit read through `limitsFor`, the file read into a `Document`, the languages on the engine's list). Only then are the bytes stored, and one READ COMMITTED transaction takes the account lock, looks up the idempotency key, admits the job with `admitJob`, and writes the upload row, the job row with the limits it was accepted under and its deadline, the document with its blocks, and the first queue item (`prepare`). If the transaction fails for any reason the stored file is deleted again.
+
+A `ReleasedFile` can be built only by the release gate: its constructor needs a token that never leaves the gate module.
+
+The accepted trade-offs are:
+- A process killed between the file write and the transaction leaves one file with no row; recovery of such files belongs to a later ticket.
+- The upload row is written together with the job, so the states `receiving` and `rejected` exist in the table but are not used yet; a refused file leaves no row at all.
+- Only the Markdown format and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
+
 ### Branding and the interface
 
 Branding without the company's files. The interface looks like it belongs to Stark through one tokens file, `packages/ui/src/tokens/tokens.ts`, and ships nothing the company has not licensed to us. The company's terms reserve its name, marks, logo and "look and feel" and the site publishes no brand guide, so the tokens are our own choice informed by what its public pages showed on 2026-12-10 (a dark default, a neutral palette, pill buttons, 16px cards). There is no logo file: the name is text, and the footer says "Not affiliated with Stark Future". The report with its sources is `docs/research/branding/branding-research.md`, the observations and our choices are separated in `docs/design/brand.md`.

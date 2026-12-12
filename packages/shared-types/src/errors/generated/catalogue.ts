@@ -2,12 +2,13 @@
 import * as entry0 from '../auth';
 import * as entry1 from '../engine';
 import * as entry2 from '../formats';
-import * as entry3 from '../plans';
-import * as entry4 from '../provider';
-import * as entry5 from '../queue';
-import * as entry6 from '../runtime';
-import * as entry7 from '../storage';
-import * as entry8 from '../translation';
+import * as entry3 from '../intake';
+import * as entry4 from '../plans';
+import * as entry5 from '../provider';
+import * as entry6 from '../queue';
+import * as entry7 from '../runtime';
+import * as entry8 from '../storage';
+import * as entry9 from '../translation';
 
 export const errorCatalogue = [
   {
@@ -26,33 +27,38 @@ export const errorCatalogue = [
     module: entry2,
   },
   {
+    id: 'intake',
+    path: 'packages/shared-types/src/errors/intake.ts',
+    module: entry3,
+  },
+  {
     id: 'plans',
     path: 'packages/shared-types/src/errors/plans.ts',
-    module: entry3,
+    module: entry4,
   },
   {
     id: 'provider',
     path: 'packages/shared-types/src/errors/provider.ts',
-    module: entry4,
+    module: entry5,
   },
   {
     id: 'queue',
     path: 'packages/shared-types/src/errors/queue.ts',
-    module: entry5,
+    module: entry6,
   },
   {
     id: 'runtime',
     path: 'packages/shared-types/src/errors/runtime.ts',
-    module: entry6,
+    module: entry7,
   },
   {
     id: 'storage',
     path: 'packages/shared-types/src/errors/storage.ts',
-    module: entry7,
+    module: entry8,
   },
   {
     id: 'translation',
     path: 'packages/shared-types/src/errors/translation.ts',
-    module: entry8,
+    module: entry9,
   },
 ] as const;
