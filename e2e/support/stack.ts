@@ -81,7 +81,8 @@ export async function startStack(): Promise<void> {
   console.log(`resilience compose project: ${PROJECT}, ports: ${JSON.stringify(hostPortEnv())}`);
   started = true; // set before up so a half-started project is still removed
   try {
-    compose(['up', '-d', '--build', '--wait']);
+    // A cold image build on a loaded machine took 14 to 16 minutes in the first runs, longer than the old 15 minute cap.
+    compose(['up', '-d', '--build', '--wait'], 1500000);
   } catch (error) {
     const e = error as { stdout?: string; stderr?: string; message: string };
     console.error(`compose up failed: ${e.message}\n${e.stdout ?? ''}\n${e.stderr ?? ''}\n${logs(['migrate', 'postgres', 'worker', 'api'])}`);
