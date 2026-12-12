@@ -18,9 +18,21 @@ function docker(args) {
 }
 
 // The image of the compose database (compose/postgres/Dockerfile: the pinned image with the role script copied in). It
-// is built, not run with the script mounted, so the modes of the clone's files do not matter.
+// is built, not run with the script mounted, so the modes of the clone's files do not matter. The build gets a Docker
+// configuration directory of its own: the builder writes its state there, and the home directory may be read-only.
 function buildImage() {
-  const id = docker(['build', '-q', path.join(ROOT, 'compose', 'postgres')]).trim().split('\n').pop();
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'dt-pg-docker-'));
+  let out;
+  try {
+    out = execFileSync('docker', ['build', '-q', path.join(ROOT, 'compose', 'postgres')], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, DOCKER_CONFIG: config },
+    });
+  } finally {
+    fs.rmSync(config, { recursive: true, force: true });
+  }
+  const id = out.trim().split('\n').pop();
   if (!/^sha256:[0-9a-f]{64}$/.test(id)) throw new Error('cannot build the postgres image of compose/postgres: ' + id);
   return id;
 }
