@@ -36,6 +36,7 @@ let intake: ReturnType<typeof createIntake>;
 let engineCalls = 0;
 let provider: ReturnType<typeof createFakeProvider> | null = null;
 let capMicros = 1_000_000;
+let engineMode: 'normal' | 'outage' = 'normal';
 let deps: TranslateDeps;
 const saved = { ...repairLimits };
 
@@ -54,6 +55,9 @@ beforeAll(async () => {
   stub.on('POST /translate', (request: any) => {
     engineCalls++;
     const q = String((request.body as any).q);
+    // A text of several sentences comes back unchanged (refused as untranslated); a sentence is translated, or fails in an outage.
+    if (q.length > 40 && q.includes('. ')) return { status: 200, json: { translatedText: q } };
+    if (engineMode === 'outage' && q.startsWith('Second')) return { status: 500, json: { error: 'engine down' } };
     return { status: 200, json: { translatedText: PREFIX + (q.includes('{v') ? q.replace(/\{v\d+\}/g, '') : q) } };
   });
   plans = createPlans({ databaseUrl: env.db.appUrl });
@@ -79,7 +83,7 @@ afterAll(async () => {
   await teardownQueueEnv(env);
   await removeRoots();
 });
-afterEach(() => { Object.assign(repairLimits, saved); capMicros = 1_000_000; });
+afterEach(() => { Object.assign(repairLimits, saved); capMicros = 1_000_000; engineMode = 'normal'; });
 
 const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 
@@ -201,5 +205,29 @@ describe('a refused string of a PDF run', () => {
     expect(provider.requests).toHaveLength(0);
     expect((await env.admin.query('SELECT 1 FROM improvements WHERE job_id = $1', [run.jobId])).rowCount).toBe(0);
     runRegistry.remove(run.token);
+  });
+
+  test('an engine outage on a sentence is not kept source: the string is unanswered, nothing is marked, and the next delivery translates it in full without a second model turn', async () => {
+    const text = 'First sentence is here. Second sentence is here. Third sentence is here.';
+    provider = createFakeProvider([call('c1', 'propose_edit', { text }), done]);
+    const first = await startRun();
+    const withModel = buildDeps();
+    engineMode = 'outage';
+    expect(await ask(withModel, first.token, text)).toMatchObject({ status: 502 });
+    expect([...first.entry.unresolved]).toEqual([text]);
+    const marked = "SELECT count(*)::int AS n FROM ledger_events WHERE job_id = $1 AND stage = 'engine' AND error_code = 'kept_source'";
+    expect((await one(marked, [first.jobId])).n).toBe(0);
+    const turns = provider.requests.length;
+    expect(turns).toBe(2);
+    runRegistry.remove(first.token);
+
+    engineMode = 'normal';
+    const second = redeliver(first.jobId, first.entry.held);
+    const answer = (await ask(withModel, second.token, text)) as { status: number; text: string };
+    expect(answer.status).toBe(200);
+    expect(answer.text).toBe(['First', 'Second', 'Third'].map((w) => `${PREFIX}${w} sentence is here.`).join(' '));
+    expect(second.entry.retained.size).toBe(0);
+    expect(provider.requests).toHaveLength(turns);
+    runRegistry.remove(second.token);
   });
 });
