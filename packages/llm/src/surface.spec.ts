@@ -145,8 +145,9 @@ test('no non-test file imports the testing entry of the llm package', () => {
 test('the manifest and the lockfile declare the package', () => {
   const manifest = JSON.parse(read('packages/llm/package.json')) as any;
   expect(manifest.name).toBe('@document-translator/llm');
-  expect(manifest.main).toBe('./src/index.ts');
-  expect(manifest.exports).toMatchObject({ '.': './src/index.ts', './testing': './testing.ts' });
+  // Every runtime package is built to dist (the images run the build); the testing entry stays a source file.
+  expect(manifest.main).toBe('./dist/index.js');
+  expect(manifest.exports).toMatchObject({ '.': { default: './dist/index.js' }, './testing': './testing.ts' });
   expect(manifest.dependencies['@document-translator/ledger']).toBeDefined();
   expect(manifest.dependencies.openai).toMatch(/^\d+\.\d+\.\d+$/);
   const queue = manifest.dependencies['@document-translator/queue'] ?? manifest.devDependencies?.['@document-translator/queue'];
