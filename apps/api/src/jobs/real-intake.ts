@@ -3,7 +3,7 @@ import { createIntake, type Intake, type IntakeDeps } from '@document-translator
 import type { FileStore } from '@document-translator/storage';
 import type { IntakePort, IntakeStatus } from './intake.port';
 
-const CONTENT_TYPES: Readonly<Record<string, string>> = { md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8' };
+const CONTENT_TYPES: Readonly<Record<string, string>> = { md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', pdf: 'application/pdf' };
 
 function contentTypeOf(name: string): string {
   return CONTENT_TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream';

@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Supervisor of the PDF engine service.
+
+It runs inside the pinned engine image (standard library only) and knows one thing: how to run one engine child per
+request, with a wall-clock deadline, and how to end that child. It is the child's parent and keeps its handle under the
+run token, so a child is ended by the token and by the pid and start time recorded at spawn, never by a search.
+
+HTTP interface (internal network only, no published port):
+  GET    /healthz
+  POST   /runs?token=T&job=J&source=en&target=uk&startup=360&per_page=15&max_pages=400   body: the PDF bytes
+         202 {"state": "running"} | 429 when every slot is taken | 400 without a token
+  GET    /runs/T          {"state": "running"|"done"|"failed", "code": ..., "pages": N, "pid": N}
+  GET    /runs/T/output   the translated PDF of a done run
+  DELETE /runs/T          ends the child of the run (if still alive) and removes its files
+
+The command it runs comes from the environment of the service (nothing here knows PDF):
+  PDF_ENGINE_COMMAND   JSON array; "{input}", "{outdir}", "{source}", "{target}" are replaced
+  PDF_INSPECT_COMMAND  JSON array; "{input}" is replaced; prints {"pages", "corrupt", "encrypted", "has_text"}
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+WORK_DIR = os.environ.get("PDF_WORK_DIR", "/work")
+MAX_RUNS = int(os.environ.get("PDF_MAX_RUNS", "1"))
+MAX_BODY = int(os.environ.get("PDF_MAX_BODY_BYTES", str(64 * 1024 * 1024)))
+LISTEN = os.environ.get("PDF_LISTEN", "0.0.0.0:8090")
+TOKEN_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+
+ENGINE_COMMAND = json.loads(os.environ.get("PDF_ENGINE_COMMAND", "null") or "null")
+INSPECT_COMMAND = json.loads(os.environ.get("PDF_INSPECT_COMMAND", "null") or "null")
+
+
+def refuse_to_start():
+    """A configuration without an explicit translator setting does not start (the engine would use a hosted one)."""
+    if not ENGINE_COMMAND or not isinstance(ENGINE_COMMAND, list):
+        sys.exit("PDF_ENGINE_COMMAND is not set: refusing to start")
+    joined = " ".join(ENGINE_COMMAND)
+    if "--clitranslator" not in joined:
+        sys.exit("PDF_ENGINE_COMMAND selects no translator: refusing to start")
+    if not INSPECT_COMMAND:
+        sys.exit("PDF_INSPECT_COMMAND is not set: refusing to start")
+
+
+def proc_start_time(pid):
+    """The start time of a process in clock ticks since boot (field 22 of /proc/<pid>/stat), or None."""
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as handle:
+            data = handle.read().decode("utf-8", "replace")
+        return int(data[data.rindex(")") + 2:].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+class Run:
+    def __init__(self, token, job):
+        self.token = token
+        self.job = job
+        self.state = "running"
+        self.code = None
+        self.pages = None
+        self.pid = None
+        self.start_time = None
+        self.process = None
+        self.dir = os.path.join(WORK_DIR, token)
+        self.output = None
+        self.aborted = False
+        self.lock = threading.RLock()
+        self.created = time.time()
+
+    def view(self):
+        return {"state": self.state, "code": self.code, "pages": self.pages, "pid": self.pid}
+
+
+RUNS = {}
+RUNS_LOCK = threading.Lock()
+SLOTS = threading.Semaphore(MAX_RUNS)
+
+
+def end_child(run):
+    """Ends the child of a run by its handle, only while the pid still has the start time recorded at spawn."""
+    with run.lock:
+        process = run.process
+        if process is None or process.poll() is not None:
+            return "gone"
+        if proc_start_time(run.pid) != run.start_time:
+            return "lost"  # the pid belongs to another process now: kill nothing
+        run.aborted = True
+        try:
+            os.killpg(run.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        return "killed"
+
+
+def finish(run, state, code=None):
+    with run.lock:
+        if run.state == "running":
+            run.state = state
+            run.code = code
+
+
+def inspect_pdf(path):
+    command = [part.replace("{input}", path) for part in INSPECT_COMMAND]
+    try:
+        done = subprocess.run(command, capture_output=True, timeout=120)
+        return json.loads(done.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
+    except Exception:  # an inspector that fails or prints nothing is a file it could not read
+        return {"corrupt": True, "pages": 0, "encrypted": False, "has_text": False}
+
+
+def work(run, params):
+    try:
+        os.makedirs(run.dir, exist_ok=True)
+        source = os.path.join(run.dir, "input.pdf")
+        outdir = os.path.join(run.dir, "out")
+        os.makedirs(outdir, exist_ok=True)
+        with open(source, "wb") as handle:
+            handle.write(params["body"])
+        info = inspect_pdf(source)
+        if info.get("encrypted"):
+            return finish(run, "failed", "pdf_encrypted")
+        if info.get("corrupt"):
+            return finish(run, "failed", "pdf_corrupt")
+        pages = int(info.get("pages") or 0)
+        run.pages = pages
+        if pages < 1:
+            return finish(run, "failed", "pdf_corrupt")
+        if pages > params["max_pages"]:
+            return finish(run, "failed", "pdf_too_many_pages")
+        if not info.get("has_text"):
+            return finish(run, "failed", "pdf_scanned")
+        deadline = params["startup"] + pages * params["per_page"]
+        command = [
+            part.replace("{input}", source).replace("{outdir}", outdir)
+            .replace("{source}", params["source"]).replace("{target}", params["target"])
+            for part in ENGINE_COMMAND
+        ]
+        env = dict(os.environ)
+        env["PDF_RUN_TOKEN"] = run.token
+        with run.lock:
+            if run.aborted:
+                return finish(run, "failed", "pdf_engine_aborted")
+            process = subprocess.Popen(
+                command, env=env, cwd=run.dir, start_new_session=True,
+                stdout=open(os.path.join(run.dir, "engine.log"), "wb"), stderr=subprocess.STDOUT)
+            run.process = process
+            run.pid = process.pid
+            run.start_time = proc_start_time(process.pid)
+        try:
+            process.wait(timeout=deadline)
+        except subprocess.TimeoutExpired:
+            end_child(run)
+            process.wait()
+            return finish(run, "failed", "pdf_engine_timeout")
+        if run.aborted:
+            return finish(run, "failed", "pdf_engine_aborted")
+        # The exit code is not the result: the engine exits 0 on every failure. Only the output file counts.
+        outputs = sorted(name for name in os.listdir(outdir) if name.endswith(".pdf") and ".dual." not in name)
+        if not outputs:
+            return finish(run, "failed", "pdf_engine_failed")
+        produced = os.path.join(outdir, outputs[0])
+        check = inspect_pdf(produced)
+        if check.get("corrupt") or int(check.get("pages") or 0) != pages:
+            return finish(run, "failed", "pdf_output_invalid")
+        run.output = produced
+        finish(run, "done")
+    except Exception as error:  # nothing may leave a run in `running` with no child
+        sys.stderr.write("run %s failed: %r\n" % (run.token, error))
+        finish(run, "failed", "pdf_engine_failed")
+    finally:
+        SLOTS.release()
+
+
+def reap_old(max_age=3600):
+    """Runs nobody collected (a worker that died after the run finished) are removed after an hour."""
+    with RUNS_LOCK:
+        old = [run.token for run in RUNS.values() if run.state != "running" and time.time() - run.created > max_age]
+    for token in old:
+        remove(token)
+
+
+def reap_job(job, keep):
+    """A new run of a job ends the child of every earlier run of the same job (an earlier attempt of the item)."""
+    with RUNS_LOCK:
+        others = [run for run in RUNS.values() if run.job == job and run.token != keep]
+    for run in others:
+        remove(run.token)
+
+
+def remove(token):
+    with RUNS_LOCK:
+        run = RUNS.pop(token, None)
+    if run is None:
+        return False
+    end_child(run)
+    shutil.rmtree(run.dir, ignore_errors=True)
+    return True
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, status, body=b"", content_type="application/json"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def token_of(self, path):
+        parts = path.strip("/").split("/")
+        return parts[1] if len(parts) >= 2 and parts[0] == "runs" else None
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/healthz":
+            return self.send(200, {"status": "ok"})
+        token = self.token_of(url.path)
+        run = RUNS.get(token) if token else None
+        if run is None:
+            return self.send(404, {"error": "unknown run"})
+        if url.path.endswith("/output"):
+            if run.state != "done" or run.output is None:
+                return self.send(409, {"error": "no output"})
+            with open(run.output, "rb") as handle:
+                return self.send(200, handle.read(), "application/pdf")
+        return self.send(200, run.view())
+
+    def do_DELETE(self):
+        token = self.token_of(urlparse(self.path).path)
+        if not token or not remove(token):
+            return self.send(404, {"error": "unknown run"})
+        return self.send(200, {"state": "removed"})
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        if url.path != "/runs":
+            return self.send(404, {"error": "not found"})
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        token = query.get("token", "")
+        if not token or not set(token) <= TOKEN_CHARS or len(token) > 80:
+            return self.send(400, {"error": "a run needs a token"})
+        job = query.get("job", "")
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > MAX_BODY:
+            return self.send(400, {"error": "bad body size"})
+        body = self.rfile.read(length)
+        with RUNS_LOCK:
+            known = RUNS.get(token)
+        if known is not None:
+            return self.send(202, known.view())  # the same request again: the same run
+        reap_old()
+        reap_job(job, token)
+        if not SLOTS.acquire(blocking=False):
+            return self.send(429, {"error": "every slot is taken"})
+        run = Run(token, job)
+        with RUNS_LOCK:
+            RUNS[token] = run
+        params = {
+            "body": body,
+            "source": query.get("source", "en"),
+            "target": query.get("target", "uk"),
+            "startup": float(query.get("startup", "360")),
+            "per_page": float(query.get("per_page", "15")),
+            "max_pages": int(query.get("max_pages", "400")),
+        }
+        threading.Thread(target=work, args=(run, params), daemon=True).start()
+        return self.send(202, run.view())
+
+
+def main():
+    refuse_to_start()
+    # The work directory is cleared at start: when the container restarts, its children died with it.
+    shutil.rmtree(WORK_DIR, ignore_errors=True)
+    os.makedirs(WORK_DIR, exist_ok=True)
+    host, port = LISTEN.rsplit(":", 1)
+    server = ThreadingHTTPServer((host, int(port)), Handler)
+    server.daemon_threads = True
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

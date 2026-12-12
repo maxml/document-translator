@@ -1,2 +1,68 @@
-# Empty on purpose: the ticket that adds the PDF engine fills this fragment.
-services: {}
+# The PDF engine (pdf2zh-next 2.10.2 with BabelDOC 0.7.1, ADR 0023) runs unmodified in its own container, started from
+# the pinned image. The supervisor under services/pdf-engine/supervisor is mounted read-only; nothing here builds an
+# image and nothing reads vendor/pdf-engine, so a clone without submodules starts the same stack.
+#
+# The service sits on `pdf-internal` only. That network is internal (no gateway, no route out), and its only other
+# member is the worker, which answers the engine's translator calls (the bridge) and sends it the runs. The Docker
+# socket is mounted nowhere. The image runs as root inside the container, because its baked-in model and font cache
+# is owned by root and unreadable to another user; every capability is dropped, the root file system is read-only
+# and the two writable places are volumes of the service's own.
+services:
+  pdf-engine:
+    image: awwaawwa/pdfmathtranslate-next@sha256:d7ff3755f8ae93a7d42a655ce228722990dbdddd5eaff7ea86ee8a3fb80bf453
+    restart: unless-stopped
+    entrypoint: ['python', '/supervisor/supervisor.py']
+    command: []
+    networks:
+      pdf-internal:
+        aliases: [pdf-engine]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: ${PDF_ENGINE_PIDS_LIMIT:-512}
+    mem_limit: ${PDF_ENGINE_MEMORY_LIMIT:-4g}
+    tmpfs:
+      - /tmp
+    volumes:
+      - ../services/pdf-engine/supervisor:/supervisor:ro
+      - pdf_work:/work
+      - pdf_cache:/root/.cache
+    environment:
+      PDF_LISTEN: 0.0.0.0:8090
+      PDF_WORK_DIR: /work
+      PDF_MAX_RUNS: '1'
+      PDF_BRIDGE_URL: ${PDF_BRIDGE_URL:-http://pdf-bridge:8091}
+      HOME: /root
+      # Every translator setting is explicit: the engine would otherwise send text to a hosted service. The engine's
+      # own cache is ignored, its glossary extraction (a model feature) is off, and the translator timeout is the
+      # value of the deadlines module.
+      PDF_ENGINE_COMMAND: >-
+        ["pdf2zh_next","--clitranslator","--clitranslator-command","python /supervisor/translate_cmd.py",
+        "--clitranslator-timeout","${PDF_TRANSLATOR_TIMEOUT_S:-300}","--lang-in","{source}","--lang-out","{target}",
+        "--no-auto-extract-glossary","--ignore-cache","--no-dual","--qps","8","--output","{outdir}","{input}"]
+      PDF_INSPECT_COMMAND: '["python","/supervisor/inspect_pdf.py","{input}"]'
+    labels:
+      health.probe: 'http://pdf-engine:8090/healthz'
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8090/healthz", timeout=3)'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+volumes:
+  pdf_work:
+  pdf_cache:
+
+# Internal on purpose: Docker gives it no gateway, so there is no route out. The worker has a fixed address on it so
+# that the bridge listens on this network alone and not on the default one.
+networks:
+  pdf-internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.88.88.0/24

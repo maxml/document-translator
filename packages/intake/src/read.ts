@@ -26,7 +26,7 @@ export interface JobOutput {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // File name extension by format id; a format without an entry is named `.txt`.
-const EXTENSIONS: Readonly<Record<string, string>> = { markdown: 'md' };
+const EXTENSIONS: Readonly<Record<string, string>> = { markdown: 'md', pdf: 'pdf' };
 
 interface JobRow {
   job_id: string;
