@@ -76,7 +76,7 @@ export async function getJobStatus(
   return client.$transaction(
     async (tx) => {
       const job = await tx.job.findFirst({
-        where: { id: jobId, accountId },
+        where: { id: jobId },
         select: { state: true, errorCode: true, improvedBlocks: true, lowConfidence: true, lowConfidenceCount: true },
       });
       if (job === null) return null;
