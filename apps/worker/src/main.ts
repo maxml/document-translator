@@ -5,6 +5,7 @@ import type { HandlerEntry, Queue } from '@document-translator/queue';
 import { workerHandlers } from './generated/handlers';
 import { workerStartupHooks } from './generated/startup-hooks';
 import { startRuntime } from './runtime';
+import { registerTranslateStages } from '@document-translator/translate';
 import { setTranslateDeps } from './translate/context';
 import { buildTranslateDeps } from './translate/deps';
 
@@ -62,7 +63,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     // The real translation handlers need their dependencies before the first fetch; a caller that passes its own
     // handlers has no use for them.
     if (options.handlers === undefined) {
-      setTranslateDeps(await buildTranslateDeps({ db, queue, deadlines, env: process.env }));
+      setTranslateDeps(registerTranslateStages(await buildTranslateDeps({ db, queue, deadlines, env: process.env })));
     }
     await queue.start({ work: false });
     runtime = startRuntime({ queue, db, handlers, deadlines });

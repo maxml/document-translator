@@ -21,8 +21,13 @@ export interface Claim {
   key: string;
 }
 
+/**
+ * `waited` is true on a hit that was reached after the lookup waited on another caller's claim (or found the entry
+ * written while it claimed); it is absent on a hit that was there at once. The two are told apart at the one place
+ * that builds the result, so a caller can record that the answer came from a call it shared.
+ */
 export type LookupResult =
-  | { status: 'hit'; text: string }
+  | { status: 'hit'; text: string; waited?: true }
   | { status: 'claimed'; claim: Claim; text: string };
 
 export interface Memo {
@@ -122,10 +127,11 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
     const { lead, core, trail } = splitBoundary(request.text);
     if (core === '') return { status: 'hit', text: request.text };
     const key = memoKey(request);
+    let waited = false;
     for (;;) {
       if (signal?.aborted) throw abortReason(signal);
       const stored = await readHit(db, key);
-      if (stored !== null) return { status: 'hit', text: lead + stored + trail };
+      if (stored !== null) return { status: 'hit', text: lead + stored + trail, ...(waited ? { waited: true as const } : {}) };
       if (signal?.aborted) throw abortReason(signal);
       const claimId = randomUUID();
       const won = await tryClaim(db, {
@@ -141,10 +147,11 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
         const late = await readHit(db, key);
         if (late !== null) {
           await releaseClaim(db, key, claimId);
-          return { status: 'hit', text: lead + late + trail };
+          return { status: 'hit', text: lead + late + trail, waited: true };
         }
         return { status: 'claimed', claim: { id: claimId, key }, text: core };
       }
+      waited = true;
       await wait(key, signal);
     }
   }

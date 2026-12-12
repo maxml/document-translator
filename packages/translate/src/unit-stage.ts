@@ -6,6 +6,7 @@ import type { QueueFencedTx } from './types';
 import type { Claim } from '@document-translator/memo';
 import { acceptUnit } from './accept';
 import { loadDocument, loadJob } from './data';
+import { memoRequestOf } from './request';
 import { UNIT_STAGE } from './stages';
 import type { TextSource, TranslateDeps } from './types';
 
@@ -44,6 +45,10 @@ function assembleOrNull(unit: Unit, answer: string): string | null {
 
 async function writeOutcome(deps: TranslateDeps, held: HeldAttempt, ctx: UnitCtx, outcome: Outcome): Promise<void> {
   await deps.queue.fencedWrite(held, async (tx) => {
+    // The job row is locked first and held to the end of the transaction, the way append_job_event orders its writers.
+    // Everything after this line, the result write and the count, then sees every completion that committed before it,
+    // so the last event of the job always reports done equal to total.
+    await tx.$queryRaw`SELECT id FROM jobs WHERE id = ${ctx.jobId}::uuid FOR UPDATE`;
     if (outcome.inTx) await outcome.inTx(tx);
     await tx.$executeRaw`
       UPDATE units SET result_text = ${outcome.text}, text_source = ${outcome.textSource}::text, flag = ${outcome.flag}::text
@@ -89,17 +94,14 @@ export async function handleUnit(deps: TranslateDeps, held: HeldAttempt, signal:
     return;
   }
 
-  const request = {
-    engineId: deps.identity.engineId, imageDigest: deps.identity.imageDigest, modelVersion: deps.identity.modelVersion,
-    source: ctx.source, target: ctx.target, format: 'text', glossary: 'no-hint', text: unit.engineText,
-  };
+  const request = memoRequestOf(deps, unit, { source: ctx.source, target: ctx.target });
   const found = await deps.memo.lookupOrClaim(request, { itemId: held.itemId, retryCount: held.retryCount }, { signal });
 
   if (found.status === 'hit') {
     const text = assembleOrNull(unit, found.text);
     await writeOutcome(deps, held, ctx, text === null
       ? keptSource(unit)
-      : { text, textSource: 'memo', flag: null });
+      : { text, textSource: found.waited === true ? 'shared_call' : 'memo', flag: null });
     return;
   }
 
