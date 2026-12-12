@@ -164,8 +164,16 @@ export async function forgetOtherAccounts(accountId: string): Promise<void> {
   }
 }
 
+// Counts the wipes of this store in this page. Work that started before a wipe and would write after it (a job
+// remembered in the background while the person signs out) compares the count and writes nothing.
+let wipes = 0;
+export function storeEpoch(): number {
+  return wipes;
+}
+
 /** Signing out leaves nothing of the account on this browser. */
 export async function forgetEverything(): Promise<void> {
+  wipes += 1;
   const database = await open();
   if (database === undefined) return;
   try {

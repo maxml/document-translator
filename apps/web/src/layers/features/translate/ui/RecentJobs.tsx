@@ -11,7 +11,9 @@ function Row({ job }: { job: RememberedJob }) {
   const status = useQuery({
     queryKey: ['recent-job', job.accountId, job.id],
     queryFn: ({ signal }) => getJob(job.id, signal),
-    retry: false,
+    // A refusal that says the job is not this account's is final; a failure to get an answer is tried again a few
+    // times, so one hiccup does not leave the link out until a reload.
+    retry: (count, error) => !(isApiError(error) && error.status === 404) && count < 3,
     refetchOnWindowFocus: false,
   });
   const gone = status.isError && isApiError(status.error) && status.error.status === 404;

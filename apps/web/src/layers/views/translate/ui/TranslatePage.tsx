@@ -6,7 +6,7 @@ import { Stack, Text } from '@document-translator/ui';
 import { RequireSession, useSession } from '@/layers/features/auth';
 import { RecentJobs, TranslateForm } from '@/layers/features/translate';
 import { verifiedOwner } from '@/layers/shared/api';
-import { forgetOtherAccounts, paths, rememberJob, rememberLanguages } from '@/layers/shared/lib';
+import { forgetOtherAccounts, paths, rememberJob, rememberLanguages, storeEpoch } from '@/layers/shared/lib';
 import { AppFrame } from '@/layers/widgets/app-frame';
 
 const OWNER_TRIES = 4;
@@ -14,9 +14,11 @@ const OWNER_PAUSE_MS = 1000;
 
 /** Remembers the job under the account the API proves owns it, trying again when the proof itself could not be had. */
 async function rememberWhenOwned(id: string, request: { fileName: string; sourceLanguage: string; targetLanguage: string }) {
+  const epoch = storeEpoch();
   for (let attempt = 1; attempt <= OWNER_TRIES; attempt += 1) {
     const owner = await verifiedOwner(id);
-    if (owner === null) return;
+    // The store was wiped (signed out) while the proof was on its way: writing now would bring the file name back.
+    if (owner === null || storeEpoch() !== epoch) return;
     if (owner !== undefined) {
       await rememberJob({ id, accountId: owner, ...request, createdAt: Date.now() });
       return;
@@ -27,7 +29,7 @@ async function rememberWhenOwned(id: string, request: { fileName: string; source
 
 function Translator() {
   const router = useRouter();
-  const { session, confirmed } = useSession();
+  const { session, confirmed, checkFailed } = useSession();
   const accountId = session.status === 'signed-in' ? session.accountId : undefined;
   // A session can end without a sign out; whoever signs in next must not inherit the previous person's list. Only an
   // answer that no check is waiting to replace may delete anything: a cached one may be another person's, and a
@@ -56,7 +58,7 @@ function Translator() {
           void rememberWhenOwned(id, request);
         }}
       />
-      {accountId === undefined ? null : <RecentJobs accountId={accountId} />}
+      {accountId === undefined || checkFailed ? null : <RecentJobs accountId={accountId} />}
     </Stack>
   );
 }

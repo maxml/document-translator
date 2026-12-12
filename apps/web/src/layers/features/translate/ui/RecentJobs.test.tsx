@@ -52,6 +52,20 @@ describe('the list of recent translations', () => {
     expect(forgetJob).not.toHaveBeenCalled();
   });
 
+  it('one failure to get an answer does not leave the link out: the row asks again and shows the file when it is answered', async () => {
+    let asked = 0;
+    server.use(
+      http.get(`${API}/jobs/:id`, ({ params }) => {
+        asked += 1;
+        return asked === 1 ? problem('intake_unavailable', 503) : HttpResponse.json(jobStatus({ id: String(params.id), state: 'succeeded' }));
+      }),
+    );
+    reads.set('a', Promise.resolve([row('j1', 'a', 'late-answer.md')]));
+    renderWithClient(<RecentJobs accountId="a" />);
+    expect(await screen.findByText('late-answer.md', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(forgetJob).not.toHaveBeenCalled();
+  });
+
   it('shows only rows of the account it was asked for, even if the store hands back more', async () => {
     server.use(http.get(`${API}/jobs/:id`, ({ params }) => HttpResponse.json(jobStatus({ id: String(params.id), state: 'succeeded' }))));
     reads.set('b', Promise.resolve([row('j1', 'a', 'of-a.md'), row('j2', 'b', 'of-b.md')]));
