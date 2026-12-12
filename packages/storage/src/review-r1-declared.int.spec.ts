@@ -32,6 +32,10 @@ describe('review r1: a declared size that is not a non-negative integer cannot s
       }
       expect(error).toBeDefined();
       expect(error).toBeInstanceOf(lib().StorageError);
+      // pulls stays 0 for a source that was pushed and ended before the put, even when the put consumes it;
+      // the bytes still buffered in the source are what shows that it was never read.
+      expect(source.readableLength).toBe(5000);
+      expect(error.code).not.toBe('storage_write_failed');
       expect(source.pulls).toBe(0);
       expect(await store.stat(key)).toBeNull();
       expect(await filesNamed(root, key.value)).toEqual([]);
