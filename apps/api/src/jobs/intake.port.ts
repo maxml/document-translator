@@ -69,6 +69,8 @@ export interface RecentJob {
   targetLanguage: string;
   sourceLanguage: string | null;
   errorCode: string | null;
+  /** How many blocks of a finished translation stayed in the source language. */
+  lowConfidenceCount: number;
   createdAt: Date;
 }
 
