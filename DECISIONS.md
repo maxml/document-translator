@@ -361,7 +361,7 @@ The accepted trade-offs are:
 
 ### The web interface follows a job by its id and holds no session of its own
 
-A person registers or signs in, picks a file, optionally names the source language, names the target language and presses Translate. The form creates the job (`POST /jobs`, multipart, languages in the query, an `Idempotency-Key`) and moves to `/en/jobs/<id>`. That page is the whole state of the job on screen: it asks `GET /jobs/:id` every 1.5 seconds until the state is final, so a reload, a shared link or a second tab shows the same progress. Nothing about the job is kept in the browser.
+A person registers or signs in, picks a file, names the source language, names the target language and presses Translate (the source is required while the API does not detect it and answers `source_language_required`). The form creates the job (`POST /jobs`, multipart, languages in the query, an `Idempotency-Key`) and moves to `/en/jobs/<id>`. That page is the whole state of the job on screen: it asks `GET /jobs/:id` every 1.5 seconds until the state is final, so a reload, a shared link or a second tab shows the same progress. The server is the only record of a job. The browser keeps, in IndexedDB and never in localStorage, a short list of the translations it started (id, file name, languages, per account) and the last language pair, so the start page can offer a job in flight again and the form is pre-filled; signing out clears both. No token and no file content is stored.
 
 The session is the API's httpOnly cookie. The page never sees a token: it sends the cookie along (`credentials: include`) and asks `GET /auth/me` to learn who is signed in. A page that needs a session sends a signed out visitor to sign in and brings them back afterwards; the `next` value is followed only when it is a path of this application. The browser needs the API origin at run time, so it reads it once from the web server's `/config` route, which the compose stack fills from `PUBLIC_API_URL`; that origin must be the one the API lists in `CORS_ORIGIN` and `USER_APP_ORIGIN`.
 
@@ -378,8 +378,8 @@ The accepted trade-offs are:
 - The API has no event stream, so progress is polling only. The stage and part fields, the flagged blocks and the improvement and glossary routes of the ticket are not shown, because the API does not serve them yet. The result shows the source language and whether it was given or detected, the improved block count and the low confidence warning.
 - A YouTube link, the Markdown preview, the navigation, job panel and form field slots and the upgrade button of the ticket are not built.
 - The screens are composed in `apps/web` from the interface package, not as screen components in `packages/ui/src/screens`, and there is no screen inventory, so the inventory checks of the ticket do not apply.
-- The download is fetched by the page and saved from a blob, so a refusal of the output route is shown as a message. The browser cannot read `Content-Disposition` across origins unless the API exposes it, so the saved name is built from the job id and the content type until the API does.
-- The Playwright specs against the compose stack are not written; the flows are covered against a mocked API in Vitest.
+- The download is fetched by the page and saved from a blob, so a refusal of the output route is shown as a message. The API now exposes `Content-Disposition` to the web origin, so the saved name is the one the API gives; the job id and content type name it only when the header is missing. The same change lets the browser send the sign out `DELETE` across origins, which the API's CORS list refused before.
+- The Playwright specs (`apps/web/e2e/translator.spec.ts`) run against a running stack (the real API and worker, the engine stand-in, a throwaway database) given by environment variables; they are not wired into CI or the compose stack.
 
 ### Accounts, sessions and the administrator role
 

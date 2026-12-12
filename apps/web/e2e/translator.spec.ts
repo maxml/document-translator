@@ -135,8 +135,10 @@ test('happy path: register, upload Markdown, watch progress, download the transl
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.md$/);
   const text = readFileSync((await file.path()) as string, 'utf8');
-  expect(text).toContain('# [stand-in uk ук] Hello');
-  expect(text).toContain('- [stand-in uk ук] two');
+  // The stand-in marks a translation with the target's own short name, here the two letters U+0443 U+043A.
+  const native = String.fromCharCode(0x443, 0x43a);
+  expect(text).toContain(`# [stand-in uk ${native}] Hello`);
+  expect(text).toContain(`- [stand-in uk ${native}] two`);
 
   // The pointer to the job lives in IndexedDB of this browser, not in localStorage.
   await page.getByRole('link', { name: 'New translation' }).click();
@@ -210,7 +212,7 @@ test('the form names what is missing before it calls the API', async ({ page }) 
 });
 
 test('a reload in the middle of a job brings the progress back and the job finishes', async ({ page }) => {
-  await slowEngine(15_000);
+  await slowEngine(8000);
   await register(page);
   await submit(page, markdown('reload.md'));
   await expect(page).toHaveURL(/\/en\/jobs\//);
@@ -232,7 +234,7 @@ test('a reload in the middle of a job brings the progress back and the job finis
 });
 
 test('closing the page in the middle of a job and coming back through the list finds the job', async ({ page }) => {
-  await slowEngine(15_000);
+  await slowEngine(8000);
   await register(page);
   await submit(page, markdown('comeback.md'));
   await expect(page.getByRole('progressbar')).toBeVisible();
