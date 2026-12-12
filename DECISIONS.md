@@ -247,6 +247,30 @@ The price table in `packages/llm/src/prices.ts` holds the provider's published s
 
 The default cap per document, `LLM_JOB_CAP_MICROS`, is 263375 micro-dollars. The number is a project choice, not a sourced figure: 125 calls per document, each at the worst case that the bound above gives for a prompt of about 4000 tokens (16000 bytes of prompt text) with 1000 output tokens, which is 16064 x 0.10 + 1000 x 0.50 = 2106.4, rounded up to 2107 micro-dollars per call, and 125 x 2107 = 263375. The cost report can set another value through the environment.
 
+### Translation units
+
+The package `packages/units` turns a document into an ordered list of units, one engine request each. `splitDocument(document, { maxChars? })` reads text only through `translatableBlocks`, so code blocks never reach a unit. A block whose engine text fits is one unit and is never cut. A longer block is cut after a sentence end (a terminator, optional closing quotes or brackets, then whitespace), a sentence longer than the limit at a word boundary, and text with no space at a grapheme boundary that never falls inside a run of digits. A protected span is never cut. Units do not overlap: the texts of a block's units concatenate to the block text, and a spec checks this on generated documents with every block kind, blocks far over the limit, text without punctuation, scripts without spaces and timed captions.
+
+The hard maximum is the setting `UNIT_MAX_CHARS` in `packages/config/src/slices/units.ts`, default 150 as recorded in ADR 0019 (the brief's figure of about 300 is not the recorded value). It is measured on the text sent to the engine, in UTF-16 units, so a long URL kept out of the engine text does not count against it. `createUnit` is the only way to get a `Unit` and refuses an engine text over the configured maximum, whatever size the caller asked for; `splitDocument` refuses a size above it.
+
+Protected spans are replaced in the engine text by a placeholder (`U+27E6`, a number, `U+27E7`), with the marks repeated when the plain text already contains the mark. `unit.assemble(answer)` puts the spans back exactly and the source whitespace around the answer, and refuses an answer that lost, repeated or invented a placeholder, so the caller can retry or keep the source. A unit with nothing but placeholders reports `needsEngine: false`. A timed block cut into parts divides its interval across the parts in proportion to their source length, in order, adding up to the original.
+
+Not done, on purpose: grouping small adjacent blocks into one unit (the ticket's default). One engine answer would have to be split back into blocks, which the engine does not support reliably, so each unit belongs to exactly one block and the output is placed without searching for seams. Unit ids are the content hash of block id, offsets, size setting and text, so the same document and settings give the same ids.
+
+### Internal document structure
+
+The package `packages/document-model` holds the one shape every format converts into: `Document { meta, blocks }` and `Block { id, kind, text, timing?, locator, protectedSpans, translatable, translations }`. It has no dependency on a format library, the database client or NestJS (a spec reads its imports and manifest to prove it). The block kinds are `heading`, `paragraph`, `list_item`, `table_cell`, `code`, `caption_segment` and `other`.
+
+`createDocument` is the only way to get a `Document`: the class constructor needs a module-private token, and `fromJSON` and `fromRows` both end in `createDocument`. It refuses duplicate block ids, an unknown kind, a missing or null locator, timing that ends before it starts or a timed block that starts before the preceding timed block, a protected span outside the text, and a locator that is not plain JSON. Everything it returns is deep frozen and does not alias the caller's objects.
+
+The source text of a block never changes. `attachTranslation(document, blockId, language, text)` returns a new document with the translation set for that language, keeps the other languages, and is refused for a block that is not translatable. `translatableBlocks` is the only source of text for translation and leaves out `code` blocks; the constructor sets `translatable` from the kind, so a translation cannot be built onto a code block either.
+
+Block ids are the first 32 hex characters of SHA-256 over the length-prefixed position path and source text (`deriveBlockId`), the default the ticket named: the same bytes give the same ids and an edited block gets a new id. The adapter chooses the position path; it must be unique per block.
+
+Inline code and link targets stay inside the paragraph's text. The adapter marks them as `protectedSpans` (UTF-16 offsets, sorted, not overlapping) and the invariant check of DT-058 verifies they survived; they are not blocks of their own. `meta.adapter` and every `locator` are opaque JSON that only the producing adapter reads, which is how the output keeps the user's structure.
+
+Storage: the migration `20261211140000_document_core` adds `documents.meta` and, on `blocks`, `block_key` (the block id; `blocks.id` stays a database uuid), `locator`, `timing`, `protected_spans` and `translations`, with a unique `(document_id, block_key)`, a kind check and a check that a code block holds no translation. The package maps to and from rows in `toRows` and `fromRows` and runs no SQL itself. The reader test stores documents through the application role and loads them in a separate process.
+
 ### The translation engine runs unmodified, baked with its models, behind one adapter
 
 The engine image is pinned by digest in the compose file and in the Dockerfile, and `services/translate-engine/verify.sh` fails when either file uses a tag, when the two digests differ, or when `models.lock` no longer matches the seal recorded in the Dockerfile. The language models (English, Ukrainian, German, both directions between English and each) are downloaded at build time and each file is compared with the checksum in `models.lock`; a mismatch fails the build. The container then starts with no route out: `services/translate-engine/offline-start.sh` starts it on an internal network, waits for health and translates a sentence.
@@ -270,6 +294,16 @@ A claim is one row with a lease counted by the database clock from the moment it
 `store` runs in the fenced transaction of the queue. The ledger does not export its fence check, so `store` asks the ledger's public `reserve` with an input that is rejected before any query: a transaction that is not fenced is refused with `not_fenced`, any other answer means it is fenced. The same function refuses a transaction that is not READ COMMITTED with `isolation_not_supported`.
 
 The error catalogue of the package (`memoMessages`, each code with a message and a next step) lives in the package and is not exported from its index; the shared catalogue of the shared-types package does not list these codes yet.
+
+### Format port and the Markdown adapter
+
+A file format is one directory under `packages/formats/src/adapters/<id>/` whose `index.ts` exports `adapter`, a `FormatAdapter { id, detect, toDocument, fromDocument, exportsTo }`. The generated barrel (`format-adapters` convention, `tools/gen/barrels.config.formats.json`) finds it; the registry detects by file name or MIME type and refuses an unknown file with `unsupported_type` and the list of accepted ids. The caller surface is two functions: `readDocument({ bytes, name })` and `writeDocument(document, { language })`. The conformance suite is exported (`runConformanceSuite`) for the next adapters.
+
+The Markdown adapter is a line-based reader written for this package, with no Markdown library: a library parses to a tree and prints it back normalised, which cannot give the same bytes back. The reader keeps everything that is not translatable text in `meta.adapter.gaps` (the bytes between blocks) and each block's margins in its locator (`lead`, `trail`, per-line prefixes for quote markers and indentation). Writing joins gaps, margins and either the source text or the translation, so an untouched document is byte-identical and a translated one differs only in translatable text.
+
+The model has one untranslatable kind, `code`, so front matter, fenced and indented code, HTML blocks, comments and link definitions are blocks of kind `code`; constructs outside the supported set stay in gaps as literal text. Inline code, link targets, autolinks, bare URLs, inline HTML and footnote references are protected spans inside the block text. A translation is made safe for its place on write: a heading or table cell stays on one line, a `|` in a cell is escaped, extra lines of a quoted paragraph get the quote marker.
+
+The file is untrusted: 10 MiB size cap, block quote nesting cap of 100, a 20 s time cap checked while parsing, a NUL byte refused as `binary_in_text`, invalid UTF-8 refused as `invalid_utf8` (fatal decoder, never replacement characters). The reader is iterative and every inline search is bounded or remembered, so deep nesting and many links stay linear. Known gaps against full CommonMark: an empty list item (a marker with no text) is read as a paragraph, and a list continuation line is attached to the paragraph above it rather than parsed as a nested block.
 
 ### Accounts, sessions and the administrator role
 
@@ -310,6 +344,20 @@ Test runner. The package tests with Jest and the swc transform like the other pa
 The entry gate of DT-002 does not exist yet. Until it does, the files of this ticket (62 text files of `packages/ui`, `docs/design`, `docs/research` and the sample-paths fragment) were searched for every term of the deny list with a literal, case-insensitive substring search, and for machine paths: 0 matches. The font files are binary and were not searched; their names and the package they came from are recorded in `packages/ui/fonts/LICENSE` and here (`@fontsource/montserrat` 5.3.1).
 
 The lockfile gained the `packages/ui` importer, which the new workspace package needs. It is outside the paths this ticket owns and is its own commit.
+
+### Accepted translation check
+
+The package `packages/accepted-translation` is the one door through which a translated text reaches a block. `acceptTranslation({ block, language, sourceLanguage, text })` returns an `AcceptedTranslation` or a rejection; the class constructor needs a module-private token, so the function is the only producer, and a rejection's `retry(text)` calls the same function against the same block. `attachAccepted(document, accepted)` is the only way a stage writes the text into the document model; it refuses a block whose source text differs from the one the check compared. The package imports only the document model and the config package (a spec reads its imports).
+
+The check compares, as multisets and so independent of order, the numbers, unit symbols, identifiers (a name with a digit, a version, snake case), URLs and addresses, code spans, placeholders and tags, the stretches the adapter marked as protected spans, and the Markdown structure markers (heading level, list and quote markers, table pipes and separator row, fences, `**`, `__`, `~~`, link and image syntax). An empty answer, the source copied back and an answer in the wrong script are refused, and so is a length outside the ratio bounds. Every refusal carries a reason code and a `{message, next_step}` pair, and lists per class what is missing and what was added.
+
+Numbers are read by the convention of each side's language from one table (English `.` decimal and `,` thousands, Ukrainian `,` decimal and space thousands, German `,` decimal and `.` thousands) and compared by value; a source number copied unchanged into the target is accepted; a pair with a language outside the table compares numbers as written. Unit symbols must survive as symbols; spelled forms are not recognised, so `km` answered as the Ukrainian word for kilometre is refused. This is the default of the ticket and stays until the quality run says it rejects many good translations.
+
+Length ratio: the thresholds are absolute, floor 0.6 and ceiling 1.6, judged only for an input of at least 40 characters, with an empty answer refused at any size. They are working values and marked unverified in the config slice `packages/config/src/slices/translate.ts`, the only place that defines them (with the low-confidence share, 0.2). The record 0019 proposes fractions of a per-pair reference ratio, but says the method to establish that reference is not measured, so this ticket keeps the absolute bounds of the research report. The ratio only catches fragments and runaway repetition that keep every digit; the digits check is the main guard (176 of 183 failing rows of the sweep).
+
+Known limits, kept visible in the specs: a spurious word between kept digits (`NIST AI 100- 1`) passes, and a word added next to a kept number (`port 3000 seconds`) passes.
+
+`attachTranslation` of the document model still takes any string. Stages must attach through `attachAccepted`; closing the model's own entry point belongs to a change of that package.
 
 ### Plans and the limits of an account
 

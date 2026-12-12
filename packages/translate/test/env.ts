@@ -1,0 +1,103 @@
+import { Readable } from 'node:stream';
+import { setupQueueEnv, teardownQueueEnv, enqueueIn, itemRows, sleep } from '../../queue/test/queue-helpers';
+import type { QueueEnv } from '../../queue/test/queue-helpers';
+import { insertJobAt } from '../../db/test/helpers/rows';
+import { createMemo } from '../../memo/src';
+import { createEngineAdapter } from '../../engine/src/adapter';
+import { startStubEngine, DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM } from '../../engine/src/testing/stub-engine';
+import type { StubEngine } from '../../engine/src/testing/stub-engine';
+import { createFileStore, newStorageKey } from '../../storage/src';
+import type { FileStore } from '../../storage/src';
+import { makeRoot, removeRoots, roomyOptions } from '../../storage/testing';
+import { handleFinalize, handlePrepare, handleUnit } from '../src';
+import type { TranslateDeps } from '../src';
+
+export interface TranslateEnv extends QueueEnv {
+  stub: StubEngine;
+  store: FileStore;
+  deps: TranslateDeps;
+  memoApp: any;
+}
+
+/** A Cyrillic word the stub puts in front of every answer, so the check sees a translated text. */
+export const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
+
+export const IDENTITY = { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate 1.10.0' };
+
+export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}): Promise<TranslateEnv> {
+  const base = await setupQueueEnv({
+    deadlineEnv: { MEMO_CLAIM_LEASE_S: '3', ENGINE_TIMEOUT_S: '1', ENGINE_RETRIES: '0', ENGINE_BACKOFF_S: '0.5' },
+  });
+  const stub = await startStubEngine();
+  const engine = createEngineAdapter({
+    baseUrl: stub.url, imageDigest: DEFAULT_DIGEST, modelsChecksum: DEFAULT_MODELS_CHECKSUM,
+    timeoutMs: 1000, retries: 0,
+  });
+  const memo = createMemo({ db: base.app, leaseMs: 3000, pollIntervalMs: 100 });
+  stub.on('POST /translate', (request: any) => {
+    const q = String((request.body as any).q);
+    return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q + ' 99' : q) } };
+  });
+  const store = await createFileStore(roomyOptions(await makeRoot()));
+  const deps: TranslateDeps = {
+    db: base.app, queue: base.queue, memo, engine, store, deadlines: base.deadlines, identity: IDENTITY,
+    capMicros: 1_000_000, lowConfidenceShare: 0.2, ...over,
+  };
+  return { ...base, stub, store, deps, memoApp: base.app };
+}
+
+export async function teardownTranslateEnv(env: TranslateEnv | undefined): Promise<void> {
+  if (!env) return;
+  await env.stub.close();
+  await removeRoots();
+  await teardownQueueEnv(env);
+}
+
+/** A queued job whose input file is in the store, and its prepare item. */
+export async function submitJob(env: TranslateEnv, markdown: string, over: Record<string, unknown> = {}): Promise<string> {
+  const jobId = await insertJobAt(env.admin, 'queued', over);
+  const key = newStorageKey();
+  await env.store.put(key, Readable.from([Buffer.from(markdown, 'utf8')]));
+  await enqueueIn(env, { kind: 'prepare', data: { jobId, inputKey: key.value, fileName: 'README.md', bytes: markdown.length } });
+  return jobId;
+}
+
+const RUN = { prepare: handlePrepare, finalize: handleFinalize } as const;
+
+/** Fetches every waiting item of a kind and runs the handler on each, one after the other. Returns how many ran. */
+export async function drain(env: TranslateEnv, kind: 'prepare' | 'unit' | 'finalize', deps = env.deps): Promise<number> {
+  let n = 0;
+  for (;;) {
+    const held = await env.queue.fetch(kind);
+    if (held === null) return n;
+    n++;
+    if (kind === 'unit') await handleUnit(deps, held, new AbortController().signal);
+    else await RUN[kind](deps, held);
+  }
+}
+
+/** The whole job: prepare, every unit, finalize. */
+export async function runJob(env: TranslateEnv): Promise<void> {
+  await drain(env, 'prepare');
+  await drain(env, 'unit');
+  await drain(env, 'finalize');
+}
+
+export async function ledgerOf(env: TranslateEnv, jobId: string): Promise<{ reserved: number; settled: number; settledOk: number }> {
+  const r = await env.admin.query(
+    "SELECT count(*) FILTER (WHERE event='reserved')::int AS reserved, count(*) FILTER (WHERE event='settled')::int AS settled, count(*) FILTER (WHERE event='settled' AND status='success')::int AS ok FROM ledger_events WHERE job_id=$1",
+    [jobId]);
+  return { reserved: r.rows[0].reserved, settled: r.rows[0].settled, settledOk: r.rows[0].ok };
+}
+
+export async function outputOf(env: TranslateEnv, jobId: string): Promise<string | null> {
+  const r = await env.admin.query('SELECT output_key FROM documents WHERE job_id=$1', [jobId]);
+  const key = r.rows[0]?.output_key;
+  if (!key) return null;
+  const { storageKey } = require('../../storage/src');
+  const chunks: Buffer[] = [];
+  for await (const c of await env.store.get(storageKey(key))) chunks.push(Buffer.from(c));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export { itemRows, sleep };

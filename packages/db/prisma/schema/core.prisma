@@ -29,6 +29,8 @@ model Document {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   jobId         String   @unique(map: "documents_job_id_key") @map("job_id") @db.Uuid
   unitsComplete Boolean  @default(false) @map("units_complete")
+  outputKey     String?  @map("output_key")
+  meta          Json     @default("{}")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade, map: "documents_job_id_fkey")
   blocks        Block[]
@@ -44,9 +46,15 @@ model Block {
   position   Int
   kind       String
   sourceText String   @map("source_text")
+  blockKey   String   @default(dbgenerated("(gen_random_uuid())::text")) @map("block_key")
+  locator    Json     @default("{}")
+  timing     Json?
+  protectedSpans Json @default("[]") @map("protected_spans")
+  translations   Json @default("{}")
   document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade, map: "blocks_document_id_fkey")
 
   @@unique([documentId, position], map: "blocks_document_id_position_key")
+  @@unique([documentId, blockKey], map: "blocks_document_id_block_key_key")
   @@map("blocks")
 }
 
@@ -60,6 +68,8 @@ model Unit {
   deliveryCount Int      @default(0) @map("delivery_count")
   deadReason    String?  @map("dead_reason")
   textSource    String?  @map("text_source")
+  resultText    String?  @map("result_text")
+  flag          String?
   document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade, map: "units_document_id_fkey")
 
   @@unique([documentId, position], map: "units_document_id_position_key")
