@@ -1,14 +1,19 @@
 // chrF: character n-gram F-score (Popovic 2015), the one translation quality number this repository reports.
 // Character n-grams of order 1 to 6 with whitespace removed, beta 2 (recall counts twice as much as precision),
 // no word n-grams. The corpus score adds the n-gram counts of all documents first and divides once, so a long
-// document weighs more than a short one. This is our own implementation of the published definition; it has not
-// been compared with sacrebleu on this machine, so treat the third digit as untested.
+// document weighs more than a short one. This is our own implementation of the published definition. It was compared
+// with sacrebleu 2.6.0 (default chrF settings, a throwaway Python environment) on the saved golden-set rows: corpus
+// score 59.24 there against 59.2 here, every per-document score and the copy baseline equal to one decimal. The
+// two differ in the third decimal because sacrebleu smooths an order with no match by a tiny epsilon. The tests pin
+// two such values.
 
 export const MAX_ORDER = 6;
 export const BETA = 2;
 
 function grams(text, order) {
-  const chars = [...text.replace(/\s+/g, '')];
+  // NFC first: the same Ukrainian letter must not score differently because one side was decomposed (for example
+  // a letter with a breve written as base letter plus combining mark). Whitespace is removed as sacrebleu does.
+  const chars = [...text.normalize('NFC').replace(/\s+/g, '')];
   const counts = new Map();
   for (let i = 0; i + order <= chars.length; i++) {
     const g = chars.slice(i, i + order).join('');

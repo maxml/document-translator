@@ -11,14 +11,19 @@
 //                   polls the job, downloads the output, and reads the ledger for the job. It measures the product.
 // --target engine   calls the translation engine alone, block by block, with no queue, no protected spans and no
 //                   ledger. It measures the raw engine on a crude splitter, and cost is reported as not measured.
-// Nothing here calls the OpenAI API. Whether the improvement stage ran is read from the ledger and printed; with
-// --expect the command fails when the observation differs.
+// Nothing here calls the OpenAI API. Whether a stage besides the engine ran is read from the ledger and printed; with
+// --expect the command fails when the observation differs, and also when no ledger was read.
+// Exit codes: 0 ran and every document succeeded; 1 a document failed (or the command could not run); 2 usage;
+// 3 the --expect check failed or could not be made; 4 the output scores no higher than the untranslated input.
+// A second run on the same stack is served from the engine memo, which is shared by all accounts: it shows jobs with
+// no ledger row, and the cost per document is then withheld. Measure cost on a stack whose memo is empty.
 import { execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { ledgerSql } from './ledger-sql.mjs';
 import { formatSummary, summarize } from './summary.mjs';
 
 const run = promisify(execFile);
@@ -100,7 +105,7 @@ async function measureEngine(items, args) {
     } catch (error) {
       state = `failed: ${error.message}`;
     }
-    rows.push({ name: item.name, state, latencyMs: Math.round(performance.now() - started), hypothesis, reference: item.reference, jobId: null, ledger: null });
+    rows.push({ name: item.name, state, latencyMs: Math.round(performance.now() - started), hypothesis, reference: item.reference, source: item.source, jobId: null, ledger: null });
   }
   return {
     rows,
@@ -145,36 +150,25 @@ async function translateThroughApi(apiUrl, cookie, item, args) {
   const { id } = await created.json();
   const deadline = started + Number(args['timeout-s'] ?? 600) * 1000;
   let state = 'queued';
+  let lowConfidenceCount;
   while (!TERMINAL.has(state)) {
     if (performance.now() > deadline) return { id, state: 'timed_out', latencyMs: Math.round(performance.now() - started), hypothesis: '' };
     await new Promise((r) => setTimeout(r, Number(args['poll-ms'] ?? 250)));
     const polled = await fetch(new URL(`/jobs/${id}`, apiUrl), { headers: { cookie } });
     if (polled.status !== 200) throw new Error(`status answered ${polled.status}`);
-    state = (await polled.json()).state;
+    const body = await polled.json();
+    state = body.state;
+    lowConfidenceCount = typeof body.low_confidence_count === 'number' ? body.low_confidence_count : undefined;
   }
   const latencyMs = Math.round(performance.now() - started);
-  if (state !== 'succeeded') return { id, state, latencyMs, hypothesis: '' };
+  if (state !== 'succeeded') return { id, state, latencyMs, hypothesis: '', lowConfidenceCount };
   const output = await fetch(new URL(`/jobs/${id}/output`, apiUrl), { headers: { cookie } });
   if (output.status !== 200) throw new Error(`output answered ${output.status}`);
-  return { id, state, latencyMs, hypothesis: await output.text() };
+  return { id, state, latencyMs, hypothesis: await output.text(), lowConfidenceCount };
 }
 
-// The ledger SQL is the one in packages/ledger/src/reader.ts (readJobLedger), per stage, over the settled and
-// reserved rows of one job. It is repeated here because this command has no Prisma client; the numbers are the
-// ledger's own stored costs, nothing is priced here.
-function ledgerSql(jobId) {
-  if (!/^[0-9a-f-]{36}$/.test(jobId)) throw new Error('job id is not a uuid');
-  return `
-    SELECT r.stage,
-      COUNT(*), COALESCE(SUM(s.tokens_in), 0), COALESCE(SUM(s.tokens_out), 0), COALESCE(SUM(s.cost_micros), 0),
-      COUNT(*) FILTER (WHERE s.event = 'settled' AND s.cost_micros IS NULL),
-      COUNT(*) FILTER (WHERE s.id IS NULL),
-      COALESCE(SUM(r.estimated_cost_micros) FILTER (WHERE s.id IS NULL), 0)
-    FROM ledger_events AS r
-    LEFT JOIN ledger_events AS s ON s.job_id = r.job_id AND s.subject_id = r.subject_id AND s.turn_index = r.turn_index
-      AND s.stage = r.stage AND s.attempt = r.attempt AND s.event = 'settled'
-    WHERE r.job_id = '${jobId}'::uuid AND r.event = 'reserved'
-    GROUP BY r.stage ORDER BY r.stage`;
+function ledgerConfigured(args) {
+  return typeof args['ledger-container'] === 'string' || typeof args['ledger-url'] === 'string';
 }
 
 async function readLedger(args, jobId) {
@@ -213,22 +207,32 @@ async function measureApi(items, args) {
   const cookie = await signIn(args['api-url']);
   const rows = [];
   for (const item of items) {
-    const result = await translateThroughApi(args['api-url'], cookie, item, args);
+    // One document that errors out is a failed row, not the end of the run: the rows already measured are kept.
+    const started = performance.now();
+    let result;
+    try {
+      result = await translateThroughApi(args['api-url'], cookie, item, args);
+    } catch (error) {
+      result = { id: null, state: `error: ${error.message}`, latencyMs: Math.round(performance.now() - started), hypothesis: '' };
+    }
     rows.push({
       name: item.name,
       state: result.state,
       latencyMs: result.latencyMs,
       hypothesis: result.hypothesis,
       reference: item.reference,
+      source: item.source,
       jobId: result.id,
-      ledger: await readLedger(args, result.id),
+      lowConfidenceCount: result.lowConfidenceCount,
+      // A job that was never created has no ledger rows; the read is still "done" so the other rows stay measurable.
+      ledger: result.id === null ? (ledgerConfigured(args) ? { stages: [] } : null) : await readLedger(args, result.id),
     });
   }
   return {
     rows,
     meta: {
-      path: 'through the stack public API (POST /jobs, poll GET /jobs/:id, GET /jobs/:id/output)',
-      latencyDefinition: `client clock from the upload request to the first poll that shows a terminal state (poll every ${args['poll-ms'] ?? 250} ms, so up to that much is added)`,
+      path: 'through the stack public API (POST /jobs, poll GET /jobs/:id, GET /jobs/:id/output), documents one after another, one account',
+      latencyDefinition: `client clock from the upload request to the first poll that shows a terminal state (poll every ${args['poll-ms'] ?? 250} ms, so up to that much is added); one document at a time, so it holds no queueing under load, and a block already in the shared memo costs no engine time`,
     },
   };
 }
@@ -241,6 +245,9 @@ async function main() {
   let meta;
   if (typeof args.from === 'string') {
     ({ rows, meta } = JSON.parse(await readFile(join(args.from, 'rows.json'), 'utf8')));
+    // Rows saved before the copy baseline existed carry no source text; it is the golden input of the same name.
+    const golden = new Map((await loadGolden()).map((g) => [g.name, g.source]));
+    for (const r of rows) if (typeof r.source !== 'string' && golden.has(r.name)) r.source = golden.get(r.name);
   } else if (args.target === 'api' && typeof args['api-url'] === 'string') {
     ({ rows, meta } = await measureApi(await loadGolden(), args));
   } else if (args.target === 'engine' && typeof args['engine-url'] === 'string') {
@@ -259,8 +266,19 @@ async function main() {
   }
   console.log(formatSummary(summary));
   const ran = summary.improvement_stage.startsWith('ran');
+  const observed = summary.improvement_stage.startsWith('not measured') ? null : ran;
+  if (args.expect !== undefined && args.expect !== 'engine' && args.expect !== 'improved') {
+    console.error('--expect takes engine or improved');
+    process.exit(2);
+  }
+  // An expectation that could not be checked is a failure, never a pass: "engine only" must not be green on a run
+  // that read no ledger.
+  if (args.expect !== undefined && observed === null) {
+    console.error(`expected ${args.expect}, but the run read no ledger, so this cannot be confirmed`);
+    process.exit(3);
+  }
   if (args.expect === 'engine' && ran) {
-    console.error('expected engine only, but the ledger shows improve-stage calls');
+    console.error(`expected engine only, but the ledger shows: ${summary.improvement_stage}`);
     process.exit(3);
   }
   if (args.expect === 'improved' && !ran) {
@@ -268,6 +286,10 @@ async function main() {
     process.exit(3);
   }
   if (summary.failed > 0) process.exit(1);
+  if (summary.quality.above_copy_baseline === false) {
+    console.error('the translation scores no higher than the untranslated input: the output is not a translation');
+    process.exit(4);
+  }
 }
 
 main().catch((error) => {

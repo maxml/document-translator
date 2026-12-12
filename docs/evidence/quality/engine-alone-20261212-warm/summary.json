@@ -4,10 +4,14 @@
   "documents": 7,
   "succeeded": 7,
   "failed": 0,
+  "failures": {},
   "quality": {
-    "measure": "chrF, corpus level, character 1 to 6 grams, beta 2, against the reference translation",
+    "measure": "chrF, corpus level, character 1 to 6 grams, NFC, beta 2, against the reference translation",
     "score": 59.2,
-    "sample_size": 7
+    "sample_size": 7,
+    "copy_baseline": 8.1,
+    "above_copy_baseline": true,
+    "low_confidence_blocks": null
   },
   "latency_ms": {
     "p50": 1653,

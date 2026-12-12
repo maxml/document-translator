@@ -7,7 +7,8 @@
       "hypothesis": "# Планування технічного обслуговування\n\nНомер для читання буде закритий з 14 січня по 18 січня 2027 року, коли ми замінимо старі полки. За цей час не можуть бути запозичені або повернені книжки.\n\nБудь ласка, поверніть всі запозичені книжки 13 січня. Книги, які повернулися в кінці під час закриття, не будуть дрібними.\n\nЗ 19 січня о 9:00 до 18:00.\n",
       "reference": "# Планові роботи\n\nЧитальна зала буде зачинена з 14 по 18 січня 2027 року, поки ми замінюємо старі полиці. У цей час книги не можна ні брати, ні повертати.\n\nБудь ласка, поверніть усі взяті книги до 13 січня. За книги, повернуті із запізненням під час закриття, штраф не стягуватиметься.\n\nЗала знову відкриється 19 січня о 9:00.\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "# Planned maintenance\n\nThe reading room will be closed from 14 January to 18 January 2027 while we replace the old shelves. During this time no books can be borrowed or returned.\n\nPlease return all borrowed books by 13 January. Books returned late during the closure will not be fined.\n\nThe room reopens on 19 January at 9:00.\n"
     },
     {
       "name": "02-install-guide.md",
@@ -16,7 +17,8 @@
       "hypothesis": "# Встановлення інструменту\n\nІнструмент потребує Node 24 або новіше і близько 200 Мб вільного дискового простору.\n\n1. Завантажити архів з сторінки релізів.\n2. Розпакуйте його в будь-яку папку, яку вам подобається.\n3. Запустіть команду налаштування і почекайте його, щоб закінчити.\n\n```\n./setup --prefix /opt/tool\n```\n\nЯкщо налаштування зупиняється з похибкою `E DISK FULL`, заблокуйте простір і запустіть команду знову. Ваші налаштування зберігаються в `config.toml`, тому нічого не втрачено.\n",
       "reference": "# Встановлення інструмента\n\nДля роботи інструмента потрібні Node 24 або новіша версія і близько 200 МБ вільного місця на диску.\n\n1. Завантажте архів зі сторінки випусків.\n2. Розпакуйте його в будь-яку теку.\n3. Запустіть команду встановлення й дочекайтеся її завершення.\n\n```\n./setup --prefix /opt/tool\n```\n\nЯкщо встановлення зупиниться з помилкою `E_DISK_FULL`, звільніть трохи місця й запустіть команду ще раз. Ваші налаштування зберігаються в `config.toml`, тож нічого не буде втрачено.\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "# Installing the tool\n\nThe tool needs Node 24 or newer and about 200 MB of free disk space.\n\n1. Download the archive from the releases page.\n2. Unpack it into any folder you like.\n3. Run the setup command and wait for it to finish.\n\n```\n./setup --prefix /opt/tool\n```\n\nIf the setup stops with the error `E_DISK_FULL`, free some space and run the command again. Your settings are kept in `config.toml`, so nothing is lost.\n"
     },
     {
       "name": "03-plans-table.md",
@@ -25,7 +27,8 @@
       "hypothesis": "# Плани зберігання\n\nМи пропонуємо три плани. Всі вони включають автоматичні резервні копії.\n\n| Планування | Зберігання | Ціна за місяць |\n| --- | --- | --- |\n| Головна | КСНУМКС МБ | 4 EUR/КВ.М |\n| Стандарти | КСНУМКС МБ | 9 ЄВРО |\n| Великий | 500 ГБ | 29 ЄВРО |\n\nВи можете змінити свій план в будь-який час. Нова ціна діє з наступного місяця.\n",
       "reference": "# Тарифи сховища\n\nМи пропонуємо три тарифи. Усі вони включають автоматичне резервне копіювання.\n\n| Тариф | Сховище | Ціна за місяць |\n| --- | --- | --- |\n| Базовий | 5 GB | 4 EUR |\n| Стандартний | 50 GB | 9 EUR |\n| Великий | 500 GB | 29 EUR |\n\nВи можете змінити тариф у будь-який момент. Нова ціна діє з наступного місяця.\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "# Storage plans\n\nWe offer three plans. All of them include automatic backups.\n\n| Plan | Storage | Price per month |\n| --- | --- | --- |\n| Basic | 5 GB | 4 EUR |\n| Standard | 50 GB | 9 EUR |\n| Large | 500 GB | 29 EUR |\n\nYou can change your plan at any time. The new price applies from the next month.\n"
     },
     {
       "name": "04-release-notes.md",
@@ -34,7 +37,8 @@
       "hypothesis": "# Випуск 2.4.1\n\nЦей реліз фіксує три проблеми, знайдені після версії 2.4.0.\n\n- Кнопка експорту більше 1000 рядків.\n- Дати в списку історії тепер слідувати мовою вашого облікового запису.\n- Паролі до 64 символів приймаються знову.\n\nПереглянути https://example.com/changes/2.4.1 для повного списку. Дякуємо всім, хто заявив про ці проблеми.\n",
       "reference": "# Випуск 2.4.1\n\nЦей випуск виправляє три проблеми, знайдені після версії 2.4.0.\n\n- Кнопка експорту більше не зависає, коли звіт має понад 1000 рядків.\n- Дати в списку історії тепер відповідають мові вашого облікового запису.\n- Паролі довші за 64 символи знову приймаються.\n\nПовний список дивіться на https://example.com/changes/2.4.1. Дякуємо всім, хто повідомив про ці проблеми.\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "# Release 2.4.1\n\nThis release fixes three problems found after version 2.4.0.\n\n- The export button no longer freezes when a report has more than 1000 rows.\n- Dates in the history list now follow the language of your account.\n- Passwords longer than 64 characters are accepted again.\n\nSee https://example.com/changes/2.4.1 for the full list. Thank you to everyone who reported these problems.\n"
     },
     {
       "name": "05-garden-story.md",
@@ -43,7 +47,8 @@
       "hypothesis": "Стара садівниця опинилася до сходу, як він зробив щодня. Він прогулявся повільно по шляху між яблуними деревами і зупинився на воротах.\n\nНіч був холодним, і тонким шаром морозу накривають траву. Він довго дивився на небо і вирішив, що дощ прийде вдень.\n\n\"Щоб забрати останні яблука сьогодні, - сказав він спокійно до собаки, які вже чекали ніг.\n",
       "reference": "Старий садівник устав до сходу сонця, як і щоранку. Він повільно пройшов стежкою між яблунями й зупинився біля хвіртки.\n\nНіч була холодна, і трава вкрилася тонким шаром інею. Він довго дивився на небо й вирішив, що дощ піде по обіді.\n\n— Краще зірвати останні яблука сьогодні, — тихо сказав він собаці, який уже чекав біля його ніг.\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "The old gardener got up before sunrise, as he did every morning. He walked slowly along the path between the apple trees and stopped at the gate.\n\nThe night had been cold, and a thin layer of frost covered the grass. He looked at the sky for a long time and decided that the rain would come in the afternoon.\n\n\"Better to pick the last apples today,\" he said quietly to the dog, who was already waiting by his feet.\n"
     },
     {
       "name": "06-support-email.md",
@@ -52,7 +57,8 @@
       "hypothesis": "Привіт,\n\nДякуємо за підтримку контакту. Ми отримали Ваш запит No 48213 і ми вибачимо, що доставка вашого замовлення було пізно.\n\nМи повертаємо вартість доставки 6.50 EUR на картку. Кошти повинні з'явитися протягом 5 робочих днів.\n\nЯкщо у вас є інші питання, будь ласка, заповніть це повідомлення.\n\nНайкращі переваги,\nКоманда підтримки\n",
       "reference": "Вітаємо,\n\nДякуємо, що звернулися до служби підтримки. Ми отримали ваш запит номер 48213 і просимо вибачення за те, що доставка вашого замовлення запізнилася.\n\nМи повернули вартість доставки в розмірі 6.50 EUR на вашу картку. Гроші мають з'явитися протягом 5 робочих днів.\n\nЯкщо у вас є інші запитання, будь ласка, дайте відповідь на це повідомлення.\n\nЗ повагою,\nСлужба підтримки\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "Hello,\n\nThank you for contacting support. We have received your request number 48213 and we are sorry that the delivery of your order was late.\n\nWe have refunded the shipping cost of 6.50 EUR to your card. The money should appear within 5 working days.\n\nIf you have any other questions, please reply to this message.\n\nBest regards,\nThe support team\n"
     },
     {
       "name": "07-api-note.md",
@@ -61,7 +67,8 @@
       "hypothesis": "# Тарифи\n\nAPI дозволяє 60 запитів на хвилину для кожного ключа. Коли ви надішлемо більше, сервер відповідає статусу `429` і заголовок `Retry-After`.\n\nЗачекайте кількість секунд, що заголовок, перш ніж ви спробуєте знову. Не варто переробляти в щільному петлі, так як кожен відмовлений запит все ще рахує до ліміту.\n\nКлючі для тестового середовища мають нижній ліміт 10 запитів на хвилину.\n",
       "reference": "# Обмеження частоти запитів\n\nAPI дозволяє 60 запитів на хвилину для кожного ключа. Якщо ви надсилаєте більше, сервер відповідає зі статусом `429` і заголовком `Retry-After`.\n\nЗачекайте стільки секунд, скільки вказано в цьому заголовку, перш ніж повторити спробу. Не повторюйте запити в щільному циклі, бо кожен відхилений запит усе одно враховується в ліміті.\n\nКлючі для тестового середовища мають нижчий ліміт: 10 запитів на хвилину.\n",
       "jobId": null,
-      "ledger": null
+      "ledger": null,
+      "source": "# Rate limits\n\nThe API allows 60 requests per minute for each key. When you send more, the server answers with the status `429` and the header `Retry-After`.\n\nWait for the number of seconds in that header before you try again. Do not retry in a tight loop, because every refused request still counts toward the limit.\n\nKeys for the test environment have a lower limit of 10 requests per minute.\n"
     }
   ],
   "meta": {

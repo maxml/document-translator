@@ -147,7 +147,7 @@ A job stops spending when it reaches its cap (`LLM_JOB_CAP_MICROS`), so a runawa
 
 ## 6. Restart after a crash
 
-`docker compose restart` of the worker is safe at any moment. A killed worker's items return to the queue after their expiry plus the supervision interval, writes by a worker that no longer holds an item are refused, and finished units are found again in the engine memo (`translation_memo`). If the database volume is lost, the job rows and files are lost with it: files live on Docker volumes of one host with no backup.
+What the code is built to do, not yet shown by a run of the whole stack (that run has not been completed): a restart of the worker should be safe at any moment. A killed worker's items return to the queue after their expiry plus the supervision interval, writes by a worker that no longer holds an item are refused, and finished units are found again in the engine memo (`translation_memo`). If the database volume is lost, the job rows and files are lost with it: files live on Docker volumes of one host with no backup.
 
 ## 7. Not covered
 
