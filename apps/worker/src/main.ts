@@ -1,8 +1,10 @@
 import { createDbClient } from '@document-translator/db';
+import { assertDeadlines, loadDeadlines } from '@document-translator/config';
 import { createQueue, QueueError } from '@document-translator/queue';
 import type { HandlerEntry, Queue } from '@document-translator/queue';
 import { workerHandlers } from './generated/handlers';
 import { workerStartupHooks } from './generated/startup-hooks';
+import { startRuntime } from './runtime';
 
 export interface StartupHookEntry {
   id: string;
@@ -24,11 +26,17 @@ export interface RunningWorker {
 export async function startWorker(options: StartWorkerOptions): Promise<RunningWorker> {
   const handlers: readonly HandlerEntry[] = options.handlers ?? workerHandlers;
   const hooks: readonly StartupHookEntry[] = options.hooks ?? workerStartupHooks;
+  // Deadline check runs first, errors propagate unchanged
+  const deadlines = loadDeadlines(process.env);
+  const kinds = [...new Set(handlers.map((entry) => entry.module.kind))];
+  assertDeadlines(deadlines, kinds, { pages: 3 });
+  assertDeadlines(deadlines, kinds, { pages: deadlines.base.PAGE_CEILING });
   const db = createDbClient({ url: options.databaseUrl });
   let queue: Queue;
+  let runtime: { stop(): Promise<void> } | undefined;
 
   try {
-    queue = createQueue({ db, databaseUrl: options.databaseUrl, handlers });
+    queue = createQueue({ db, databaseUrl: options.databaseUrl, handlers, deadlines });
   } catch (error) {
     try {
       await db.$disconnect();
@@ -49,8 +57,12 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
         );
       }
     }
-    await queue.start();
+    await queue.start({ work: false });
+    runtime = startRuntime({ queue, db, handlers, deadlines });
   } catch (error) {
+    try {
+      await runtime?.stop();
+    } catch {}
     try {
       await queue.stop();
     } catch {}
@@ -60,9 +72,19 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     throw error;
   }
 
+  const running = runtime;
+  const onTerm = (): void => {
+    void running.stop().then(() => process.exit(0));
+  };
+  process.once('SIGTERM', onTerm);
+
   const stop = async (): Promise<void> => {
     let failed = false;
     let firstError: unknown;
+    process.off('SIGTERM', onTerm);
+    try {
+      await running.stop();
+    } catch {}
     try {
       await queue.stop();
     } catch (error) {

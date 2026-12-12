@@ -7,7 +7,8 @@ import * as entry4 from '../jobs-api';
 import * as entry5 from '../plans';
 import * as entry6 from '../provider';
 import * as entry7 from '../queue';
-import * as entry8 from '../storage';
+import * as entry8 from '../runtime';
+import * as entry9 from '../storage';
 
 export const errorCatalogue = [
   {
@@ -51,8 +52,13 @@ export const errorCatalogue = [
     module: entry7,
   },
   {
+    id: 'runtime',
+    path: 'packages/shared-types/src/errors/runtime.ts',
+    module: entry8,
+  },
+  {
     id: 'storage',
     path: 'packages/shared-types/src/errors/storage.ts',
-    module: entry8,
+    module: entry9,
   },
 ] as const;

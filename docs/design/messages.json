@@ -31,6 +31,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "delivery_limit": {
+      "message": "The item was delivered more times than allowed without completing, so its unit was marked dead.",
+      "next_step": "Submit the document again, and report it if the same document fails again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/runtime.messages.json"
+    },
     "duplicate_kind": {
       "message": "Two handlers export the same item kind, so the worker refuses to start.",
       "next_step": "Rename or remove one of the handlers so that each item kind is exported only once.",
@@ -90,6 +96,18 @@
       "next_step": "Split the file into smaller parts and upload them one by one.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
+    "handler_deadline_exceeded": {
+      "message": "The handler was still running when the deadline for its item kind was reached, so it was cancelled and a failure was counted.",
+      "next_step": "Retry the job, and if this keeps happening, report the document.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/runtime.messages.json"
+    },
+    "handler_failed": {
+      "message": "The handler reported a failure while working on the item.",
+      "next_step": "The item will be tried again after a delay, so no action is needed until the unit is marked dead.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
     "idempotency_conflict": {
       "message": "This request key was already used for a different request.",
@@ -198,6 +216,12 @@
       "next_step": "Open the transaction with READ COMMITTED isolation, or remove the stricter isolation setting.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
+    },
+    "job_deadline_exceeded": {
+      "message": "The job was still running when the deadline stored at acceptance was reached, so it was failed.",
+      "next_step": "Submit the document again or submit a smaller one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
     "job_not_found": {
       "message": "There is no such translation job on this account.",
@@ -378,6 +402,12 @@
       "next_step": "Enqueue all units before the job is finalized, and do not add units to a finished job.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
+    },
+    "unit_dead": {
+      "message": "A unit of the document cannot be finished because its failures reached the maximum or its deliveries reached the cap, so the job was failed.",
+      "next_step": "Read the dead unit's reason in the job status, then submit the document again or report it.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
     "unknown_kind": {
       "message": "An item was enqueued with a kind that no worker handler has registered.",
