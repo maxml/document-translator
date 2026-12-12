@@ -210,6 +210,12 @@ Package: @document-translator/db
 | pg | 8.23.1 | runtime |
 | prisma | 7.10.1 | runtime |
 
+## packages/document-model
+
+Package: @document-translator/document-model
+
+No dependencies.
+
 ## packages/engine
 
 Package: @document-translator/engine
