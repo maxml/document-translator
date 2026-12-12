@@ -9,6 +9,13 @@ import { inputMeta } from './Input/Input.meta.ts';
 import { progressBarMeta } from './ProgressBar/ProgressBar.meta.ts';
 import { selectMeta } from './Select/Select.meta.ts';
 import { tableMeta } from './Table/Table.meta.ts';
+import { formMeta } from './Form/Form.meta.ts';
+import { pageShellMeta } from './PageShell/PageShell.meta.ts';
+import { panelMeta } from './Panel/Panel.meta.ts';
+import { rootDocumentMeta } from './RootDocument/RootDocument.meta.ts';
+import { stackMeta } from './Stack/Stack.meta.ts';
+import { textMeta } from './Text/Text.meta.ts';
+import { textLinkMeta } from './TextLink/TextLink.meta.ts';
 
 export const componentMetas: readonly ComponentMeta[] = [
   alertMeta,
@@ -21,4 +28,11 @@ export const componentMetas: readonly ComponentMeta[] = [
   progressBarMeta,
   selectMeta,
   tableMeta,
+  formMeta,
+  pageShellMeta,
+  panelMeta,
+  rootDocumentMeta,
+  stackMeta,
+  textMeta,
+  textLinkMeta,
 ];

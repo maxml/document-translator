@@ -4,6 +4,7 @@ export * from './errors/storage';
 export * from './errors/translation';
 export * from './errors/jobs-api';
 export * from './error-lookup';
+export * from './error-text';
 export { errorCatalogue } from './errors/generated/catalogue';
 export * from './health';
 export * from './telemetry';

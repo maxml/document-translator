@@ -8,6 +8,9 @@ services:
       PORT: '3000'
       # Server-side calls to the API use the compose network; the browser calls the published API port.
       API_URL: 'http://api:4000'
+      # The origin the browser calls (the page reads it from /config at run time). It must be the origin the API
+      # lists in CORS_ORIGIN and USER_APP_ORIGIN, so the httpOnly session cookie works between the two ports.
+      PUBLIC_API_URL: 'http://localhost:${API_PORT:-4000}'
     ports:
       - '${WEB_PORT:-3000}:3000'
     depends_on:
