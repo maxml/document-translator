@@ -99,7 +99,8 @@ describe('kills and restarts in the middle of a translation', () => {
     expect(atKill!.units.done).toBeGreaterThan(0);
     expect(atKill!.units.done).toBeLessThan(atKill!.units.total);
     const settled = atKill!.units.done;
-    const before = engineRequests().length;
+    // Only this document's requests: counting every request of the run would inflate the allowance for repeats.
+    const before = [...counts(engineRequests(), doc.units).values()].reduce((a, b) => a + b, 0);
     if (wholeStack) kill();
     if (wholeStack) upAll();
     else start('worker');
