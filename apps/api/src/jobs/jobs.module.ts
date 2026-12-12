@@ -30,8 +30,7 @@ import { JOBS_DB, RESULT_STORE } from './tokens';
         return () => {
           const root = process.env.STORAGE_RESULT_ROOT;
           if (!root) throw new Error('STORAGE_RESULT_ROOT is not set');
-          store ??= createFileStore({ root });
-          return store;
+          return (store ??= createFileStore({ root }));
         };
       },
     },

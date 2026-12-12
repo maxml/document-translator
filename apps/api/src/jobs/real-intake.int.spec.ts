@@ -104,7 +104,7 @@ describe('the create route over the real intake package', () => {
 
   async function post(file: { name: string; content: string }, key: string, fields: Record<string, string>) {
     const form = new FormData();
-    form.append('file', new Blob([file.content], { type: 'text/markdown' }), file.name);
+    form.append('file', new Blob([file.content], { type: file.name.endsWith('.md') ? 'text/markdown' : 'application/octet-stream' }), file.name);
     const headers: Record<string, string> = { cookie: `dt_user_session=${cookie}` };
     if (key !== '') headers['idempotency-key'] = key;
     const res = await fetch(`${base}/jobs?${new URLSearchParams(fields).toString()}`, { method: 'POST', headers, body: form });
