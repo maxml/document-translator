@@ -19,6 +19,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
+    "binary_in_text": {
+      "message": "The file is offered as text but contains a NUL byte, so it is binary.",
+      "next_step": "Upload the file in its text form, or export it from the source program as plain text.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "connection_wait_timeout": {
       "message": "No database connection was free within the wait time, so nothing was written.",
       "next_step": "Retry later, and check for connection pool exhaustion or long running transactions.",
@@ -73,11 +79,23 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "input_too_large": {
+      "message": "The file is larger than the size this format is read at.",
+      "next_step": "Split the file into smaller parts and upload them one by one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "invalid_credentials": {
       "message": "The email or the password is wrong.",
       "next_step": "Check the email and the password and try again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "invalid_format_document": {
+      "message": "The document was not written by this format, so it cannot be written back to it.",
+      "next_step": "Write a document with the adapter that read it.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
     },
     "invalid_input": {
       "message": "The request is not valid.",
@@ -97,11 +115,23 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "invalid_utf8": {
+      "message": "The file is not valid UTF-8 text.",
+      "next_step": "Save the file as UTF-8 and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "isolation_not_supported": {
       "message": "The queue needs a transaction with READ COMMITTED isolation.",
       "next_step": "Open the transaction with READ COMMITTED isolation, or remove the stricter isolation setting.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
+    },
+    "nesting_too_deep": {
+      "message": "The file nests blocks deeper than the format reader allows.",
+      "next_step": "Flatten the nesting of the file and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
     },
     "not_a_transaction": {
       "message": "Enqueue needs the caller's open interactive transaction but received the database client.",
@@ -120,6 +150,12 @@
       "next_step": "Open the application from its official address and try again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "parse_timeout": {
+      "message": "Reading the file took longer than the time allowed.",
+      "next_step": "Split the file into smaller parts and upload them one by one.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
     },
     "rate_limited": {
       "message": "Too many attempts. Try again later.",
@@ -162,6 +198,12 @@
       "next_step": "Choose another source or target language.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/engine.messages.json"
+    },
+    "unsupported_type": {
+      "message": "No supported file format matches this file.",
+      "next_step": "Upload a file of one of the accepted types listed in the message.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
     }
   }
 }

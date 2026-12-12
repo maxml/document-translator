@@ -252,6 +252,16 @@ A claim is one row with a lease counted by the database clock from the moment it
 
 The error catalogue of the package (`memoMessages`, each code with a message and a next step) lives in the package and is not exported from its index; the shared catalogue of the shared-types package does not list these codes yet.
 
+### Format port and the Markdown adapter
+
+A file format is one directory under `packages/formats/src/adapters/<id>/` whose `index.ts` exports `adapter`, a `FormatAdapter { id, detect, toDocument, fromDocument, exportsTo }`. The generated barrel (`format-adapters` convention, `tools/gen/barrels.config.formats.json`) finds it; the registry detects by file name or MIME type and refuses an unknown file with `unsupported_type` and the list of accepted ids. The caller surface is two functions: `readDocument({ bytes, name })` and `writeDocument(document, { language })`. The conformance suite is exported (`runConformanceSuite`) for the next adapters.
+
+The Markdown adapter is a line-based reader written for this package, with no Markdown library: a library parses to a tree and prints it back normalised, which cannot give the same bytes back. The reader keeps everything that is not translatable text in `meta.adapter.gaps` (the bytes between blocks) and each block's margins in its locator (`lead`, `trail`, per-line prefixes for quote markers and indentation). Writing joins gaps, margins and either the source text or the translation, so an untouched document is byte-identical and a translated one differs only in translatable text.
+
+The model has one untranslatable kind, `code`, so front matter, fenced and indented code, HTML blocks, comments and link definitions are blocks of kind `code`; constructs outside the supported set stay in gaps as literal text. Inline code, link targets, autolinks, bare URLs, inline HTML and footnote references are protected spans inside the block text. A translation is made safe for its place on write: a heading or table cell stays on one line, a `|` in a cell is escaped, extra lines of a quoted paragraph get the quote marker.
+
+The file is untrusted: 10 MiB size cap, block quote nesting cap of 100, a 20 s time cap checked while parsing, a NUL byte refused as `binary_in_text`, invalid UTF-8 refused as `invalid_utf8` (fatal decoder, never replacement characters). The reader is iterative and every inline search is bounded or remembered, so deep nesting and many links stay linear. Known gaps against full CommonMark: an empty list item (a marker with no text) is read as a paragraph, and a list continuation line is attached to the paragraph above it rather than parsed as a nested block.
+
 ### Accounts, sessions and the administrator role
 
 Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.
