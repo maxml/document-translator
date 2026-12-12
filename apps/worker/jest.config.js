@@ -10,6 +10,11 @@ module.exports = {
   testMatch: ['**/?(*.)+(spec|test).ts'],
   testPathIgnorePatterns: ['/node_modules/', '\\.int\\.spec\\.ts$'],
   moduleFileExtensions: ['ts', 'js', 'json'],
+  // The snapshot of a test run has no workspace links: a package name resolves to its sources.
+  moduleNameMapper: {
+    '^@document-translator/([a-z-]+)/([a-z-]+)$': '<rootDir>/../../packages/$1/src/$2',
+    '^@document-translator/([a-z-]+)$': '<rootDir>/../../packages/$1/src/index.ts',
+  },
   testTimeout: 60000,
   clearMocks: true,
 };

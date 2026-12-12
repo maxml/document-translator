@@ -17,11 +17,13 @@ export interface RegisteredRun {
   asked: Set<string>;
   /** Strings answered with their source text on purpose (a refused translation): by text, so a repeat is not asked again. */
   retained: Set<string>;
+  /** What left the bridge for the engine, by the text it asked for: the only text of the output the run can vouch for. */
+  answers: Map<string, string>;
 }
 
 /** A registry entry with nothing counted yet. */
 export function newRun(base: Pick<RegisteredRun, 'held' | 'jobId' | 'source' | 'target'>): RegisteredRun {
-  return { ...base, unresolved: new Set(), asked: new Set(), retained: new Set() };
+  return { ...base, unresolved: new Set(), asked: new Set(), retained: new Set(), answers: new Map() };
 }
 
 /**

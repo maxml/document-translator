@@ -4,6 +4,8 @@
 // reason code and a {message, next_step}; a rejected text is never stored as a translation.
 export { AcceptedTranslation, acceptTranslation, attachAccepted, isAcceptedTranslation } from './accepted-translation';
 export type { AcceptInput, AcceptResult, Rejection, TokenDifference } from './accepted-translation';
+export { UNCHANGED_SHARE, judgeUnchanged, wordsOf } from './unchanged';
+export type { Piece, UnchangedVerdict } from './unchanged';
 export { judgeLength } from './length-ratio';
 export type { LengthVerdict } from './length-ratio';
 export { loadThresholds, processThresholds, startThresholds } from './config';

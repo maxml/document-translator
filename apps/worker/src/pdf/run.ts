@@ -6,6 +6,7 @@ import type { TranslateDeps } from '@document-translator/translate';
 import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
 import { newRun, runRegistry } from './registry';
+import { judgePdfRun } from './verdict';
 
 // The codes the engine service reports that end the job. Anything else it reports is treated as a failed engine.
 const PERMANENT_CODES = new Set([
@@ -110,6 +111,7 @@ export async function handlePdfRun(
   const entry = newRun({ held, jobId, source: job.sourceLanguage, target: job.targetLanguage });
   runRegistry.add(token, entry);
   let output: Buffer;
+  let keptLines: readonly string[] | null | undefined;
   try {
     // The token is registered before the request: a translator call can arrive as soon as the child starts.
     for (;;) {
@@ -122,6 +124,7 @@ export async function handlePdfRun(
     }
     for (;;) {
       const status = await client.status(token, signal);
+      keptLines = status.kept_lines;
       if (status.state === 'done') break;
       if (status.state === 'failed') {
         const code = status.code ?? 'pdf_engine_failed';
@@ -145,6 +148,9 @@ export async function handlePdfRun(
     throw new Error(`the run left ${entry.unresolved.size} string(s) without a translation (engine failure); the item is retried`);
   }
   if (output.length < 8 || output.subarray(0, 5).toString('latin1') !== '%PDF-') return failJob(deps, held, jobId, 'pdf_output_invalid');
+  // A translator command that died before it recorded its call leaves no trace but its source text in the output.
+  const verdict = judgePdfRun(entry, keptLines, deps.lowConfidenceShare);
+  if (!verdict.result) throw new Error(`${verdict.reason}; the item is retried`);
 
   const key = newStorageKey();
   try {
@@ -158,11 +164,10 @@ export async function handlePdfRun(
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
       try {
-        // Strings kept in the source language on purpose are surfaced, as on the Markdown path.
-        const kept = entry.retained.size;
-        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: kept });
+        // Text that stayed in the source language is surfaced, as on the Markdown path.
+        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: verdict.count });
         await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${documentId}::uuid`;
-        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${entry.asked.size > 0 && kept / entry.asked.size > deps.lowConfidenceShare}, low_confidence_count = ${kept} WHERE id = ${jobId}::uuid`;
+        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${verdict.lowConfidence}, low_confidence_count = ${verdict.count} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
         await deps.queue.complete(tx, held);
