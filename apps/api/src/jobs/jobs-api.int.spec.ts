@@ -135,7 +135,8 @@ describe('the REST API for jobs, started as it ships, against a real database', 
   });
 
   test('another account gets 404 on every job route and the owner still sees the job', async () => {
-    const mine = await newJob(alice);
+    const owner = await s.register();
+    const mine = await newJob(owner);
     for (const [method, path] of [
       ['GET', `/jobs/${mine.jobId}`],
       ['GET', `/jobs/${mine.jobId}/output`],
@@ -145,9 +146,9 @@ describe('the REST API for jobs, started as it ships, against a real database', 
       expect([method, path, res.status]).toEqual([method, path, 404]);
       expect(res.json.code).toBe('job_not_found');
     }
-    expect((await s.http('GET', `/jobs/${mine.jobId}`, { cookie: alice.cookie })).status).toBe(200);
-    expect((await s.http('GET', `/jobs/${randomUUID()}`, { cookie: alice.cookie })).status).toBe(404);
-    expect((await s.http('GET', '/jobs/not-an-id', { cookie: alice.cookie })).status).toBe(404);
+    expect((await s.http('GET', `/jobs/${mine.jobId}`, { cookie: owner.cookie })).status).toBe(200);
+    expect((await s.http('GET', `/jobs/${randomUUID()}`, { cookie: owner.cookie })).status).toBe(404);
+    expect((await s.http('GET', '/jobs/not-an-id', { cookie: owner.cookie })).status).toBe(404);
   });
 
   test('another account cannot create a job from an upload that is not its own', async () => {
@@ -167,18 +168,20 @@ describe('the REST API for jobs, started as it ships, against a real database', 
   });
 
   test('a rendition no one claims is refused by code', async () => {
-    const mine = await newJob(alice);
+    const erin = await s.register();
+    const mine = await newJob(erin);
     await s.intake.finish(mine.jobId, Buffer.from(TRANSLATED), 'x.md');
-    const res = await s.http('GET', `/jobs/${mine.jobId}/output?as=pdf`, { cookie: alice.cookie });
+    const res = await s.http('GET', `/jobs/${mine.jobId}/output?as=pdf`, { cookie: erin.cookie });
     expect(res.status).toBe(422);
     expect(res.json.code).toBe('unsupported_rendition');
     expect(res.json.detail).toContain('pdf');
   });
 
   test('a hostile stored name cannot break the download header', async () => {
-    const mine = await newJob(alice);
+    const frank = await s.register();
+    const mine = await newJob(frank);
     await s.intake.finish(mine.jobId, Buffer.from('x'), '../../etc/pa"ss\r\nX-Evil: 1' + String.fromCodePoint(0x44f) + '.md');
-    const res = await s.http('GET', `/jobs/${mine.jobId}/output`, { cookie: alice.cookie });
+    const res = await s.http('GET', `/jobs/${mine.jobId}/output`, { cookie: frank.cookie });
     expect(res.status).toBe(200);
     const header = res.headers.get('content-disposition')!;
     expect(header).not.toMatch(/[\r\n]/);
