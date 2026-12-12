@@ -16,6 +16,7 @@ module.exports = {
   // The snapshot of a test run has no workspace links: a package name resolves to its sources.
   moduleNameMapper: {
     '^pg-boss$': require.resolve('pg-boss', { paths: [queue] }),
+    '^@document-translator/shared-types/errors/(.*)$': path.resolve(__dirname, '../../../packages/shared-types/src/errors/$1'),
     '^@document-translator/([a-z-]+)/([a-z-]+)$': path.resolve(__dirname, '../../../packages/$1/src/$2'),
     '^@document-translator/([a-z-]+)$': path.resolve(__dirname, '../../../packages/$1/src/index.ts'),
   },
