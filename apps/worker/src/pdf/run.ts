@@ -5,6 +5,7 @@ import { newStorageKey, storageKey } from '@document-translator/storage';
 import type { TranslateDeps } from '@document-translator/translate';
 import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
+import { logPdfRun, runIdOf } from './log';
 import { newRun, runRegistry } from './registry';
 import { judgePdfRun } from './verdict';
 
@@ -110,8 +111,11 @@ export async function handlePdfRun(
   const maxPages = Math.min(base.PAGE_CEILING, limitRows[0]?.pages ?? base.PAGE_CEILING);
   const entry = newRun({ held, jobId, source: job.sourceLanguage, target: job.targetLanguage });
   runRegistry.add(token, entry);
+  const runId = runIdOf(token);
+  const startedAt = Date.now();
+  logPdfRun('pdf_run_started', { jobId, runId, attempt: held.retryCount, pages_limit: maxPages, bytes: bytes.length });
   let output: Buffer;
-  let keptLines: readonly string[] | null | undefined;
+  let keptLines: string[][] | null | undefined;
   try {
     // The token is registered before the request: a translator call can arrive as soon as the child starts.
     for (;;) {
@@ -129,6 +133,7 @@ export async function handlePdfRun(
       if (status.state === 'failed') {
         const code = status.code ?? 'pdf_engine_failed';
         // A run the service ended itself because a newer run of the job replaced it: this delivery is stale.
+        logPdfRun('pdf_run_failed', { jobId, runId, code, seconds: Math.round((Date.now() - startedAt) / 1000), asked: entry.asked.size, kept: entry.retained.size, unresolved: entry.unresolved.size });
         if (code === 'pdf_engine_aborted') throw new RunLostError(token);
         // A string the engine's translator command could not get answered: not a result, and not the document's fault.
         // The item is delivered again, and the memo answers every string already stored.
@@ -145,12 +150,16 @@ export async function handlePdfRun(
   // The engine keeps the source text of a string it got no answer for and still writes a readable PDF. Such a file is
   // not a result: the item is delivered again, and the memo answers every string already stored.
   if (entry.unresolved.size > 0) {
+    logPdfRun('pdf_run_retry', { jobId, runId, reason: 'unresolved_strings', asked: entry.asked.size, unresolved: entry.unresolved.size });
     throw new Error(`the run left ${entry.unresolved.size} string(s) without a translation (engine failure); the item is retried`);
   }
   if (output.length < 8 || output.subarray(0, 5).toString('latin1') !== '%PDF-') return failJob(deps, held, jobId, 'pdf_output_invalid');
   // A translator command that died before it recorded its call leaves no trace but its source text in the output.
   const verdict = judgePdfRun(entry, keptLines, deps.lowConfidenceShare);
-  if (!verdict.result) throw new Error(`${verdict.reason}; the item is retried`);
+  if (!verdict.result) {
+    logPdfRun('pdf_run_retry', { jobId, runId, reason: 'no_string_asked', asked: 0, unresolved: 0 });
+    throw new Error(`${verdict.reason}; the item is retried`);
+  }
 
   const key = newStorageKey();
   try {
@@ -165,7 +174,9 @@ export async function handlePdfRun(
     await deps.queue.fencedWrite(held, async (tx) => {
       try {
         // Text that stayed in the source language is surfaced, as on the Markdown path.
-        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: verdict.count });
+        // The total is stored beside the count it belongs to: the ledger knows no string that came from the memo or that
+        // never reached the bridge. The status of the finished job reads it from here.
+        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: verdict.count, parts_total: verdict.total, parts_answered: verdict.answered });
         await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${documentId}::uuid`;
         await tx.$executeRaw`UPDATE jobs SET low_confidence = ${verdict.lowConfidence}, low_confidence_count = ${verdict.count} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
@@ -176,6 +187,7 @@ export async function handlePdfRun(
         throw error;
       }
     }, { rows: 5 });
+    logPdfRun('pdf_run_ended', { jobId, runId, seconds: Math.round((Date.now() - startedAt) / 1000), bytes: output.length, asked: entry.asked.size, kept: verdict.count, total: verdict.total });
   } catch (error) {
     if (rolledBack || (error as { code?: unknown }).code === 'stale_attempt') {
       await deps.resultStore.delete(key).catch(() => undefined);

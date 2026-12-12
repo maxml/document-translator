@@ -37,7 +37,7 @@ def inspect(path):
     if len(streams) == pages:
         result["text_chars"] = [sum(len(m.group(1)) for m in STRING.finditer(stream)) for stream in streams]
         result["text_pages"] = [bool(STRING.search(stream)) for stream in streams]
-        result["text_lines"] = [[m.group(1).decode("utf-8", "replace") for m in STRING.finditer(stream)] for stream in streams]
+        result["text_lines"] = [[[m.group(1).decode("utf-8", "replace")] for m in STRING.finditer(stream)] for stream in streams]
     return result
 
 

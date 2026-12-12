@@ -31,6 +31,18 @@ export function wordsOf(text: string): string[] {
   return extractTokens(text.normalize('NFKC'), undefined).stripped.match(WORD) ?? [];
 }
 
+/** The words of a text that a translation is expected to change; empty for numbers, marks, code and brand words. */
+export function wordsToTranslate(text: string): string[] {
+  return wordsOf(text).filter((word) => !INNER_CAPITAL.test(word));
+}
+
+const comparable = (text: string): string => wordsOf(text).join(' ').toLowerCase();
+
+/** True when two texts have the same words in the same order; case, numbers and punctuation do not matter. */
+export function sameWords(a: string, b: string): boolean {
+  return comparable(a) === comparable(b);
+}
+
 /** A piece that can be a single name, code word or term: one word, or words that all begin with a capital. */
 function canBeOneName(words: readonly string[]): boolean {
   if (words.length === 1) return CASED.test(words[0]!) || Array.from(words[0]!).length <= 4;
@@ -47,12 +59,11 @@ export function judgeUnchanged(pieces: readonly Piece[]): UnchangedVerdict {
   const unchanged: number[] = [];
   const weights = new Map<string, { letters: number; same: boolean; words: readonly string[] }>();
   pieces.forEach((piece, position) => {
-    const words = wordsOf(piece.source).filter((word) => !INNER_CAPITAL.test(word));
+    const words = wordsToTranslate(piece.source);
     if (words.length === 0) return;
-    const source = wordsOf(piece.source).join(' ').toLowerCase();
-    const same = source === wordsOf(piece.result).join(' ').toLowerCase();
+    const same = sameWords(piece.source, piece.result);
     if (same) unchanged.push(position);
-    weights.set(`${same}:${source}`, { letters: Array.from(words.join('')).length, same, words });
+    weights.set(`${same}:${comparable(piece.source)}`, { letters: Array.from(words.join('')).length, same, words });
   });
   const all = [...weights.values()];
   const kept = all.filter((weight) => weight.same);
