@@ -304,6 +304,24 @@ Package: @document-translator/shared-types
 | typescript | ~6.0.3 | development |
 | zod | ^4.6.7 | runtime |
 
+## packages/storage
+
+Package: @document-translator/storage
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
+| @nestjs/common | ^12.6.3 | runtime |
+| @nestjs/core | ^12.6.3 | runtime |
+| @nestjs/storage | 1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+| reflect-metadata | ^0.2.2 | runtime |
+| typescript | ~6.0.3 | development |
+| yaml | 2.9.1 | development |
+
 ## packages/telemetry
 
 Package: @document-translator/telemetry

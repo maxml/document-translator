@@ -4,6 +4,7 @@ import * as entry1 from '../engine';
 import * as entry2 from '../plans';
 import * as entry3 from '../queue';
 import * as entry4 from '../runtime';
+import * as entry5 from '../storage';
 
 export const errorCatalogue = [
   {
@@ -30,5 +31,10 @@ export const errorCatalogue = [
     id: 'runtime',
     path: 'packages/shared-types/src/errors/runtime.ts',
     module: entry4,
+  },
+  {
+    id: 'storage',
+    path: 'packages/shared-types/src/errors/storage.ts',
+    module: entry5,
   },
 ] as const;
