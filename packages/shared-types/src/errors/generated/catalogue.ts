@@ -2,9 +2,10 @@
 import * as entry0 from '../auth';
 import * as entry1 from '../engine';
 import * as entry2 from '../formats';
-import * as entry3 from '../plans';
-import * as entry4 from '../queue';
-import * as entry5 from '../storage';
+import * as entry3 from '../intake';
+import * as entry4 from '../plans';
+import * as entry5 from '../queue';
+import * as entry6 from '../storage';
 
 export const errorCatalogue = [
   {
@@ -23,18 +24,23 @@ export const errorCatalogue = [
     module: entry2,
   },
   {
+    id: 'intake',
+    path: 'packages/shared-types/src/errors/intake.ts',
+    module: entry3,
+  },
+  {
     id: 'plans',
     path: 'packages/shared-types/src/errors/plans.ts',
-    module: entry3,
+    module: entry4,
   },
   {
     id: 'queue',
     path: 'packages/shared-types/src/errors/queue.ts',
-    module: entry4,
+    module: entry5,
   },
   {
     id: 'storage',
     path: 'packages/shared-types/src/errors/storage.ts',
-    module: entry5,
+    module: entry6,
   },
 ] as const;
