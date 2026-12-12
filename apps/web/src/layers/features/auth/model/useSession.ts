@@ -16,10 +16,14 @@ export function useSession(): { session: SessionState; retry: () => void } {
     queryKey: queryKeys.session.me(),
     queryFn: currentAccount,
     retry: false,
-    staleTime: 30_000,
+    // Never trusted as fresh: another tab may have signed out and in as someone else, so the answer is asked again
+    // whenever a screen mounts or the window regains focus.
+    staleTime: 0,
   });
   let session: SessionState;
-  if (query.isSuccess) {
+  const refused = query.isError && isApiError(query.error) && query.error.status === 401;
+  if (query.data !== undefined && !refused) {
+    // A later check that only failed to get an answer (a blip) does not take the page away from a person who is in.
     session = { status: 'signed-in', accountId: query.data.accountId };
   } else if (query.isError) {
     const error = query.error;

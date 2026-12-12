@@ -205,10 +205,107 @@ test('a language pair the engine does not offer is refused with its own message'
 test('the form names what is missing before it calls the API', async ({ page }) => {
   await register(page);
   await page.getByRole('button', { name: 'Translate', exact: true }).click();
-  await expect(page.getByText('Choose a file to translate.')).toBeVisible();
+  await expect(page.getByText('Choose a document to translate.')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'The form is not complete' })).toBeVisible();
   await expect(page.getByText('Choose the language the document is written in.')).toBeVisible();
   await expect(page.getByText('Choose the language to translate into.')).toBeVisible();
   await shot(page, '11-form-missing');
+});
+
+test('the file input has a name of its own and only the Translate button answers to Translate', async ({ page }) => {
+  await register(page);
+  // Matched as a substring, as a screen reader user's voice command would: one control, the submit button.
+  await expect(page.getByRole('button', { name: /translate/i })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /translate/i })).toHaveText('Translate');
+  await expect(page.getByLabel('Choose a document', { exact: true })).toHaveCount(1);
+  // Keyboard only: the file input takes focus by Tab and shows the focus ring on its drop area.
+  await page.getByLabel('Choose a document', { exact: true }).focus();
+  await expect(page.getByLabel('Choose a document', { exact: true })).toBeFocused();
+});
+
+test('a PDF is taken by the form and sent to the API as a PDF; what the API makes of it is the API\'s answer', async ({ page }) => {
+  await register(page);
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+  // A multipart body streamed by the browser is not readable from the request object, so the page's own fetch is
+  // wrapped to note which file part it sends.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    (window as unknown as { __sent: unknown[] }).__sent = [];
+    window.fetch = (input, init) => {
+      const body = init?.body;
+      if (body instanceof FormData) {
+        const file = body.get('file') as File;
+        (window as unknown as { __sent: unknown[] }).__sent.push({ url: String(input), name: file.name, type: file.type });
+      }
+      return original(input, init);
+    };
+  });
+  await submit(page, { name: 'paper.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent))
+    .toEqual([expect.objectContaining({ name: 'paper.pdf', type: 'application/pdf' })]);
+  // The browser never filters the file out: either a job is made or the API's own refusal is shown, never a blank.
+  await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)').or(page.getByRole('progressbar')).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await shot(page, '18-pdf-sent');
+});
+
+test('pressing Translate twice in a row makes one job', async ({ page }) => {
+  await slowEngine(900);
+  await register(page);
+  await page.locator('input[type="file"]').setInputFiles(markdown('twice.md'));
+  await page.getByLabel('Source language').selectOption('en');
+  await page.getByLabel('Target language').selectOption('uk');
+  await page.getByRole('button', { name: 'Translate', exact: true }).dblclick();
+  await expect(page).toHaveURL(/\/en\/jobs\//);
+  await page.goto('/en');
+  await expect(page.getByRole('link', { name: 'twice.md' })).toHaveCount(1);
+});
+
+test('the list of another account left in this browser is dropped when someone else signs in', async ({ page }) => {
+  await register(page);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open('document-translator-web');
+        request.onsuccess = () => {
+          const transaction = request.result.transaction('jobs', 'readwrite');
+          transaction.objectStore('jobs').put({
+            id: 'left-behind',
+            accountId: 'someone-else',
+            fileName: 'secret-of-someone-else.md',
+            sourceLanguage: 'en',
+            targetLanguage: 'uk',
+            createdAt: Date.now(),
+          });
+          transaction.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Translate a document' })).toBeVisible();
+  await expect(page.getByText('secret-of-someone-else.md')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const request = indexedDB.open('document-translator-web');
+            request.onsuccess = () => {
+              const count = request.result.transaction('jobs').objectStore('jobs').count();
+              count.onsuccess = () => {
+                request.result.close();
+                resolve(count.result);
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(0);
 });
 
 test('a reload in the middle of a job brings the progress back and the job finishes', async ({ page }) => {

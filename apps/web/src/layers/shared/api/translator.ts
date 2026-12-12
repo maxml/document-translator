@@ -103,6 +103,16 @@ function apiBase(): Promise<string> {
   return browserBase;
 }
 
+const STATUS_CODE: Readonly<Record<number, string>> = {
+  401: 'unauthenticated',
+  413: 'upload_too_large',
+  429: 'rate_limited',
+  500: 'internal_error',
+  502: 'intake_unavailable',
+  503: 'intake_unavailable',
+  504: 'intake_unavailable',
+};
+
 async function problemOf(response: Response): Promise<ApiError> {
   let body: Record<string, unknown> = {};
   try {
@@ -113,7 +123,9 @@ async function problemOf(response: Response): Promise<ApiError> {
   }
   const code = typeof body.code === 'string' && body.code !== '' ? body.code : `http_${response.status}`;
   const serverMessage = typeof body.message === 'string' ? body.message : undefined;
-  const known = errorText(code);
+  // An answer with no code of its own (a proxy's page, a framework's bare refusal) is read by its status where the
+  // catalogue has a text for that status; the code stays `http_<status>` so the operator sees what really came back.
+  const known = errorText(code) ?? (body.code === undefined ? errorText(STATUS_CODE[response.status] ?? '') : undefined);
   const retry = Number(response.headers.get('retry-after'));
   const fallbackMessage =
     serverMessage ?? `The service answered with status ${response.status}, which is not one of its own errors.`;

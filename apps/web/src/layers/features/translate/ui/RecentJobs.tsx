@@ -27,16 +27,19 @@ function Row({ job }: { job: RememberedJob }) {
 
 /** The translations this browser started, remembered in IndexedDB, so a job in flight can be found again. */
 export function RecentJobs({ accountId }: { accountId: string }) {
-  const [jobs, setJobs] = useState<RememberedJob[]>([]);
+  // The rows are held with the account they were read for, and shown only for the account that is signed in now:
+  // while the read for a new account is pending, the previous account's rows are never on screen.
+  const [loaded, setLoaded] = useState<{ accountId: string; jobs: RememberedJob[] }>({ accountId, jobs: [] });
   useEffect(() => {
     let live = true;
     void recentJobs(accountId).then((found) => {
-      if (live) setJobs(found);
+      if (live) setLoaded({ accountId, jobs: found.filter((job) => job.accountId === accountId) });
     });
     return () => {
       live = false;
     };
   }, [accountId]);
+  const jobs = loaded.accountId === accountId ? loaded.jobs : [];
   if (jobs.length === 0) return null;
   return (
     <Panel title="Your recent translations">

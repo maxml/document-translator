@@ -69,6 +69,56 @@ describe('NestJS server', () => {
     await app.close();
   });
 
+  it('allows exactly the methods the API has routes for across origins: no PUT and no PATCH', async () => {
+    const app = await buildServer({ database: fakeDatabase, auth: fakeAuth, origins, corsOrigin: '*', logLevel: 'silent' });
+    const res = await app.getHttpAdapter().getInstance().inject({
+      method: 'OPTIONS',
+      url: '/auth/session',
+      headers: { origin: origins.user, 'access-control-request-method': 'DELETE' },
+    });
+    const methods = String(res.headers['access-control-allow-methods']).split(',').map((method) => method.trim()).sort();
+    expect(methods).toEqual(['DELETE', 'GET', 'HEAD', 'POST']);
+    await app.close();
+  });
+
+  it('answers the preflight of an origin that is not listed without any allowance, whatever method it asks for', async () => {
+    const app = await buildServer({ database: fakeDatabase, auth: fakeAuth, origins, corsOrigin: '*', logLevel: 'silent' });
+    for (const method of ['DELETE', 'PUT', 'PATCH', 'POST']) {
+      const res = await app.getHttpAdapter().getInstance().inject({
+        method: 'OPTIONS',
+        url: '/auth/session',
+        headers: { origin: 'https://evil.example', 'access-control-request-method': method },
+      });
+      // The browser needs this header to let a page read the answer; the credentials header alone grants nothing.
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    }
+    await app.close();
+  });
+
+  it.each([
+    ['DELETE', '/auth/session'],
+    ['POST', '/api/users'],
+    ['PUT', '/api/users'],
+    ['PATCH', '/api/users'],
+    ['GET', '/api/users'],
+  ])('%s %s with a live session cookie from an origin that is not the web app is refused and carries no allowance', async (method, url) => {
+    const app = await buildServer({ database: fakeDatabase, auth: fakeAuth, origins, corsOrigin: '*', logLevel: 'silent' });
+    const res = await app.getHttpAdapter().getInstance().inject({
+      method: method as 'GET',
+      url,
+      headers: { ...signedIn, origin: 'https://evil.example' },
+      payload: method === 'GET' ? undefined : { email: 'a@b.co' },
+    });
+    // PUT and PATCH have no route: the point is that none answers 2xx, and none ever sets a CORS allowance.
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    if (method === 'DELETE' || method === 'POST' || method === 'GET') {
+      expect(res.statusCode).toBe(403);
+      expect(res.json().code).toBe('origin_not_allowed');
+    }
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    await app.close();
+  });
+
   it('GET /healthz returns ok when DB ping succeeds', async () => {
     const app = await buildServer({
       database: fakeDatabase,

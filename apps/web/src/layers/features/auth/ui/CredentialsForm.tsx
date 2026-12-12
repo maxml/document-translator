@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
-import { Button, Form, Input, Stack, Text, TextLink } from '@document-translator/ui';
+import { Alert, Button, Form, Input, Stack, Text, TextLink } from '@document-translator/ui';
 import { queryKeys, registerAccount, signIn } from '@/layers/shared/api';
 import { paths, safeNext } from '@/layers/shared/lib';
 import { FailureAlert } from '@/layers/shared/ui';
@@ -81,6 +81,11 @@ export function CredentialsForm({ mode }: { mode: CredentialsMode }) {
           error={missing.password}
           onChange={(event) => setPassword(event.target.value)}
         />
+        {Object.keys(missing).length > 0 ? (
+          <Alert severity="warning" code="form_incomplete" title="The form is not complete">
+            Fix the fields marked below.
+          </Alert>
+        ) : null}
         {submit.isError ? <FailureAlert error={submit.error} /> : null}
         <Button type="submit" loading={submit.isPending}>
           {copy.submit}

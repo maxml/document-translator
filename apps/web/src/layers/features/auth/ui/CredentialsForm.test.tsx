@@ -44,6 +44,8 @@ describe('sign in', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Enter your email address.')).toBeInTheDocument();
     expect(screen.getByText('Enter your password.')).toBeInTheDocument();
+    // A screen reader hears the refusal: it is an alert, not only text beside the fields.
+    expect(screen.getByRole('alert')).toHaveTextContent('The form is not complete');
   });
 
   it.each([

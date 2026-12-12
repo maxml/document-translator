@@ -1,0 +1,43 @@
+import { screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it, vi } from 'vitest';
+import { renderWithClient } from '@/test/utils';
+import { server } from '@/test/msw/server';
+import { API, jobStatus } from '@/test/msw/handlers';
+import type { RememberedJob } from '@/layers/shared/lib';
+import { RecentJobs } from './RecentJobs';
+
+const reads = new Map<string, Promise<RememberedJob[]>>();
+vi.mock('@/layers/shared/lib', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/layers/shared/lib')>()),
+  recentJobs: (accountId: string) => reads.get(accountId) ?? Promise.resolve([]),
+}));
+
+const row = (id: string, accountId: string, fileName: string): RememberedJob => ({
+  id,
+  accountId,
+  fileName,
+  sourceLanguage: 'en',
+  targetLanguage: 'uk',
+  createdAt: 1,
+});
+
+describe('the list of recent translations', () => {
+  it('never shows the rows of the previous account, not even while the read for the new account is pending', async () => {
+    server.use(http.get(`${API}/jobs/:id`, ({ params }) => HttpResponse.json(jobStatus({ id: String(params.id), state: 'succeeded' }))));
+    reads.set('a', Promise.resolve([row('j1', 'a', 'confidential-of-a.md')]));
+    reads.set('b', new Promise(() => undefined));
+    const { rerender } = renderWithClient(<RecentJobs accountId="a" />);
+    expect(await screen.findByText('confidential-of-a.md')).toBeInTheDocument();
+    rerender(<RecentJobs accountId="b" />);
+    expect(screen.queryByText('confidential-of-a.md')).not.toBeInTheDocument();
+  });
+
+  it('shows only rows of the account it was asked for, even if the store hands back more', async () => {
+    server.use(http.get(`${API}/jobs/:id`, ({ params }) => HttpResponse.json(jobStatus({ id: String(params.id), state: 'succeeded' }))));
+    reads.set('b', Promise.resolve([row('j1', 'a', 'of-a.md'), row('j2', 'b', 'of-b.md')]));
+    renderWithClient(<RecentJobs accountId="b" />);
+    expect(await screen.findByText('of-b.md')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('of-a.md')).not.toBeInTheDocument());
+  });
+});

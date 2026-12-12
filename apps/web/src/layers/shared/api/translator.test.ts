@@ -51,11 +51,34 @@ describe('every code of the error catalogue has its own message', () => {
     expect(failure.message).not.toMatch(/something went wrong/i);
   });
 
-  it('an answer that is not JSON at all is named by its status', async () => {
+  it('an answer that is not JSON at all keeps its status as the code and, for a status the catalogue covers, its text', async () => {
     server.use(http.get(`${API}/jobs/j1`, () => new HttpResponse('<html>Bad gateway</html>', { status: 502 })));
     const failure = await failureOf(() => getJob('j1'));
     expect(failure.code).toBe('http_502');
-    expect(failure.message).toContain('502');
+    expect(failure.message).toBe(errorText('intake_unavailable')?.message);
+    expect(failure.nextStep).toBe(errorText('intake_unavailable')?.next_step);
+  });
+
+  it.each([
+    [401, 'unauthenticated'],
+    [413, 'upload_too_large'],
+    [429, 'rate_limited'],
+    [500, 'internal_error'],
+    [503, 'intake_unavailable'],
+    [504, 'intake_unavailable'],
+  ])('a bare %i from a proxy in front of the API reads as %s, not as a generic failure', async (status, code) => {
+    server.use(http.get(`${API}/jobs/j1`, () => new HttpResponse('Payload Too Large', { status })));
+    const failure = await failureOf(() => getJob('j1'));
+    expect(failure.code).toBe(`http_${status}`);
+    expect(failure.message).toBe(errorText(code)?.message);
+    expect(failure.nextStep).toBe(errorText(code)?.next_step);
+  });
+
+  it('a status the catalogue has no text for is named with its number', async () => {
+    server.use(http.get(`${API}/jobs/j1`, () => new HttpResponse('teapot', { status: 418 })));
+    const failure = await failureOf(() => getJob('j1'));
+    expect(failure.code).toBe('http_418');
+    expect(failure.message).toContain('418');
   });
 });
 

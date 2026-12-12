@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Panel, ProgressBar, Stack, Table, Text, TextLink } from '@document-translator/ui';
 import { STATE_LABEL, downloadOutput, failureText, type JobStatus } from '@/layers/shared/api';
 import { paths, saveFile } from '@/layers/shared/lib';
@@ -23,12 +24,26 @@ function languageText(status: JobStatus): string {
   return `${status.source_language} (${origin})`;
 }
 
-function Running({ status }: { status: JobStatus }) {
+// A long document (a PDF of many pages) can run for minutes. After this long on screen the page says so.
+const SLOW_AFTER_MS = 45_000;
+
+function Running({ status, slowAfterMs }: { status: JobStatus; slowAfterMs: number }) {
   const label = STATE_LABEL[status.state] ?? status.state;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), slowAfterMs);
+    return () => clearTimeout(timer);
+  }, [slowAfterMs]);
   return (
     <Stack>
       <ProgressBar label={label} value={status.percent ?? 0} />
       <Text variant="muted">{progressText(status)}</Text>
+      {slow ? (
+        <Text variant="muted">
+          This is taking longer than usual, which is normal for a long document. Your translation keeps running on the
+          server: you can close this page and open it again from your recent translations.
+        </Text>
+      ) : null}
     </Stack>
   );
 }
@@ -97,7 +112,15 @@ function Failed({ status }: { status: JobStatus }) {
   );
 }
 
-export function JobStatusView({ id, intervalMs }: { id: string; intervalMs?: number }) {
+export function JobStatusView({
+  id,
+  intervalMs,
+  slowAfterMs = SLOW_AFTER_MS,
+}: {
+  id: string;
+  intervalMs?: number;
+  slowAfterMs?: number;
+}) {
   const { status, trouble, fatal } = useJobPolling(id, intervalMs);
 
   return (
@@ -137,7 +160,7 @@ export function JobStatusView({ id, intervalMs }: { id: string; intervalMs?: num
             Start a new translation when you are ready.
           </Alert>
         ) : (
-          <Running status={status} />
+          <Running status={status} slowAfterMs={slowAfterMs} />
         )
       ) : null}
     </Panel>

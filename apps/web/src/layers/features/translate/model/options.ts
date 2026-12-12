@@ -10,7 +10,14 @@ export interface AcceptedFormat {
 }
 
 export const ACCEPTED_FORMATS: readonly AcceptedFormat[] = [
-  { id: 'markdown', label: 'Markdown', extensions: ['.md', '.markdown'], mimeTypes: ['text/markdown'] },
+  // The extensions and media types the Markdown and PDF adapters of `packages/formats` recognise by name; the
+  // adapters also accept a PDF by its header, which a file picker cannot filter on.
+  {
+    id: 'markdown',
+    label: 'Markdown',
+    extensions: ['.md', '.markdown', '.mdown', '.mkd'],
+    mimeTypes: ['text/markdown', 'text/x-markdown'],
+  },
   { id: 'pdf', label: 'PDF', extensions: ['.pdf'], mimeTypes: ['application/pdf'] },
 ];
 

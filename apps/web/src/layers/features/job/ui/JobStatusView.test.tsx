@@ -116,6 +116,47 @@ describe('connection loss', () => {
   });
 });
 
+describe('a refusal that passes', () => {
+  it.each([
+    [429, 'rate_limited'],
+    [408, 'request_timeout'],
+  ])('a %i while following the job keeps the progress and carries on when the API answers again', async (status, code) => {
+    const running = job({ state: 'running', percent: 10, units: { done: 1, dead: 0, total: 10 } });
+    script(running, problem(code, status, { headers: { 'retry-after': '1' } }), job({ state: 'succeeded', percent: 100 }));
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    expect(await screen.findByText('1 of 10 parts translated.')).toBeInTheDocument();
+    expect(await screen.findByText('Your translation is ready', undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByText('Start a new translation')).not.toBeInTheDocument();
+  });
+});
+
+describe('a 503 while the database restarts', () => {
+  it('shows the service as unavailable, keeps the progress, offers no sign in, and finishes when it answers again', async () => {
+    script(
+      job({ state: 'running', percent: 10, units: { done: 1, dead: 0, total: 10 } }),
+      problem('intake_unavailable', 503),
+      problem('intake_unavailable', 503),
+      job({ state: 'succeeded', percent: 100 }),
+    );
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    expect(await screen.findByText(errorText('intake_unavailable')?.message ?? '')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Your translation is ready', undefined, { timeout: 4000 })).toBeInTheDocument();
+  });
+});
+
+describe('a job that takes long', () => {
+  it('says so, says the job keeps running on the server, and keeps the progress on screen', async () => {
+    script(job({ state: 'running', percent: 5, units: { done: 0, dead: 0, total: 0 } }));
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} slowAfterMs={150} />);
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+    expect(await screen.findByText(/taking longer than usual/)).toBeInTheDocument();
+    expect(screen.getByText(/keeps running on the server/)).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+});
+
 describe('a job that failed', () => {
   it.each([
     'empty_document',

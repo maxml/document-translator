@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ describe('the translation form', () => {
     acceptJobs(seen);
     renderWithClient(<TranslateForm onCreated={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
-    expect(await screen.findByText('Choose a file to translate.')).toBeInTheDocument();
+    expect(await screen.findByText('Choose a document to translate.')).toBeInTheDocument();
     expect(screen.getByText('Choose the language the document is written in.')).toBeInTheDocument();
     expect(screen.getByText('Choose the language to translate into.')).toBeInTheDocument();
     expect(seen).toHaveLength(0);
@@ -174,5 +174,71 @@ describe('the translation form', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
     await waitFor(() => expect(keys).toHaveLength(2));
     expect(keys[0]).not.toBe(keys[1]);
+  });
+
+  async function fillAndSubmit() {
+    await chooseFile(markdown());
+    await choose('Source language', 'en');
+    await choose('Target language', 'uk');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
+  }
+
+  it('a second press of Translate after the job was made sends nothing, whatever the navigation is doing', async () => {
+    const seen: Seen[] = [];
+    acceptJobs(seen);
+    const created = vi.fn();
+    renderWithClient(<TranslateForm onCreated={created} />);
+    await fillAndSubmit();
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(seen).toHaveLength(1);
+    expect(created).toHaveBeenCalledTimes(1);
+  });
+
+  it('two quick presses while the request is in flight send one request', async () => {
+    const seen: Seen[] = [];
+    acceptJobs(seen);
+    const created = vi.fn();
+    renderWithClient(<TranslateForm onCreated={created} />);
+    await chooseFile(markdown());
+    await choose('Source language', 'en');
+    await choose('Target language', 'uk');
+    // Two submits of the form back to back, as two presses (or a press and Enter) can deliver them.
+    const form = screen.getByRole('form', { name: 'New translation' });
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(seen).toHaveLength(1);
+    expect(created).toHaveBeenCalledTimes(1);
+  });
+
+  it('the file input is named by its own label alone, which never says Translate, so no other control shares the name of the button', () => {
+    renderWithClient(<TranslateForm onCreated={vi.fn()} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    // An exact match: the name is the label's own words, without the hint or the chosen file that follow it.
+    expect(screen.getByLabelText('Choose a document', { exact: true })).toBe(input);
+    expect(screen.queryAllByLabelText(/translate/i, { selector: 'input' })).toHaveLength(0);
+  });
+
+  it('names what is missing in an alert that a screen reader announces', async () => {
+    renderWithClient(<TranslateForm onCreated={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The form is not complete');
+    expect(alert).toHaveTextContent('Choose a document to translate.');
+    // With a file chosen and a language missing, the alert still announces it.
+    await chooseFile(markdown());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fix the fields marked below.');
+  });
+
+  it('a session that ended during the upload offers the way back to sign in and to this page', async () => {
+    server.use(http.post(`${API}/jobs`, () => problem('unauthenticated', 401)));
+    renderWithClient(<TranslateForm onCreated={vi.fn()} />);
+    await fillAndSubmit();
+    const link = await screen.findByRole('link', { name: 'Sign in again' });
+    expect(link).toHaveAttribute('href', '/en/sign-in?next=%2Fen');
   });
 });

@@ -8,6 +8,7 @@ export { paths, safeNext } from './paths';
 export { saveFile } from './save-file';
 export {
   forgetEverything,
+  forgetOtherAccounts,
   recalledLanguages,
   recentJobs,
   rememberJob,

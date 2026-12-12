@@ -128,6 +128,27 @@ export async function recalledLanguages(): Promise<RememberedLanguages | undefin
   }
 }
 
+/**
+ * Keeps the remembered jobs of one account and drops every other account's. A session can end without a sign out (it
+ * expires, or another tab signs out), and the next person to sign in on this browser must not inherit, or leave on
+ * disk, the file names of the one before.
+ */
+export async function forgetOtherAccounts(accountId: string): Promise<void> {
+  const database = await open();
+  if (database === undefined) return;
+  try {
+    const transaction = database.transaction(JOBS, 'readwrite');
+    const store = transaction.objectStore(JOBS);
+    const all = (await read(store.getAll())) as RememberedJob[] | undefined;
+    for (const job of all ?? []) if (job.accountId !== accountId) store.delete(job.id);
+    await settled(transaction);
+  } catch {
+    // Best effort.
+  } finally {
+    database.close();
+  }
+}
+
 /** Signing out leaves nothing of the account on this browser. */
 export async function forgetEverything(): Promise<void> {
   const database = await open();
