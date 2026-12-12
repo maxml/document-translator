@@ -24,10 +24,10 @@ function refusal(name: string, raw: string): string {
 }
 
 describe('a negative, a zero and a non-numeric value are each refused with the variable named', () => {
-  it('knows 46 variables, and each is of exactly one kind', () => {
-    expect(NAMES).toHaveLength(46);
-    expect(SECONDS).toHaveLength(37);
-    expect(new Set([...SECONDS, ...RETRIES, ...INTEGERS]).size).toBe(46);
+  it('knows 47 variables, and each is of exactly one kind', () => {
+    expect(NAMES).toHaveLength(47);
+    expect(SECONDS).toHaveLength(38);
+    expect(new Set([...SECONDS, ...RETRIES, ...INTEGERS]).size).toBe(47);
   });
 
   it('refuses a negative number for every variable, naming it', () => {

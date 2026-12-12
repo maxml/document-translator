@@ -96,7 +96,7 @@ describe('a text is sent only while the engine can still end its work before the
     }
   });
 
-  it('a text whose turn comes after the window is not sent at all, and the call says the engine was too slow', async () => {
+  it('slow reads of the language list and the version do not use up the window of the text', async () => {
     const seen: string[] = [];
     const { url, server } = await serve(async (path) => {
       seen.push(path);
@@ -104,7 +104,22 @@ describe('a text is sent only while the engine can still end its work before the
       return answerOf(path);
     });
     try {
-      const error = await failureOf(ask(make(url, { startWindowMs: 300 })));
+      expect(await ask(make(url, { startWindowMs: 300 }))).toMatchObject({ text: 'uk: Hello 2' });
+      expect(seen.filter((path) => path === '/translate')).toHaveLength(1);
+    } finally {
+      await stop(server);
+    }
+  });
+
+  it('a text whose turn comes after the latest start is not sent at all, and the call says the engine was too slow', async () => {
+    const seen: string[] = [];
+    const { url, server } = await serve(async (path) => {
+      seen.push(path);
+      if (path === '/languages') await sleep(400);
+      return answerOf(path);
+    });
+    try {
+      const error = await failureOf(ask(make(url, { startWindowMs: 300, latestStartMs: 300 })));
       expect(error.code).toBe('engine_timeout');
       expect(seen).not.toContain('/translate');
     } finally {
@@ -140,6 +155,10 @@ describe('a text is sent only while the engine can still end its work before the
 
   it.each([-1, Number.NaN, 2001])('refuses the start window %p', (startWindowMs) => {
     expect(() => make('http://127.0.0.1:1', { startWindowMs })).toThrow(/startWindowMs/);
+  });
+
+  it.each([-1, Number.NaN, 2001])('refuses the latest start %p', (latestStartMs) => {
+    expect(() => make('http://127.0.0.1:1', { latestStartMs })).toThrow(/latestStartMs/);
   });
 });
 

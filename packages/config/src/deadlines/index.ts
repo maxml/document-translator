@@ -16,6 +16,7 @@ export type {
 
 export {
   assertDeadlines,
+  ENGINE_KILL_DELAY_S,
   listRelations,
   RELATION_IDS,
 } from './assert';
