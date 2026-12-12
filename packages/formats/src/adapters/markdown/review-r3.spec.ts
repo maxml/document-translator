@@ -1,5 +1,6 @@
 // Reproductions of the third hostile review of DT-036 (F1 reverse, F5 container, N3), each with the review's exact input.
-import { attachTranslation, translatableBlocks } from '@document-translator/document-model';
+import { translatableBlocks } from '@document-translator/document-model';
+import { attachTranslation } from '@document-translator/document-model/unchecked';
 import type { Block, Document } from '@document-translator/document-model';
 import { FormatError } from '../../errors';
 import { read, translateAll, write } from './test-support';

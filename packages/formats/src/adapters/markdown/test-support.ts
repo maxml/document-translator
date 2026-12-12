@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attachTranslation, translatableBlocks } from '@document-translator/document-model';
+import { translatableBlocks } from '@document-translator/document-model';
+import { attachTranslation } from '@document-translator/document-model/unchecked';
 import type { Block, Document } from '@document-translator/document-model';
 import { adapter } from './index';
 

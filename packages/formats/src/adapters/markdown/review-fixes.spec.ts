@@ -1,5 +1,6 @@
 // Properties found by the hostile review of DT-036 (F1-F7). Each test pins the property at the parser or writer, not at one input.
-import { attachTranslation, translatableBlocks } from '@document-translator/document-model';
+import { translatableBlocks } from '@document-translator/document-model';
+import { attachTranslation } from '@document-translator/document-model/unchecked';
 import type { Block, Document } from '@document-translator/document-model';
 import { FormatError } from '../../errors';
 import { protectedSpansOf } from './inline';

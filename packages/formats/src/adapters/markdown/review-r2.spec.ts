@@ -1,5 +1,6 @@
 // Reproductions of the second hostile review of DT-036 (F1, F2, F3, F5, F6, F7, N1, N2), each with the review's exact input.
-import { attachTranslation, translatableBlocks } from '@document-translator/document-model';
+import { translatableBlocks } from '@document-translator/document-model';
+import { attachTranslation } from '@document-translator/document-model/unchecked';
 import type { Block, Document } from '@document-translator/document-model';
 import { FormatError } from '../../errors';
 import { protectedSpansOf } from './inline';

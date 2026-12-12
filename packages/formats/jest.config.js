@@ -10,6 +10,7 @@ module.exports = {
   testMatch: ['**/*.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
+    '^@document-translator/document-model/unchecked$': path.resolve(__dirname, '../document-model/src/unchecked.ts'),
     '^@document-translator/shared-types/errors/(.*)$': path.resolve(__dirname, '../shared-types/src/errors/$1'),
     '^@document-translator/document-model$': path.resolve(__dirname, '../document-model/src/index.ts'),
   },
