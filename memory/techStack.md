@@ -90,6 +90,7 @@ Package: api
 | @fastify/static | ^10.1.12 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
+| @nestjs/idempotency | ^1.0.0 | runtime |
 | @nestjs/platform-fastify | ^12.6.3 | runtime |
 | @nestjs/swagger | ^12.1.3 | runtime |
 | @opentelemetry/api | ^1.10.0 | runtime |
