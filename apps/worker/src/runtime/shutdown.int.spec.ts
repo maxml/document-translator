@@ -70,8 +70,12 @@ describe('sigterm releases the item in hand and the next fetch gets it at once',
     a.signal('SIGTERM');
     const gone = await a.waitExit(15_000);
     expect(gone.code).toBe(0);
-    expect(gone.at - t0).toBeLessThanOrEqual(6500);
-    expect(gone.at - t0).toBeGreaterThanOrEqual(3000);
+    // The runtime waits the shutdown window (grace period minus the release margin), then
+    // releases, so the exit comes before the container's kill at the end of the grace period.
+    const windowMs = e.deadlines.shutdownWindowS * 1000;
+    expect(windowMs).toBeGreaterThan(0);
+    expect(gone.at - t0).toBeLessThan(e.deadlines.base.STOP_GRACE_PERIOD_S * 1000);
+    expect(gone.at - t0).toBeGreaterThanOrEqual(windowMs - 200);
     const handled = await b.waitEvent(
       (ev) => ev.ev === 'HANDLE' && ev.itemId === itemId && ev.retry === 1,
       40_000,

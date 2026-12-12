@@ -275,8 +275,6 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
         item,
         state.failureCount * deps.deadlines.base.QUEUE_SUPERVISION_INTERVAL_S,
       );
-    } else if (deps.isStopping() && !item.ended) {
-      await releaseItem(deps, item, 0);
     }
   } catch (error) {
     try {
@@ -286,6 +284,15 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
     }
   } finally {
     finished = true;
+    // The one place every exit of the handler passes (return, rejection, throw): after a
+    // shutdown abort, or while stopping, an item still held goes back at once, no failure counted.
+    if (!item.ended && item.abortReason !== 'terminal' && (item.abortReason === 'shutdown' || deps.isStopping())) {
+      try {
+        await releaseItem(deps, item, 0);
+      } catch {
+        // the release path never throws
+      }
+    }
     if (heartbeat !== undefined) clearInterval(heartbeat);
     if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
     if (graceTimer !== undefined) clearTimeout(graceTimer);
