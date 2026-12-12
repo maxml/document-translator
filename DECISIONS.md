@@ -4,6 +4,10 @@ What was chosen, what was cut, and what it costs. This file gives the short vers
 
 The decisions below were made for the full product, and a record in the trade-offs section describes a part of it that this delivery does not contain whenever the section "What was cut or left outside" lists that part. For what the code at this point does and does not do, the sections "What was cut or left outside", "Risks that remain", "Where the work stopped" and "With three more weeks" are the reference. The decision records under `docs/adr/` and the research under `docs/research/` are in the repository.
 
+These records in the trade-offs section describe design that is not built in this delivery: "Machine translation does the translating, the LLM improves it" (the model stage), "YouTube's auto-translated captions are not used" and "A YouTube link may not work from a cloud machine" (no link input), "The user names the source language, detection is the fallback" (there is no detection; a missing source language is refused), "An existing project handles PDF, attached as a submodule" and "PDF engine choice and the page-range decision" (no PDF), "The Agents SDK in JavaScript" (no agents SDK), "A personal access token for MCP clients, no OAuth" (no MCP server), "The interface package, the administrator screen and account settings come before the YouTube link" and "Branding and the interface" (no web interface and no administrator screens). Present-tense sentences in them state the design.
+
+The next sentence, written before the build, does not hold: no section marked "not measured yet" was filled from a run. Those sections now say "Not measured".
+
 Sections marked "not measured yet" are filled from real runs before submission. A number that was not measured is never written here as if it were.
 
 ## Who this is for
