@@ -34,6 +34,10 @@ export interface Deadlines {
   pdfJobDeadlineS(pages: number): number;
   textJobDeadlineS(bytes: number): number;
   hasHandlerDeadline(kind: string): boolean;
+  /** Time kept free at the end of the stop grace period for the release transaction: one fenced write plus its connection wait. */
+  readonly stopReleaseMarginS: number;
+  /** How long the runtime waits for handlers after SIGTERM: STOP_GRACE_PERIOD_S minus the release margin, never below 0. */
+  readonly shutdownWindowS: number;
   readonly fencedTransactionTimeoutNs: number;
   readonly engineCallNs: number;
   readonly modelCallNs: number;
@@ -176,12 +180,19 @@ export function buildDeadlines(base: DeadlineBase): Deadlines {
     prepare: prepareHandlerDeadlineTextS,
     'pdf-run': pdfRunHandlerDeadlineS,
   };
+  const stopReleaseMarginNs = safe(
+    fencedTransactionTimeoutNs + toNs(b.FENCED_TX_CONNECTION_WAIT_S),
+    'stopReleaseMarginNs',
+  );
+  const shutdownWindowNs = Math.max(0, toNs(b.STOP_GRACE_PERIOD_S) - stopReleaseMarginNs);
   const handlerKinds: readonly string[] = Object.freeze(
     Object.keys({ ...fixedHandlerDeadlineNs, ...growing }),
   );
 
   return Object.freeze({
     base: b,
+    stopReleaseMarginS: stopReleaseMarginNs / NS_PER_S,
+    shutdownWindowS: shutdownWindowNs / NS_PER_S,
     fencedTransactionTimeoutS: fencedTransactionTimeoutNs / NS_PER_S,
     engineCallS: engineCallNs / NS_PER_S,
     modelCallS: modelCallNs / NS_PER_S,

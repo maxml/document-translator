@@ -7,6 +7,8 @@ import { enqueueIn, errCode, itemRows, seedJob, setupQueueEnv, sleep, teardownQu
 const ROOT = path.resolve(__dirname, '../../..');
 const HANDLER = 'apps/worker/src/zz-fixture/handler.ts';
 const STARTUP = 'apps/worker/src/zz-fixture/startup.ts';
+// The fixture's kind is one the deadlines module gives a handler deadline to (a kind with none is refused at start).
+const KIND = 'chat-turn';
 const tempRoots: string[] = [];
 let env: any;
 jest.setTimeout(30_000);
@@ -89,7 +91,7 @@ async function rejectedStart(handlers: any[], hooks: any[]): Promise<any> {
 
 describe('worker discovery', () => {
   beforeAll(async () => {
-    env = await setupQueueEnv({ kinds: ['zz-fixture'] });
+    env = await setupQueueEnv({ kinds: [KIND] });
   });
   afterAll(async () => {
     for (const root of tempRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -101,12 +103,12 @@ describe('worker discovery', () => {
 
   it('a fixture handler and hook are picked up and the handler receives its held attempt and a signal', async () => {
     const { handlers, hooks } = compiled({
-      [HANDLER]: handlerSource('zz-fixture', 'zz-fixture'),
+      [HANDLER]: handlerSource(KIND,'zz-fixture'),
       [STARTUP]: startupSource('zz-fixture', 1),
     });
     const { jobId } = await seedJob(env, { units: 0, state: 'running' });
     await withWorker(handlers, hooks, async () => {
-      const { itemId } = await enqueueIn(env, { kind: 'zz-fixture', data: { jobId } });
+      const { itemId } = await enqueueIn(env, { kind: KIND, data: { jobId } });
       await waitFor(async () => records().some((record) => record.what === 'handle'));
       const all = records();
       const handle = all.find((record) => record.what === 'handle');
@@ -114,7 +116,7 @@ describe('worker discovery', () => {
       expect(all.findIndex((record) => record.what === 'hook')).toBeLessThan(all.findIndex((record) => record.what === 'handle'));
       expect(handle.held.itemId).toBe(itemId);
       expect(handle.held.retryCount).toBe(0);
-      expect(handle.held.kind).toBe('zz-fixture');
+      expect(handle.held.kind).toBe(KIND);
       expect(handle.signal.aborted).toBe(false);
       expect(typeof handle.signal.addEventListener).toBe('function');
     });
@@ -139,17 +141,17 @@ describe('worker discovery', () => {
       const seeded = await seedJob(env, { units: 0, state });
       jobs.push({ ...seeded, state });
     }
-    const { handlers, hooks } = compiled({ [HANDLER]: handlerSource('zz-fixture', 'zz-fixture') });
+    const { handlers, hooks } = compiled({ [HANDLER]: handlerSource(KIND,'zz-fixture') });
     await withWorker(handlers, hooks, async () => {
       for (const job of jobs) {
-        job.itemId = (await enqueueIn(env, { kind: 'zz-fixture', data: { jobId: job.jobId } })).itemId;
+        job.itemId = (await enqueueIn(env, { kind: KIND, data: { jobId: job.jobId } })).itemId;
       }
       const runningItemId = jobs[3].itemId;
       await waitFor(async () => records().some((record) => record.what === 'handle' && record.held.itemId === runningItemId));
       let terminalRows: any[][] = [];
       await waitFor(async () => {
         terminalRows = await Promise.all(
-          jobs.slice(0, 3).map((job) => itemRows(env, 'zz-fixture', job.jobId)),
+          jobs.slice(0, 3).map((job) => itemRows(env, KIND, job.jobId)),
         );
         return terminalRows.every((rows) => rows.length === 1 && rows[0].state === 'completed');
       });
@@ -161,16 +163,16 @@ describe('worker discovery', () => {
 
   it('a failing hook stops the start, names the hook and fetches nothing', async () => {
     const { jobId } = await seedJob(env, { units: 0, state: 'running' });
-    const { itemId } = await enqueueIn(env, { kind: 'zz-fixture', data: { jobId } });
+    const { itemId } = await enqueueIn(env, { kind: KIND, data: { jobId } });
     const { handlers, hooks } = compiled({
-      [HANDLER]: handlerSource('zz-fixture', 'zz-fixture'),
+      [HANDLER]: handlerSource(KIND,'zz-fixture'),
       [STARTUP]: startupSource('zz-fixture', 1, true),
     });
     const error = await rejectedStart(handlers, hooks);
     expect(errCode(error)).toBe('startup_hook_failed');
     expect(error.hook).toBe('apps/worker/src/zz-fixture/startup.ts');
     await sleep(4000);
-    const rows = await itemRows(env, 'zz-fixture', jobId);
+    const rows = await itemRows(env, KIND, jobId);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: itemId, state: 'created', retry_count: 0 });
     expect(records().filter((record) => record.what === 'handle')).toHaveLength(0);
@@ -178,8 +180,8 @@ describe('worker discovery', () => {
 
   it('two handlers that export one kind stop the start with both named', async () => {
     const { handlers, hooks } = compiled({
-      'apps/worker/src/zz-a/handler.ts': handlerSource('zz-fixture', 'zz-a'),
-      'apps/worker/src/zz-b/handler.ts': handlerSource('zz-fixture', 'zz-b'),
+      'apps/worker/src/zz-a/handler.ts': handlerSource(KIND,'zz-a'),
+      'apps/worker/src/zz-b/handler.ts': handlerSource(KIND,'zz-b'),
     });
     const error = await rejectedStart(handlers, hooks);
     expect(errCode(error)).toBe('duplicate_kind');
@@ -191,13 +193,13 @@ describe('worker discovery', () => {
 
   it('the hooks run in the order they declare, once each, before the first fetch', async () => {
     const { handlers, hooks } = compiled({
-      [HANDLER]: handlerSource('zz-fixture', 'zz-fixture'),
+      [HANDLER]: handlerSource(KIND,'zz-fixture'),
       'apps/worker/src/zz-one/startup.ts': startupSource('zz-one', 2),
       'apps/worker/src/zz-two/startup.ts': startupSource('zz-two', 1),
     });
     const { jobId } = await seedJob(env, { units: 0, state: 'running' });
     await withWorker(handlers, hooks, async () => {
-      await enqueueIn(env, { kind: 'zz-fixture', data: { jobId } });
+      await enqueueIn(env, { kind: KIND, data: { jobId } });
       await waitFor(async () => records().some((record) => record.what === 'handle'));
       const all = records();
       expect(all.filter((record) => record.what === 'hook').map((record) => record.name)).toEqual(['zz-two', 'zz-one']);
@@ -207,12 +209,12 @@ describe('worker discovery', () => {
   });
 
   it('the generator check fails when a generated barrel is out of date', () => {
-    const root = makeRoot({ [HANDLER]: handlerSource('zz-fixture', 'zz-fixture') });
+    const root = makeRoot({ [HANDLER]: handlerSource(KIND,'zz-fixture') });
     expect(gen(root).status).toBe(0);
     expect(gen(root, '--check').status).toBe(0);
     const late = path.join(root, 'apps/worker/src/zz-late/handler.ts');
     fs.mkdirSync(path.dirname(late), { recursive: true });
-    fs.writeFileSync(late, handlerSource('zz-fixture', 'zz-late'));
+    fs.writeFileSync(late, handlerSource(KIND,'zz-late'));
     expect(gen(root, '--check').status).toBe(1);
     expect(gen(root).status).toBe(0);
     expect(gen(root, '--check').status).toBe(0);

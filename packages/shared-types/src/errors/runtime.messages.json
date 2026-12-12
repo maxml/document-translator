@@ -1,0 +1,22 @@
+{
+  "handler_deadline_exceeded": {
+    "message": "The handler was still running when the deadline for its item kind was reached, so it was cancelled and a failure was counted.",
+    "next_step": "Retry the job, and if this keeps happening, report the document."
+  },
+  "job_deadline_exceeded": {
+    "message": "The job was still running when the deadline stored at acceptance was reached, so it was failed.",
+    "next_step": "Submit the document again or submit a smaller one."
+  },
+  "delivery_limit": {
+    "message": "The item was delivered more times than allowed without completing, so its unit was marked dead.",
+    "next_step": "Submit the document again, and report it if the same document fails again."
+  },
+  "handler_failed": {
+    "message": "The handler reported a failure while working on the item.",
+    "next_step": "The item will be tried again after a delay, so no action is needed until the unit is marked dead."
+  },
+  "unit_dead": {
+    "message": "A unit of the document cannot be finished because its failures reached the maximum or its deliveries reached the cap, so the job was failed.",
+    "next_step": "Read the dead unit's reason in the job status, then submit the document again or report it."
+  }
+}
