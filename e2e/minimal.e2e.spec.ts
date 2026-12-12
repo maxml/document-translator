@@ -45,7 +45,7 @@ const baseEnv = (): NodeJS.ProcessEnv => ({
   WEB_PORT: String(webPort),
   ADMIN_PORT: String(adminPort),
   ...pdfNetworkEnv(),
-  OPENAI_API_KEY: 'sk-dummy-not-a-real-key',
+  OPENAI_API_KEY: 'dummy-key-for-tests',
 });
 
 let apiPort = 0;

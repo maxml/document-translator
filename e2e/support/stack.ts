@@ -43,7 +43,7 @@ const env = (): NodeJS.ProcessEnv => ({
   DOCKER_CONFIG,
   ...hostPortEnv(),
   ...pdfNetworkEnv(),
-  OPENAI_API_KEY: 'sk-dummy-not-a-real-key',
+  OPENAI_API_KEY: 'dummy-key-for-tests',
 });
 
 export function compose(args: string[], timeoutMs = 900000): string {
