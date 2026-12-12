@@ -11,7 +11,7 @@ import { useJobPolling } from '../model/useJobPolling';
 function progressText(status: JobStatus): string {
   const { done, total } = status.units;
   return total === 0
-    ? 'The service is working on the document. A long one can take a few minutes.'
+    ? 'The service is working on the document.'
     : `${done} of ${total} parts translated.`;
 }
 
@@ -51,7 +51,7 @@ function Running({ status, slowAfterMs }: { status: JobStatus; slowAfterMs: numb
       <Text variant="muted">{progressText(status)}</Text>
       {slow ? (
         <Text variant="muted">
-          This is taking longer than usual, which is normal for a long document. Your translation keeps running on the
+          This is taking longer than usual. Your translation keeps running on the
           server: you can close this page and open it again from your recent translations.
         </Text>
       ) : null}
