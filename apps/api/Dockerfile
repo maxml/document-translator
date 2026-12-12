@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.14
 # Build with: docker build -f apps/api/Dockerfile -t document-translator-api .
 # (build context must be the repo root)
 
@@ -8,13 +8,14 @@
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
 RUN corepack enable
 WORKDIR /repo
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --chmod=a+rX package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 # END SHARED DEPS STAGE
 
 FROM deps AS builder
 RUN apk add --no-cache openssl
-COPY . .
+# --chmod=a+rX: every user may read the files and traverse the directories, whatever the modes of the checkout.
+COPY --chmod=a+rX . .
 RUN pnpm install --offline --frozen-lockfile
 # Build the app's workspace deps by dependency graph: "api^..." is "the deps of
 # api, not api itself" (shared-types + auth today). Naming packages by hand goes
