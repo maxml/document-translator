@@ -82,7 +82,7 @@ describe('provider error catalogue', () => {
     for (const entry of errorCatalogue) {
       const keys = new Set<string>();
       for (const value of Object.values(entry.module)) {
-        if (value && typeof value === 'object') {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
           Object.keys(value).forEach((key) => keys.add(key));
         }
       }
