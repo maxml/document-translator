@@ -130,6 +130,7 @@ test('the queue package exposes the reader through a liveness subpath', () => {
   const packageJson = JSON.parse(
     fs.readFileSync(path.resolve(__dirname, '../../../../packages/queue/package.json'), 'utf8'),
   ) as { exports: Record<string, unknown> };
-  expect(packageJson.exports['./liveness']).toBe('./src/liveness/index.ts');
-  expect(packageJson.exports['.']).toBe('./src/index.ts');
+  // Every runtime package is built to dist; the subpath points at the built reader.
+  expect(packageJson.exports['./liveness']).toMatchObject({ default: './dist/liveness/index.js' });
+  expect(packageJson.exports['.']).toMatchObject({ default: './dist/index.js' });
 });
