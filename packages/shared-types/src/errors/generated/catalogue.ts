@@ -5,8 +5,9 @@ import * as entry2 from '../formats';
 import * as entry3 from '../intake';
 import * as entry4 from '../jobs-api';
 import * as entry5 from '../plans';
-import * as entry6 from '../queue';
-import * as entry7 from '../storage';
+import * as entry6 from '../provider';
+import * as entry7 from '../queue';
+import * as entry8 from '../storage';
 
 export const errorCatalogue = [
   {
@@ -40,13 +41,18 @@ export const errorCatalogue = [
     module: entry5,
   },
   {
+    id: 'provider',
+    path: 'packages/shared-types/src/errors/provider.ts',
+    module: entry6,
+  },
+  {
     id: 'queue',
     path: 'packages/shared-types/src/errors/queue.ts',
-    module: entry6,
+    module: entry7,
   },
   {
     id: 'storage',
     path: 'packages/shared-types/src/errors/storage.ts',
-    module: entry7,
+    module: entry8,
   },
 ] as const;
