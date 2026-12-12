@@ -28,7 +28,7 @@ const target = z.string().min(1).describe('Target language code, for example "uk
 const source = z
   .string()
   .optional()
-  .describe('Source language code. Leave it out when unsure: the language is detected and the result says which one was found.');
+  .describe('Source language code of the document, for example "en". Give it: the service does not detect the language yet, and a call without it is refused with source_language_required.');
 
 const translateInput = z.object({
   target_language: target,

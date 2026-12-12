@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -40,13 +41,24 @@ function dotenv(file: string): Record<string, string> {
   return out;
 }
 
-async function waitFor(what: string, probe: () => Promise<boolean>, timeoutMs: number): Promise<void> {
+/** The built outputs are not in git; a checkout without them builds them once, as the images do. */
+function ensureBuilt(): void {
+  for (const app of ['api', 'worker']) {
+    if (existsSync(join(ROOT, `apps/${app}/dist/index.js`))) continue;
+    for (const filter of [`${app}^...`, app]) {
+      const run = spawnSync('pnpm', ['--filter', filter, 'build'], { cwd: ROOT, encoding: 'utf8', timeout: 600_000 });
+      if (run.status !== 0) throw new Error(`build of ${filter} failed: ${String(run.stdout).slice(-1500)} ${String(run.stderr).slice(-1500)}`);
+    }
+  }
+}
+
+async function waitFor(what: string, probe: () => Promise<boolean>, timeoutMs: number, logs?: () => string): Promise<void> {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     if (await probe().catch(() => false)) return;
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(`${what} did not become ready within ${timeoutMs} ms`);
+  throw new Error(`${what} did not become ready within ${timeoutMs} ms\n${logs?.() ?? ''}`);
 }
 
 describe('the MCP door against a running API process, a worker and the engine stand-in', () => {
@@ -113,6 +125,7 @@ describe('the MCP door against a running API process, a worker and the engine st
   }
 
   beforeAll(async () => {
+    ensureBuilt();
     dir = await mkdtemp(join(tmpdir(), 'dt-mcp-live-'));
     db = await migratedDatabase();
     const [apiPort, workerPort, enginePort] = await Promise.all([freePort(), freePort(), freePort()]);
@@ -135,11 +148,12 @@ describe('the MCP door against a running API process, a worker and the engine st
     start('worker', ['apps/worker/dist/index.js'], { ...base, PORT: String(workerPort) });
     start('api', ['apps/api/dist/index.js'], { ...base, PORT: String(apiPort) });
     await waitFor('engine stand-in', async () => (await fetch(`${engine}/_stand-in/health`)).ok, 30_000);
-    await waitFor('api', async () => (await fetch(`${api}/healthz/live`)).ok, 90_000);
-    await waitFor('worker', async () => (await fetch(`http://127.0.0.1:${workerPort}/healthz/live`)).ok, 90_000);
+    const shown = (): string => `api log:\n${logs.api}\nworker log:\n${logs.worker}`;
+    await waitFor('api', async () => (await fetch(`${api}/healthz/live`)).ok, 90_000, shown);
+    await waitFor('worker', async () => (await fetch(`http://127.0.0.1:${workerPort}/healthz/live`)).ok, 90_000, shown);
     alice = await newToken();
     bob = await newToken();
-  }, 240_000);
+  }, 900_000);
 
   afterAll(async () => {
     await Promise.all(clients.map((c) => c.close().catch(() => undefined)));
@@ -212,19 +226,22 @@ describe('the MCP door against a running API process, a worker and the engine st
     expect(foreign.isError).toBe(true);
     expect(data(foreign).code).toBe('job_not_found');
     const missing = await call(bobClient, 'get_translation', { job_id: '00000000-0000-4000-8000-000000000000' });
-    expect(data(missing)).toEqual(data(foreign));
+    // The same answer apart from the per-request correlation id.
+    const { correlation_id: _a, ...foreignShown } = data(foreign);
+    const { correlation_id: _b, ...missingShown } = data(missing);
+    expect(missingShown).toEqual(foreignShown);
     expect(data(await call(bobClient, 'list_translations', {})).translations).toEqual([]);
     expect(JSON.stringify(foreign)).not.toContain('stand-in');
   });
 
   test('an unsupported file is refused with a code and a next step, by the tool and by the upload command', async () => {
     const client = await connect(alice);
-    const viaText = await call(client, 'translate_document', { target_language: 'uk', text: 'MZ binary', file_name: 'tool.exe' });
+    const viaText = await call(client, 'translate_document', { target_language: 'uk', source_language: 'en', text: 'MZ binary', file_name: 'tool.exe' });
     expect(viaText.isError).toBe(true);
     expect(data(viaText)).toMatchObject({ code: 'unsupported_type' });
     expect(data(viaText).next_step).toBeTruthy();
 
-    const start = data(await call(client, 'translate_document', { target_language: 'uk' }));
+    const start = data(await call(client, 'translate_document', { target_language: 'uk', source_language: 'en' }));
     const file = join(dir, 'tool.exe');
     await writeFile(file, 'MZ binary');
     const command = (start.command as string).replace('<PATH_TO_FILE>', `'${file}'`).replace('curl -sS', 'curl -sS -w "\\n%{http_code}"');

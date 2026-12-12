@@ -110,6 +110,8 @@ Get a personal access token. A token acts as your account, expires after 30 days
 
 ```
 API=http://localhost:4000
+curl -s -X POST $API/auth/register -H 'content-type: application/json' \
+  -d '{"email":"me@example.com","password":"a-long-local-password"}'
 curl -s -c jar.txt -X POST $API/auth/session -H 'content-type: application/json' \
   -d '{"email":"me@example.com","password":"a-long-local-password"}'
 curl -s -b jar.txt -X POST $API/tokens -H 'content-type: application/json' -d '{"name":"my editor"}'
@@ -156,7 +158,7 @@ curl -s -X POST $API/mcp -H "Authorization: Bearer $DOCUMENT_TRANSLATOR_TOKEN" \
 ```
 
 2. The editor sees the server. In Claude Code run `/mcp` and look for `document-translator` as connected; in Cursor open Settings, MCP, and look for the server with three tools.
-3. Translate a file from the editor. Ask: "Use document-translator to translate README.md to Ukrainian." The model calls `translate_document`, runs the returned command to upload the file, calls `get_translation` until the state is `succeeded`, and shows the text or runs the download command. A refusal (for example `translations_at_once_limit` when two translations are already running on the free plan) comes back as a tool error with the same `code`, `message` and `next_step` as the REST API.
+3. Translate a file from the editor. Ask: "Use document-translator to translate notes.md from English to Ukrainian." The source language must be named: the service does not detect it yet and refuses a call without it with `source_language_required`. Only Markdown is accepted so far; any other type is refused with `unsupported_type`. The model calls `translate_document`, runs the returned command to upload the file, calls `get_translation` until the state is `succeeded`, and shows the text or runs the download command. A refusal (for example `translations_at_once_limit` when two translations are already running on the free plan) comes back as a tool error with the same `code`, `message` and `next_step` as the REST API.
 
 The endpoint takes `MCP_ALLOWED_ORIGINS` (comma-separated hostnames) for browser clients; editors send no `Origin` and are not affected. `PUBLIC_API_URL` sets the address written into the commands when the API sits behind a proxy; otherwise it is built from the request's `Host` header. `MCP_INLINE_RESULT_BYTES` (default 50000) is the largest text result returned inline.
 

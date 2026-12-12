@@ -6,7 +6,9 @@ import { startJobsFixture, type Account, type JobsFixture } from '../jobs/test-h
 // library over HTTP. The engine side is the fake intake of the jobs tests: it stores real rows and real files.
 
 const MARKDOWN = '# Title\n\nA short document.\n';
-const TRANSLATED = '# Назва\n\nКороткий документ.\n';
+// The translated text is Cyrillic, written from code points: public sources carry no non-Latin text.
+const TITLE = String.fromCodePoint(0x43d, 0x430, 0x437, 0x432, 0x430);
+const TRANSLATED = `# ${TITLE}\n\nDocument.\n`;
 
 interface ToolReply {
   isError?: boolean;
@@ -175,7 +177,7 @@ describe('the MCP door, over HTTP, with the official client', () => {
     const { correlation_id: _b, ...absentBody } = data(absent);
     expect(foreignBody).toEqual(absentBody);
     expect(foreignBody.code).toBe('job_not_found');
-    expect(foreign.content.map((c) => c.text).join('')).not.toContain('Назва');
+    expect(foreign.content.map((c) => c.text).join('')).not.toContain(TITLE);
     // REST gives bob the same refusal for the same token.
     const rest = await s.http('GET', `/jobs/${jobId}`, { headers: { authorization: `Bearer ${bobToken}` } });
     expect(rest.status).toBe(404);
