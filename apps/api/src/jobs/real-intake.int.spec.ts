@@ -55,6 +55,23 @@ describe('the create route over the real intake package', () => {
     expect({ counts: await s.counts(), files: (await s.storedFiles()).length }).toEqual(afterFirst);
   });
 
+  test('a replay of a job that has moved on answers the state the job has now, the one the status route reads', async () => {
+    const key = randomUUID();
+    const body = { name: 'README.md', content: README + 'moved on\n' };
+    const fields = { targetLanguage: 'de', sourceLanguage: 'en' };
+    const first = await s.post(body, key, fields);
+    expect(first.json.state).toBe('queued');
+    for (const to of ['running', 'succeeded']) {
+      await s.env.admin.query('SELECT public.transition_job($1::uuid, $2::text, NULL::text)', [first.json.id, to]);
+    }
+    const replay = await s.post(body, key, fields);
+    expect(replay.status).toBe(202);
+    expect(replay.json.id).toBe(first.json.id);
+    const status = await (await get(`/jobs/${first.json.id}`)).json();
+    expect(status.state).toBe('succeeded');
+    expect(replay.json.state).toBe(status.state);
+  });
+
   test('the same key with another file of the same length is refused as idempotency_conflict and stores nothing', async () => {
     const key = randomUUID();
     const first = await s.post({ name: 'README.md', content: '# Cats\n' }, key, { targetLanguage: 'uk', sourceLanguage: 'en' });
