@@ -173,6 +173,11 @@ export function spawnWorker(env: WorkerEnv, opts: SpawnOptions = {}): WorkerProc
       // The real entry opens the file store at start-up; the roots must be writable here.
       STORAGE_UPLOAD_ROOT: path.join(env.gateDir, 'uploads'),
       STORAGE_RESULT_ROOT: path.join(env.gateDir, 'results'),
+      // The thresholds of the accepted-translation check have no default; the real entry refuses to start without them.
+      LENGTH_RATIO_MIN_INPUT_CHARS: '40',
+      LENGTH_RATIO_FLOOR: '0.6',
+      LENGTH_RATIO_CEILING: '1.6',
+      LOW_CONFIDENCE_SHARE: '0.2',
       ...FAST,
       ...opts.env,
     },

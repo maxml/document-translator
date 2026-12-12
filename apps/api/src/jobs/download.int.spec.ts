@@ -46,7 +46,7 @@ describe('the download route over the real intake and the real translation handl
     expect(early.status).toBe(409);
     expect((await early.json()).code).toBe('output_not_ready');
 
-    startThresholds({});
+    startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.6', LENGTH_RATIO_CEILING: '1.6', LOW_CONFIDENCE_SHARE: '0.2' });
     const deps = registerTranslateStages({
       db: s.env.app,
       queue: s.env.queue,
