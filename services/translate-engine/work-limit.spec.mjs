@@ -1,0 +1,24 @@
+import { describe, it, expect } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+
+// The engine does not notice a client that went away. Its process manager ends a process that worked longer than
+// LT_TIMEOUT: an abort signal at the limit and a kill at the next check, about two seconds later.
+const KILL_DELAY_S = 3;
+
+const read = (path) => readFileSync(join(process.cwd(), path), 'utf8');
+const service = parse(read('compose/translate-engine.yml')).services['translate-engine'];
+const setting = (name) => Number(new RegExp(`^${name}=(.+)$`, 'm').exec(read('.env.example'))?.[1]);
+
+describe('the engine ends its own work before the worker stops waiting for it', () => {
+  it('a request sent at the end of the start window is dead before the call that sent it times out', () => {
+    const limit = Number(service.environment.LT_TIMEOUT);
+    expect(limit).toBeGreaterThan(0);
+    expect(setting('ENGINE_BACKOFF_S') + limit + KILL_DELAY_S).toBeLessThanOrEqual(setting('ENGINE_TIMEOUT_S'));
+  });
+
+  it('leaves a slow machine five times the longest string measured (1,819 characters in 9.2 s)', () => {
+    expect(Number(service.environment.LT_TIMEOUT)).toBeGreaterThanOrEqual(5 * 9.2);
+  });
+});
