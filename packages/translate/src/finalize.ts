@@ -1,11 +1,20 @@
 import { Readable } from 'node:stream';
 import { acceptTranslation, attachAccepted } from '@document-translator/accepted-translation';
 import { writeDocument } from '@document-translator/formats';
+import { memoKey } from '@document-translator/memo';
 import { joinUnits, splitDocument } from '@document-translator/units';
 import { newStorageKey } from '@document-translator/storage';
 import type { HeldAttempt } from '@document-translator/queue';
 import { loadDocument, loadJob, loadUnits } from './data';
+import { memoRequestOf } from './request';
 import type { TranslateDeps } from './types';
+
+/** One block that kept its source text, with the reason; this is what the status reader gets in the stored-output event. */
+interface FlaggedBlock {
+  block: string;
+  units: number[];
+  reason: string;
+}
 
 /**
  * A finalize item: put the translated units back into the document, write the document back through its format,
@@ -33,21 +42,45 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
   });
   let document = stored.document;
   // A block is attached only as an AcceptedTranslation; a block whose joined text fails the check keeps its source.
-  // A block with a unit that kept its source is flagged once and keeps its source.
-  const flaggedBlocks = new Set<string>();
-  units.forEach((unit, position) => { if (rows[position]?.flag === 'kept_source') flaggedBlocks.add(unit.blockId); });
+  // A block with a unit that kept its source keeps its source too. Each such block is recorded once, with its reason.
+  const flaggedBlocks = new Map<string, string>();
+  units.forEach((unit, position) => { if (rows[position]?.flag === 'kept_source') flaggedBlocks.set(unit.blockId, 'unit_kept_source'); });
+  const assemblyRejected = new Set<string>();
   const sourceLanguage = document.meta.sourceLanguage ?? job.sourceLanguage ?? undefined;
   for (const [blockId, text] of joinUnits(units, results)) {
     const block = document.block(blockId);
     if (block === undefined || flaggedBlocks.has(blockId)) continue;
     const verdict = acceptTranslation({ block, language: job.targetLanguage, ...(sourceLanguage ? { sourceLanguage } : {}), text });
     if (verdict.ok) document = attachAccepted(document, verdict.value);
-    else flaggedBlocks.add(blockId);
+    else {
+      flaggedBlocks.set(blockId, verdict.reason);
+      assemblyRejected.add(blockId);
+    }
   }
 
-  const kept = rows.filter((r) => r.flag === 'kept_source');
+  // The answers of a rejected block passed their own unit check and went into the memo; they must not stay reusable
+  // as accepted results. They are dropped before the job is marked, in fenced batches; repeating is harmless.
+  const cap = deps.deadlines.base.FENCED_TX_ROWS;
+  const languages = { source: job.sourceLanguage ?? '', target: job.targetLanguage };
+  const dropKeys = units.flatMap((unit, position) =>
+    assemblyRejected.has(unit.blockId) && unit.needsEngine && rows[position]?.textSource != null
+      ? [memoKey(memoRequestOf(deps, unit, languages))]
+      : []);
+  for (let from = 0; from < dropKeys.length; from += cap) {
+    const chunk = dropKeys.slice(from, from + cap);
+    await deps.queue.fencedWrite(held, async (tx) => {
+      await tx.$executeRaw`DELETE FROM translation_memo WHERE key = ANY(${chunk}::text[])`;
+    }, { rows: chunk.length });
+  }
+
+  const flaggedList: FlaggedBlock[] = [...flaggedBlocks].map(([block, reason]) => ({
+    block, reason, units: units.flatMap((u, position) => (u.blockId === block ? [position] : [])),
+  }));
+  const keptPositions = flaggedList.flatMap((f) => f.units);
   const flaggedCount = flaggedBlocks.size;
-  const lowConfidence = rows.length > 0 && flaggedCount / rows.length > deps.lowConfidenceShare;
+  // The share is of translatable blocks, not of units: cutting a block into more units must not change it.
+  const blocksTotal = new Set(units.map((u) => u.blockId)).size;
+  const lowConfidence = blocksTotal > 0 && flaggedCount / blocksTotal > deps.lowConfidenceShare;
   const key = newStorageKey();
   try {
     const bytes = writeDocument(document, { language: job.targetLanguage });
@@ -61,18 +94,28 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
     return;
   }
 
+  // The object is deleted only when the transaction certainly rolled back: our own write threw inside it, or the
+  // fence refused the attempt before anything was written. Any other rejection (a dropped connection while COMMIT was
+  // in flight) leaves the outcome unknown, and the committed row may already name this key, so the object stays.
+  let rolledBack = false;
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
-      const flagged = JSON.stringify({ kept_source: kept.length, flagged_blocks: flaggedBlocks.size, positions: rows.flatMap((r) => (r.flag === 'kept_source' ? [r.position] : [])) });
-      await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${stored.documentId}::uuid`;
-      await tx.$executeRaw`UPDATE jobs SET low_confidence = ${lowConfidence}, low_confidence_count = ${flaggedCount} WHERE id = ${jobId}::uuid`;
-      await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${flagged}::jsonb)`;
-      await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
-      await deps.queue.complete(tx, held);
+      try {
+        const flagged = JSON.stringify({ kept_source: keptPositions.length, flagged_blocks: flaggedCount, positions: keptPositions, flagged: flaggedList });
+        await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${stored.documentId}::uuid`;
+        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${lowConfidence}, low_confidence_count = ${flaggedCount} WHERE id = ${jobId}::uuid`;
+        await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${flagged}::jsonb)`;
+        await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
+        await deps.queue.complete(tx, held);
+      } catch (error) {
+        rolledBack = true;
+        throw error;
+      }
     }, { rows: 6 });
   } catch (error) {
-    // This attempt's own object is not named by the job: remove it. Other objects are never touched.
-    await deps.store.delete(key).catch(() => undefined);
+    if (rolledBack || (error as { code?: unknown }).code === 'stale_attempt') {
+      await deps.store.delete(key).catch(() => undefined);
+    }
     throw error;
   }
 }

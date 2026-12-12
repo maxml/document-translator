@@ -48,8 +48,10 @@ export async function handlePrepare(deps: TranslateDeps, held: HeldAttempt): Pro
     if (job.sourceLanguage === null) return failJob(deps, held, jobId, 'source_language_required');
     try {
       await deps.engine.checkPair({ source: job.sourceLanguage, target: job.targetLanguage }, AbortSignal.timeout(30000));
-    } catch {
-      return failJob(deps, held, jobId, 'unsupported_language_pair');
+    } catch (error) {
+      // Only the engine's own verdict on the pair is a permanent refusal; an outage or a timeout is retried.
+      if ((error as { code?: unknown }).code === 'unsupported_language_pair') return failJob(deps, held, jobId, 'unsupported_language_pair');
+      throw error;
     }
   }
   const bytes = await readAll(await deps.store.get(storageKey(String(held.data.inputKey))));
