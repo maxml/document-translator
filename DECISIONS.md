@@ -265,6 +265,8 @@ Output cleanup never deletes an object that committed state may name: the stored
 
 A block whose joined units fail the block check keeps its source text, is listed with its reason and unit positions in the `output_stored` event (`flagged`), and its unit answers are removed from the memo so the rejected candidate is not served again. The low confidence share is flagged blocks over translatable blocks, never over units. A unit that waited for another caller's engine call records `shared_call`.
 
+Memo invalidation is a compare-and-delete (`memo.evict(tx, key, expectedText)`): finalize drops the memo entries of every unit of a kept-source or flagged block, and only while an entry still holds the candidate that job rejected, so a newer accepted answer under the same key survives a redelivered finalize. Known limit: a second identical job can reuse the rejected answers before the first job's eviction runs; its own finalize rejects the same block the same way.
+
 Not in this delivery: source language detection. A job without a source language is refused at intake with the existing typed refusal (`source_language_required`); the translation stage does not detect. Reason: the deadline and the minimal end-to-end scope.
 
 Not in this delivery: post-engine steps and request contributions from other packages (repair steps, terminology). The unit stage sends the engine answer straight to the unit check, and the memo key carries a fixed `no-hint` glossary. Reason: the deadline and the minimal end-to-end scope.

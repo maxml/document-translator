@@ -52,3 +52,19 @@ export async function storeEntry(
   await tx.$executeRaw`INSERT INTO translation_memo (key, text, hit_count, last_hit_at) VALUES (${claim.key}::text, ${text}::text, 0, now()) ON CONFLICT (key) DO UPDATE SET text = EXCLUDED.text, last_hit_at = now()`;
   return { lead: row.lead_ws, trail: row.trail_ws };
 }
+
+/** The text an entry holds now, without counting a hit; null when there is no entry. */
+export async function peekEntry(db: RawDb, key: string): Promise<string | null> {
+  const rows = (await db.$queryRaw`SELECT text FROM translation_memo WHERE key = ${key}::text`) as Array<{ text: string }>;
+  return rows[0]?.text ?? null;
+}
+
+/**
+ * Compare-and-delete: the entry goes only while it still holds exactly the expected text. A newer answer stored under
+ * the same key by another job is a different generation and stays. One statement, so the comparison and the delete
+ * cannot be separated by a concurrent writer.
+ */
+export async function evictEntry(tx: RawDb, key: string, expectedText: string): Promise<boolean> {
+  const rows = (await tx.$queryRaw`DELETE FROM translation_memo WHERE key = ${key}::text AND text = ${expectedText}::text RETURNING key`) as Array<{ key: string }>;
+  return rows.length > 0;
+}

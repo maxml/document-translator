@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { assertFenced } from '@document-translator/ledger';
 import type { FencedTx, TxLike } from '@document-translator/ledger';
 import { MemoError } from './errors';
-import { readHit, releaseClaim, storeEntry, tryClaim } from './claims';
+import { evictEntry, peekEntry, readHit, releaseClaim, storeEntry, tryClaim } from './claims';
 import { assertWellFormedRequest, memoKey, splitBoundary } from './key';
 import type { MemoRequest } from './key';
 
@@ -34,6 +34,13 @@ export interface Memo {
   lookupOrClaim(request: MemoRequest, holder: Holder, options?: LookupOptions): Promise<LookupResult>;
   store(tx: FencedTx, claim: Claim, text: string): Promise<{ text: string }>;
   release(claim: Claim): Promise<void>;
+  /** The text an entry holds now (no hit counted), or null. */
+  peek(key: string): Promise<string | null>;
+  /**
+   * Invalidation of a rejected candidate: compare-and-delete. The entry is removed only if it still holds exactly
+   * `expectedText`; a replacement stored by another job under the same key stays. Returns whether it deleted.
+   */
+  evict(tx: FencedTx, key: string, expectedText: string): Promise<boolean>;
 }
 
 const MAX_RETRY_COUNT = 2 ** 31 - 1;
@@ -178,5 +185,21 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
     await releaseClaim(db, claim.key, claim.id);
   }
 
-  return { lookupOrClaim, store, release };
+  async function peek(key: string): Promise<string | null> {
+    if (typeof key !== 'string' || key === '') throw invalid('key must be a non-empty string');
+    return peekEntry(db, key);
+  }
+
+  async function evict(tx: FencedTx, key: string, expectedText: string): Promise<boolean> {
+    try {
+      assertFenced(tx);
+    } catch {
+      throw new MemoError('not_fenced', 'evict requires a fenced transaction');
+    }
+    if (typeof key !== 'string' || key === '') throw invalid('key must be a non-empty string');
+    if (typeof expectedText !== 'string') throw invalid('expectedText must be a string');
+    return evictEntry(tx, key, expectedText);
+  }
+
+  return { lookupOrClaim, store, release, peek, evict };
 }
