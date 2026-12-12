@@ -11,10 +11,10 @@ export const llmSlice = defineSlice({
       }
       return raw;
     },
-    local: 'gpt-4.1-mini',
+    local: 'gpt-6-luna',
   },
   LLM_JOB_CAP_MICROS: {
-    comment: 'Cap on the model cost of one job, in integer micro-dollars (1000000 is one dollar); the default is 125 worst-case calls of 4000 input and 1000 output tokens at the default model price',
+    comment: 'Cap on the model cost of one job, in integer micro-dollars (1000000 is one dollar); the default is 125 calls per document at the worst-case cost of one call (16064 input and 1000 output tokens) at the default model price',
     parse: (raw: string): number => {
       const value = Number(raw);
       if (raw.trim() === '' || !Number.isSafeInteger(value) || value < 1) {
@@ -22,6 +22,6 @@ export const llmSlice = defineSlice({
       }
       return value;
     },
-    local: '400000',
+    local: '263375',
   },
 });
