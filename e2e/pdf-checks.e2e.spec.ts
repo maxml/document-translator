@@ -1,7 +1,7 @@
 // The checks the PDF scenario applies to a translated document. They start nothing, so they run without a stack.
 import {
   cyrillicLetters, cyrillicShare, emailsOf, languageNamesIn, missingEmails, missingNumbers, normalizeNumbers, numbersOf, untranslatedLines,
-  untranslatedSentences,
+  keptCoversStayed, shareWithAllowance, untranslatedSentences,
 } from './support/pdf-checks';
 
 describe('numbers are compared as numbers, not as spellings', () => {
@@ -72,28 +72,23 @@ describe('the language of the result', () => {
     ]);
   });
 
-  it('finds a kept sentence the engine laid out again, once for every time the translation holds it', () => {
+  it('finds a kept sentence the engine laid out again, once however often the translation holds it', () => {
     // The source wraps the sentence over two lines; the result wraps it elsewhere and drops the space at its wrap.
-    const source = 'The mean delay is short. In 95% of the runs the delay stayed below 4.5\nseconds.\nMara Quill';
-    const relaid = 'Середня затримка коротка. In 95%of the runs the delay\nstayed below 4.5 seconds.\nMara Quill';
+    const source = 'The mean delay is short.\nIn 95% of the runs the delay stayed below 4.5\nseconds.\nMara Quill';
+    const relaid = 'Середня затримка коротка.\nIn 95%of the runs the delay\nstayed below 4.5 seconds.\nMara Quill';
     expect(untranslatedLines(source, relaid)).toEqual([]);
     expect(untranslatedSentences(source, relaid)).toEqual(['In 95% of the runs the delay stayed below 4.5 seconds.']);
     const twice = `${relaid}\nДругий розділ. In 95% of the runs the delay stayed below 4.5 seconds.`;
-    expect(untranslatedSentences(source, twice)).toHaveLength(2);
+    expect(untranslatedSentences(source, twice)).toHaveLength(1);
     expect(untranslatedSentences(source, 'Середня затримка коротка. У 95% запусків затримка була нижче 4,5 секунди.')).toEqual([]);
   });
 });
 
-// The share bound of the PDF scenario (e2e/pdf.e2e.spec.ts, "is really translated"), written out here because the
-// scenario computes it inline. The allowance must stand for the strings the API reports as kept, not for any source
-// sentence that happens to be in the result: otherwise a translation that silently failed passes as soon as one string
-// is reported.
+// The share bound of the PDF scenario (e2e/pdf.e2e.spec.ts, "is really translated") is the function the scenario calls.
+// The allowance must stand for the strings the API reports as kept, not for any source sentence that happens to be in
+// the result: otherwise a translation that silently failed passes as soon as one string is reported.
 function scenarioShareBound(sourceText: string, resultText: string, kept: number): number {
-  const share = cyrillicShare(resultText, ['Mara Quill', 'Google Research']);
-  const englishLetters = untranslatedSentences(sourceText, resultText).join('').replace(/[^\p{L}]/gu, '').length;
-  const allLetters = (resultText.match(/\p{L}/gu) ?? []).length;
-  const allowedShortfall = kept === 0 ? 0 : englishLetters / allLetters;
-  return share + allowedShortfall;
+  return shareWithAllowance(sourceText, resultText, kept, ['Mara Quill', 'Google Research']);
 }
 
 describe('the share bound excuses only English the API reports as kept', () => {
@@ -130,6 +125,46 @@ describe('the share bound excuses only English the API reports as kept', () => {
     const excused = untranslatedSentences(withHeading, untranslated).join('').replace(/[^\p{L}]/gu, '').length;
     const latin = (untranslated.match(/[A-Za-z]/g) ?? []).length;
     expect(excused).toBeLessThanOrEqual(latin);
+  });
+
+  // A source of separate strings: a heading and three paragraphs, each ending at a full stop.
+  const paragraphs = [
+    'Quarterly Queue Report',
+    'This report lists how the job queue behaved in the last quarter.',
+    'Workers take 10 minutes per job on average.',
+    'Each run started from an empty queue and a cold cache.',
+  ].join('\n');
+
+  it('passes a translated result in which exactly the reported number of strings stayed', () => {
+    const mostly = [
+      'Квартальний звіт',
+      'Цей звіт показує, як черга завдань поводилася в останньому кварталі.',
+      'Працівники витрачають у середньому 10 хвилин на завдання.',
+      'Each run started from an empty queue and a cold cache.',
+    ].join('\n');
+    expect(scenarioShareBound(paragraphs, mostly, 1)).toBeGreaterThanOrEqual(MIN_SHARE);
+    expect(keptCoversStayed(paragraphs, mostly, 1)).toBe(true);
+    expect(keptCoversStayed(paragraphs, mostly, 0)).toBe(false);
+  });
+
+  it('a count of kept strings below the number of distinct strings that stayed does not cover them or excuse them', () => {
+    const stayed = `Квартальний звіт\n${paragraphs.split('\n').slice(1).join('\n')}`;
+    expect(untranslatedSentences(paragraphs, stayed)).toHaveLength(3);
+    expect(keptCoversStayed(paragraphs, stayed, 1)).toBe(false);
+    expect(keptCoversStayed(paragraphs, stayed, 3)).toBe(true);
+    expect(scenarioShareBound(paragraphs, stayed, 1)).toBeLessThan(MIN_SHARE);
+    expect(scenarioShareBound(paragraphs, stayed, 3)).toBeGreaterThanOrEqual(MIN_SHARE);
+  });
+
+  it('a paragraph of several sentences is one string for the count', () => {
+    const one = 'This report lists the jobs of the quarter. The queue holds jobs until a worker is free.';
+    expect(untranslatedSentences(one, one)).toEqual([one]);
+    expect(keptCoversStayed(one, one, 1)).toBe(true);
+  });
+
+  it('a heading without a full stop is not glued onto the sentence below it', () => {
+    const sentences = untranslatedSentences('Queue Report\nThis report lists the jobs of the quarter.\nNotes\nThe results are stable.', 'Queue Report This report lists the jobs of the quarter. Notes The results are stable.');
+    expect(sentences).toEqual(['This report lists the jobs of the quarter.', 'The results are stable.']);
   });
 });
 
