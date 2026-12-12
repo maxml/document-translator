@@ -18,7 +18,7 @@ const WORDS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'data', 'unit', 'mo
 const HAN = [0x6587, 0x5b57, 0x7ffb, 0x8bd1, 0x5355, 0x5143, 0x6a21, 0x578b].map((c) => String.fromCodePoint(c));
 const CYR = [0x43f, 0x440, 0x438, 0x432, 0x456, 0x442].map((c) => String.fromCodePoint(c));
 
-export type Flavour = 'plain' | 'sentences' | 'unpunctuated' | 'nospace' | 'cyrillic' | 'messy';
+export type Flavour = 'plain' | 'sentences' | 'unpunctuated' | 'nospace' | 'cyrillic' | 'messy' | 'cjkclosers';
 
 export function randomText(rand: () => number, length: number, flavour: Flavour): string {
   const int = (n: number): number => Math.floor(rand() * n);
@@ -33,6 +33,16 @@ export function randomText(rand: () => number, length: number, flavour: Flavour)
         const n = 1 + int(12);
         const words = Array.from({ length: n }, () => WORDS[int(WORDS.length)]!).join(' ');
         out += `${words}${['.', '!', '?'][int(3)]!} `;
+        break;
+      }
+      case 'cjkclosers': {
+        out += HAN[int(HAN.length)]!.repeat(1 + int(30));
+        if (rand() < 0.4) {
+          out += String.fromCodePoint([0x3002, 0xff01, 0xff1f][int(3)]!);
+          const closers = [')', String.fromCodePoint(0x300d), String.fromCodePoint(0xff09), '"', ''];
+          out += closers[int(closers.length)]!;
+          if (rand() < 0.3) out += ' ';
+        }
         break;
       }
       case 'cyrillic':
@@ -72,7 +82,7 @@ export function documentOf(blocks: readonly BlockInput[]): Document {
 }
 
 const KINDS = ['heading', 'paragraph', 'list_item', 'table_cell', 'code', 'caption_segment', 'other'];
-const FLAVOURS: Flavour[] = ['plain', 'sentences', 'unpunctuated', 'nospace', 'cyrillic', 'messy'];
+const FLAVOURS: Flavour[] = ['plain', 'sentences', 'unpunctuated', 'nospace', 'cyrillic', 'messy', 'cjkclosers'];
 
 /** A generated document: all block kinds, blocks far over the limit, blocks with no punctuation, scripts without spaces, timed captions, protected spans. */
 export function generateDocument(seed: number): Document {

@@ -2,7 +2,68 @@
 import { translatableBlocks } from '@document-translator/document-model';
 import type { Document } from '@document-translator/document-model';
 import { joinSource } from './join';
+import { SPACE } from './unit';
 import type { Unit } from './unit';
+
+const cp = (...codes: number[]): string[] => codes.map((c) => String.fromCodePoint(c));
+const ORACLE_TERMINATORS = new Set(['.', '!', '?', ...cp(0x2026, 0x203c, 0x2047)]);
+const ORACLE_CJK_TERMINATORS = new Set(cp(0x3002, 0xff01, 0xff1f));
+const ORACLE_CLOSERS = new Set([')', ']', '}', '"', "'", ...cp(0xbb, 0x201d, 0x2019, 0x203a, 0xff09, 0x300d, 0x300f, 0x3011)]);
+const oracleSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const isSpace = (g: string): boolean => SPACE.test(g);
+
+/**
+ * Independent oracle for the cut policy, for a block without protected spans: where the part that starts at `from`
+ * must end. The whole rest when it fits; else the last eligible sentence end (terminator, closing punctuation, and
+ * whitespace unless the terminator is a CJK one) that fits; else the last word start that fits; else any grapheme
+ * boundary that fits (returned as the range [lowest, highest] of acceptable ends).
+ */
+export function expectedCut(text: string, from: number, maxChars: number): { sentenceOrWord: number | null; min: number; max: number } {
+  const graphemes = [...oracleSegmenter.segment(text)].map((s) => ({ start: s.index, end: s.index + s.segment.length, text: s.segment }));
+  const n = graphemes.length;
+  let a = graphemes.findIndex((g) => g.start >= from);
+  if (a < 0) a = n;
+  const coreLength = (x: number, y: number): number => {
+    let f = x;
+    while (f < y && isSpace(graphemes[f]!.text)) f++;
+    let l = y;
+    while (l > f && isSpace(graphemes[l - 1]!.text)) l--;
+    return f < l ? graphemes[l - 1]!.end - graphemes[f]!.start : 0;
+  };
+  const nonEmpty = (x: number, y: number): boolean => coreLength(x, y) > 0 || graphemes.slice(x, y).some((g) => !isSpace(g.text));
+  const fits = (y: number): boolean => coreLength(a, y) <= maxChars;
+  if (fits(n)) return { sentenceOrWord: n === 0 ? 0 : graphemes[n - 1]!.end, min: text.length, max: text.length };
+  const endOf = (b: number): number => (b < n ? graphemes[b]!.start : text.length);
+  const isSentenceEnd = (b: number): boolean => {
+    if (b >= n || isSpace(graphemes[b]!.text)) return false;
+    let j = b - 1;
+    let spaced = false;
+    while (j >= a && isSpace(graphemes[j]!.text)) {
+      j--;
+      spaced = true;
+    }
+    while (j >= a && ORACLE_CLOSERS.has(graphemes[j]!.text)) j--;
+    if (j < a) return false;
+    const last = graphemes[j]!.text;
+    if (spaced) return ORACLE_TERMINATORS.has(last) || ORACLE_CJK_TERMINATORS.has(last);
+    return ORACLE_CJK_TERMINATORS.has(last) && !ORACLE_CLOSERS.has(graphemes[b]!.text);
+  };
+  const isWordStart = (b: number): boolean => b < n && b > 0 && isSpace(graphemes[b - 1]!.text) && !isSpace(graphemes[b]!.text);
+  const candidates: number[] = [];
+  for (let b = a + 1; b < n; b++) if (nonEmpty(a, b) && fits(b)) candidates.push(b);
+  const sentence = candidates.filter(isSentenceEnd);
+  if (sentence.length > 0) {
+    const e = endOf(sentence[sentence.length - 1]!);
+    return { sentenceOrWord: e, min: e, max: e };
+  }
+  const word = candidates.filter(isWordStart);
+  if (word.length > 0) {
+    const e = endOf(word[word.length - 1]!);
+    return { sentenceOrWord: e, min: e, max: e };
+  }
+  const ends = candidates.map(endOf);
+  return { sentenceOrWord: null, min: ends[0] ?? text.length, max: ends[ends.length - 1] ?? text.length };
+}
 
 export function checkSplit(document: Document, units: readonly Unit[], maxChars: number): string[] {
   const problems: string[] = [];
@@ -24,6 +85,12 @@ export function checkSplit(document: Document, units: readonly Unit[], maxChars:
     let at = 0;
     parts.forEach((p, i) => {
       if (p.start !== at || p.index !== i || p.count !== parts.length) problems.push(`block ${block.id} part ${i} is not contiguous`);
+      if (block.protectedSpans.length === 0 && i < parts.length - 1) {
+        const want = expectedCut(block.text, p.start, maxChars);
+        if (want.sentenceOrWord !== null) {
+          if (p.end !== want.sentenceOrWord) problems.push(`block ${block.id} part ${i} ends at ${p.end}, the boundary order wants ${want.sentenceOrWord}`);
+        } else if (p.end < want.min || p.end > want.max) problems.push(`block ${block.id} part ${i} ends at ${p.end}, outside the grapheme cuts ${want.min}-${want.max}`);
+      }
       at = p.end;
       for (const span of block.protectedSpans) {
         if (p.start > span.start && p.start < span.end) problems.push(`block ${block.id} is cut inside a protected span`);
