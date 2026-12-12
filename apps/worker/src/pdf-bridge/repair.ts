@@ -115,6 +115,20 @@ export class Budget {
   }
 }
 
+/** The engine calls of the sentence path, per worker: two at once, so that one PDF does not flood the free engine. */
+export const engineLimits: RepairLimits = { runBudgetMs: 0, stringBudgetMs: 0, pathBudgetMs: 0, parallel: 2 };
+
+/** Runs the work when a slot is free; throws the signal's reason when the signal stops first. */
+export async function withSlot<T>(slots: Budget, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  const granted = await slots.acquire(Date.now() + 300_000, signal, Date.now);
+  if (!granted) throw signal.aborted ? (signal.reason ?? new Error('aborted')) : new Error('no engine slot');
+  try {
+    return await work();
+  } finally {
+    slots.release();
+  }
+}
+
 /** The error code of a write the queue refused because the item is no longer the active attempt of its job. */
 export const isStale = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'stale_attempt';
 
