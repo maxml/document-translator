@@ -55,7 +55,7 @@ describe('the MCP door, over HTTP, with the official client', () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(['get_translation', 'list_translations', 'translate_document']);
     const start = tools.find((tool) => tool.name === 'translate_document')!;
-    expect(Object.keys((start.inputSchema as any).properties).sort()).toEqual(['file_name', 'source_language', 'target_language', 'text']);
+    expect(Object.keys((start.inputSchema as any).properties).sort()).toEqual(['file_name', 'request_id', 'source_language', 'target_language', 'text']);
     expect((start.inputSchema as any).required).toEqual(['target_language']);
   });
 

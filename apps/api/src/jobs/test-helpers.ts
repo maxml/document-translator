@@ -9,6 +9,7 @@ import { createDbClient, type DbClient } from '@document-translator/db';
 import { createFileStore, newStorageKey, type FileStore } from '@document-translator/storage';
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
+import { ProblemError } from '../problem';
 import { intakeHolder } from './intake.holder';
 import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor, RecentJob } from './intake.port';
 import { listRecentJobs, readStatus } from './real-intake';
@@ -20,6 +21,9 @@ export class FakeIntake implements IntakePort {
   readonly uploads: { accountId: string; bytes: Buffer; name: string; type: string | undefined }[] = [];
   readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string; outputType?: string }>();
   readonly calls = { submit: 0 };
+  readonly keys = new Map<string, { body: string; jobId: string }>();
+  /** When set, `submit` waits for it before reading the file. */
+  gate: Promise<void> | undefined;
   readonly requests: { request: Omit<IntakeFileRequest, 'stream'>; account: string }[] = [];
 
   constructor(
@@ -32,13 +36,24 @@ export class FakeIntake implements IntakePort {
     this.calls.submit += 1;
     const { stream, ...rest } = request;
     this.requests.push({ request: rest, account: account.accountId });
+    // A test sets a gate to make the intake stall, as a database or the store can.
+    if (this.gate !== undefined) await this.gate;
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    // As the real intake does: the same key with the same request answers the job already made.
+    const replayKey = `${account.accountId}|${request.idempotencyKey}`;
+    const bodyKey = `${request.declaredName}|${request.targetLanguage}|${request.sourceLanguage ?? ''}|${Buffer.concat(chunks).toString('base64')}`;
+    const earlier = this.keys.get(replayKey);
+    if (earlier !== undefined) {
+      if (earlier.body !== bodyKey) throw new ProblemError('idempotency_conflict', 'The key was used for another request.');
+      return { jobId: earlier.jobId, created: false };
+    }
     this.uploads.push({ accountId: account.accountId, bytes: Buffer.concat(chunks), name: request.declaredName, type: request.declaredType });
     const client = await this.fixture.appClient();
     // admitJob throws the plan's limit refusal exactly as the real intake would.
     const jobId = await this.fixture.admitAndInsert(client, account.accountId);
     this.jobs.set(jobId, { accountId: account.accountId });
+    this.keys.set(replayKey, { body: bodyKey, jobId });
     return { jobId, created: true };
   }
 
