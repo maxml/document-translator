@@ -73,7 +73,7 @@ const hasDefaultDuration = (source: string) =>
 test('the public entry exports exactly the gateway surface and no testing code', () => {
   const entry: any = require('./index');
   const testing: any = require('../testing');
-  expect(Object.keys(entry).sort()).toEqual(['createGateway', 'createOpenAiProvider', 'GatewayError', 'MODEL_PRICES'].sort());
+  expect(Object.keys(entry).sort()).toEqual(['createGateway', 'createOpenAiProvider', 'createGatewayModel', 'ModelCallFailed', 'GatewayError', 'MODEL_PRICES'].sort());
   for (const name of ['createFakeProvider', 'installNetworkGuard', 'assertNoRemoteConnection']) {
     expect(typeof testing[name]).toBe('function');
   }

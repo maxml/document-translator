@@ -14,7 +14,7 @@ cd document-translator
 cp .env.example .env
 ```
 
-`.env.example` holds working local values for everything except two groups. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` in `.env` only if you want an administrator account created at the first start (the repository ships no default password; leave both empty to create none). `OPENAI_API_KEY` may stay empty: this delivery makes no model call, and the readiness endpoint reports the provider key as degraded.
+`.env.example` holds working local values for everything except two groups. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` in `.env` only if you want an administrator account created at the first start (the repository ships no default password; leave both empty to create none). `OPENAI_API_KEY` may stay empty: no model call is made then, the machine translation stands, and the readiness endpoint reports the provider key as degraded.
 
 With the real translation engine (English to and from Ukrainian and German):
 
@@ -65,6 +65,7 @@ The status shows the state (`received`, `checking`, `queued`, `running`, `succee
 - Engine requests are memoized in PostgreSQL under a key built from the text, the language pair, the engine version and the model checksum. The same text is never sent to the engine twice, also when two workers ask at the same moment, and a job resumed after a kill finds its finished units in the memo.
 - Every translated block goes through one acceptance check before it enters the document. It compares numbers (read by each language's convention), unit symbols from a fixed list, identifiers, URLs, code spans, placeholders and Markdown structure markers, and refuses an empty answer, the source copied back, the wrong script and a length ratio outside 0.6 to 1.6. A block that fails keeps its source text, its unit answers are dropped from the memo, and the status counts it in `low_confidence_count`. A short unchanged answer may be a name and is accepted, but a document of which at least half of the letters came back unchanged is marked `low_confidence` with every unchanged block counted.
 - The job runs in a worker on a PostgreSQL-backed queue, enqueued in the same transaction as the job row. Writes are fenced by the attempt the worker holds, so a worker that wakes up after its item was taken cannot write. A killed worker's item is picked up again within the queue expiry plus the supervision interval, a unit that fails or is delivered too often is marked dead and fails the job with `unit_dead`, a job past its deadline fails with `job_deadline_exceeded`, and SIGTERM releases the item in hand without counting a failure.
+- One stage uses the OpenAI Agents SDK with tool calling: the repair of flagged units after the engine (`packages/improve`). A unit goes to the agent only when the acceptance check refused the engine answer, or the engine handed a sentence of three or more words back unchanged; every other unit costs no model call. The agent is an `@openai/agents` `Agent` run by the SDK `Runner` with four tools (`get_neighbours`, `lookup_term`, `check_translation`, `propose_edit`), and its model is an adapter of the gateway, so every turn is reserved, priced, capped and settled in the ledger like any other call, and the SDK has no client of its own. An edit is kept only when the same acceptance check passes it; otherwise the machine translation (or the source, when the engine answer was refused) stays and the unit is marked. The provider failing, timing out, refusing, the per-document cap, and a missing `OPENAI_API_KEY` never fail the job: the record in `improvements` says `skipped` with the reason. Each paid turn is stored in the same fenced write that settles it, so a unit delivered again replays its stored turns and asks the provider only for the first turn without a stored answer. The same agent repairs a string of a PDF run that the engine refused or handed back unchanged (the order is the model, then the string sentence by sentence, then the source text), under a time budget well below the engine's own timeout. Why here and not elsewhere is in `DECISIONS.md`.
 - Errors are `application/problem+json` with `code`, `title`, `status`, `detail`, `message` and `next_step`. Another account's job and a job that does not exist both answer 404.
 - Accounts have sessions per audience, a default-deny guard on every route, sign-in rate limits, and per-account plan limits read at admission.
 
@@ -79,14 +80,13 @@ The status shows the state (`received`, `checking`, `queued`, `running`, `succee
 | Administrator application | Deadline; minimal end-to-end scope. The first administrator is created at start-up, and the role gates only the sign-in routes `/admin/session` and `/admin/me`. |
 | Payments and plan upgrade | Deadline; minimal end-to-end scope. Every account is on the free plan. |
 | Load tests | Deadline; minimal end-to-end scope. |
-| Improvement of flagged blocks by a language model | Deadline; minimal end-to-end scope. The model gateway with its price table and per-job cost cap exists and is tested, and nothing calls it; flagged blocks keep their source text. |
+| Glossary, term sheet and a route for improvement records | Deadline; minimal end-to-end scope. The repair agent has no glossary tool and no document-level term sheet (it reads the earlier sentences of the document instead). Its records are in the table `improvements`, and the job events carry one `improvement` event per handled unit; `GET /jobs/:id/improvements` is not built. |
 | Source language detection | Deadline; minimal end-to-end scope. A request without `sourceLanguage` is refused before anything is stored, with `source_language_required` (400). |
-| Steps after the engine (repair steps, terminology) | Deadline; minimal end-to-end scope. The engine answer goes straight to the unit check, and the memo key carries a fixed no-hint glossary field. |
 | Job list and cancel | Deadline; minimal end-to-end scope. A job runs to its end or its deadline, and is read by its id. |
 | Separate upload route (`POST /uploads`) | Deadline; minimal end-to-end scope. The file travels with the create request. |
 | OpenAPI file and its drift check | Deadline; minimal end-to-end scope. The routes are described in `docs/contracts/rest-api.md`; a description generated from the running code is served at `/docs`, and no committed file or check pins it. |
 | Upload history states `receiving` and `rejected` | Deadline; minimal end-to-end scope. The upload row is written together with the job, so a refused file leaves no row; the states exist in the table and nothing sets them. |
-| Progress stream, flagged-block list in the status | Deadline; minimal end-to-end scope. The status carries counts; the `improvements` link in it has no route behind it yet. |
+| Progress stream, flagged-block list in the status | Deadline; minimal end-to-end scope. The status carries counts, with `improved_blocks` among them; the `improvements` link in it has no route behind it yet. |
 
 ## Known limits
 
@@ -102,17 +102,19 @@ The status shows the state (`received`, `checking`, `queued`, `running`, `succee
 
 ## Tests
 
-Every package has a Docker-free unit configuration, `jest.config.js` (`jest.config.cjs` in `packages/ui`, `services/engine-stand-in` and `services/translate-engine`), and the packages and applications that touch the database or the engine also have `jest.integration.config.js` or integration specs. Integration tests start a throwaway PostgreSQL 16 container (pinned by digest in `packages/testing/src/images.json`) per run and give each test file its own database, so they need Docker and nothing else. The tests never call the OpenAI API or any host outside the machine: the shared setup fails a test that opens such a connection.
+Every package has a `jest.config.js` (`jest.config.cjs` in `packages/ui`, `services/engine-stand-in` and `services/translate-engine`), and it is Docker-free except in `packages/db`, `intake`, `ledger`, `llm`, `memo`, `queue` and `translate`, whose setup starts a PostgreSQL container. The packages and applications that touch the database or the engine also have `jest.integration.config.js` or integration specs. Integration tests start a throwaway PostgreSQL 16 container (pinned by digest in `packages/testing/src/images.json`) per run and give each test file its own database, so they need Docker and nothing else. The tests never call the OpenAI API or any host outside the machine: the shared setup fails a test that opens such a connection.
 
 ```
-pnpm install --frozen-lockfile
-pnpm test                                        # unit tests of every package
+pnpm install --frozen-lockfile                   # Node.js 24 (.nvmrc names 24.14.1; pnpm warns there that jsdom wants 24.15 or newer, and installs)
+pnpm build                                       # compiles every project
+pnpm typecheck                                   # types of every project
+pnpm test                                        # tests of every project; db, intake, ledger, llm, memo, queue and translate start a throwaway PostgreSQL 16 container, so Docker must run
 pnpm nx run api:test:integration                 # API integration tests (throwaway PostgreSQL 16)
-pnpm nx test translate                           # one package
+pnpm nx test worker                              # one project, no Docker
 pnpm test:tools                                  # tests of the repository tools
 ```
 
-The engine stand-in has its own contract run: the adapter's contract test runs against the stand-in container, and `services/engine-stand-in/stack.sh` starts the stack with it and checks that it answers under the engine's name. The repository checks are `node tools/gen/all.mjs --check` (generated files are not hand-edited), `node tools/workspace/check.mjs`, `node tools/adr/check.mjs` and `pnpm check:product`.
+The engine stand-in has its own contract run: the adapter's contract test runs against the stand-in container, and `services/engine-stand-in/stack.sh` starts the stack with it and checks that it answers under the engine's name. The repository checks are `node tools/gen/all.mjs --check` (generated files are not hand-edited), `node tools/workspace/check.mjs`, `node tools/workspace/cycles.mjs` (the project graph has no cycle), `node tools/adr/check.mjs` and `pnpm check:product`.
 
 ## Documents
 

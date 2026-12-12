@@ -46,6 +46,11 @@ export function getGateway(): Gateway {
   return gateway;
 }
 
+/** The gateway when the start-up hook has built it; null in a worker started without the hook. */
+export function currentGateway(): Gateway | null {
+  return gateway;
+}
+
 export async function run(): Promise<void> {
   const settings = llmSettings(process.env);
 

@@ -34,6 +34,7 @@ module.exports = {
     '^@document-translator/memo$': path.join(src('memo'), 'index.ts'),
     '^@document-translator/storage$': path.join(src('storage'), 'index.ts'),
     '^@document-translator/translate$': path.join(src('translate'), 'index.ts'),
+    '^@document-translator/improve$': path.join(src('improve'), 'index.ts'),
     '^@document-translator/units$': path.join(src('units'), 'index.ts'),
   },
   globalSetup: path.join(src('db'), '../bin/jest-global-setup.js'),

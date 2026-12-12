@@ -51,7 +51,7 @@ export const databaseSlice = defineSlice({
     local: '5432',
   },
   OPENAI_API_KEY: {
-    comment: 'OpenAI provider API key; empty on purpose for local development',
+    comment: 'OpenAI provider API key, set in .env and never committed; empty on purpose, and then the improvement step makes no model call and the engine translation stands',
     parse: asString,
     local: '',
   },

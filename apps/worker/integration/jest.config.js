@@ -17,6 +17,7 @@ module.exports = {
   moduleNameMapper: {
     '^pg-boss$': require.resolve('pg-boss', { paths: [queue] }),
     '^@document-translator/shared-types/errors/(.*)$': path.resolve(__dirname, '../../../packages/shared-types/src/errors/$1'),
+    '^@document-translator/llm/testing$': path.resolve(__dirname, '../../../packages/llm/testing.ts'),
     '^@document-translator/([a-z-]+)/([a-z-]+)$': path.resolve(__dirname, '../../../packages/$1/src/$2'),
     '^@document-translator/([a-z-]+)$': path.resolve(__dirname, '../../../packages/$1/src/index.ts'),
   },
