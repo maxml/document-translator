@@ -27,6 +27,12 @@ module.exports = {
     '^@document-translator/llm/testing$': path.resolve(__dirname, '../llm/testing.ts'),
     '^@document-translator/llm$': src('llm'),
     '^@document-translator/memo$': src('memo'),
+    // The worker start-up spec loads the worker's own sources, which import these.
+    '^@document-translator/auth$': src('auth'),
+    '^@document-translator/improve$': src('improve'),
+    '^@document-translator/intake$': src('intake'),
+    '^@document-translator/plans$': src('plans'),
+    '^@document-translator/queue/liveness$': src('queue', 'liveness/index.ts'),
     '^@document-translator/queue$': src('queue'),
     '^@document-translator/shared-types$': src('shared-types'),
     '^@document-translator/storage$': src('storage'),

@@ -23,7 +23,11 @@ export type FailureCode = 'provider_unavailable' | 'provider_timeout' | 'provide
 export type FencedWrite = <T>(held: unknown, fn: (tx: FencedTx) => Promise<T>, options: { rows: number }) => Promise<T>;
 export interface GatewayConfig { provider: ModelProvider | null; fencedWrite: FencedWrite; model: string; prices: Record<string, ModelPrice>; capMicros: number; timeoutMs: number; retries: number; backoffMs: number }
 /** What a caller stores in the same fenced write that settles a successful call (a stored turn, for example). */
-export interface CompletedCall { text: string; toolCalls: ToolCall[]; usage: Partial<TokenUsage>; attempt: number }
+export interface CompletedCall {
+  text: string; toolCalls: ToolCall[]; usage: Partial<TokenUsage>; attempt: number;
+  /** Set when the provider answered and the answer was a refusal or unusable: that outcome was paid for and is final. */
+  failure?: 'provider_refused' | 'provider_invalid_request';
+}
 export interface CallInput {
   held: unknown; jobId: string; subjectId: string; turnIndex?: number; stage: string; prompt: string;
   estimatedInputTokens: number; maxOutputTokens: number; signal?: AbortSignal;

@@ -8,6 +8,8 @@ export interface StoredTurn {
   text: string;
   toolCalls: ToolCall[];
   usage: Partial<TokenUsage>;
+  /** A paid refusal or unusable answer: replayed as the same failure, never asked again. */
+  failure?: 'provider_refused' | 'provider_invalid_request';
 }
 
 export type ModelFailureCode =
@@ -134,7 +136,10 @@ export function createGatewayModel(options: GatewayModelOptions): Model {
       const index = turn;
       turn += 1;
       const stored = options.replay?.(index);
-      if (stored !== undefined) return toResponse(stored);
+      if (stored !== undefined) {
+        if (stored.failure !== undefined) throw new ModelCallFailed(stored.failure);
+        return toResponse(stored);
+      }
       const messages = toMessages(request);
       const tools = toolSpecs(request);
       const prompt = JSON.stringify({ messages, tools });

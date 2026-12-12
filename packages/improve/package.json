@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "license": "UNLICENSED",
+  "nx": {
+    "implicitDependencies": ["!worker"]
+  },
   "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

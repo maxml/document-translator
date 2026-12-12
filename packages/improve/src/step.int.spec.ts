@@ -26,6 +26,7 @@ interface Rig {
   capMicros?: number;
   timeoutMs?: number;
   maxTurns?: number;
+  runTimeoutMs?: number;
 }
 
 function depsFor(rig: Rig) {
@@ -39,7 +40,7 @@ function depsFor(rig: Rig) {
     retries: 1,
     backoffMs: 0,
   });
-  const postEngine = createImproveStep({ gateway, db: env.app, maxTurns: rig.maxTurns ?? 4, runTimeoutMs: 20_000 });
+  const postEngine = createImproveStep({ gateway, db: env.app, maxTurns: rig.maxTurns ?? 4, runTimeoutMs: rig.runTimeoutMs ?? 20_000 });
   return { ...env.deps, postEngine };
 }
 
@@ -208,5 +209,171 @@ describe('the improvement agent after the engine', () => {
     await drain(env, 'unit', deps);
     await drain(env, 'finalize', deps);
     expect((await jobOf(jobId)).state).toBe('succeeded');
+  });
+});
+
+// What the first hostile review of the stage found, and the stale attempt that the author's tests did not reach.
+const defaultStub = (request: any) => {
+  const q = String((request.body as any).q);
+  return { status: 200, json: { translatedText: PREFIX + (q.includes('REJECTME') ? q + ' 99' : q) } };
+};
+const countOf = async (table: string, jobId: string): Promise<number> =>
+  (await env.admin.query(`SELECT count(*)::int AS n FROM ${table} WHERE job_id=$1`, [jobId])).rows[0].n;
+/** Gives the item to a newer delivery: the attempt the caller holds is stale from here on. */
+const takeOver = async (itemId: string): Promise<any> => {
+  await env.admin.query("UPDATE pgboss.job SET state='retry', retry_count = retry_count + 1, start_after = now() WHERE id=$1", [itemId]);
+  return env.queue.fetch('unit');
+};
+const noStop = (): AbortSignal => new AbortController().signal;
+
+describe('a stale attempt', () => {
+  it('that lost its item after the engine answered sends no request, writes nothing, and the new holder pays each turn once', async () => {
+    const provider = createFakeProvider([call('c1', 'propose_edit', { text: GOOD_EDIT }), done]);
+    const deps = depsFor({ provider });
+    const jobId = await submitJob(env, FLAGGED + '\n');
+    await drain(env, 'prepare', deps);
+    const held = await env.queue.fetch('unit');
+    let newer: any = null;
+    const stale = { ...deps, afterEngineCall: async () => { newer = await takeOver(held.itemId); } };
+    await expect(handleUnit(stale, held, noStop())).rejects.toBeDefined();
+    expect(newer).not.toBeNull();
+    expect(provider.requests).toHaveLength(0);
+    expect(await improveLedger(jobId)).toEqual([]);
+    expect([await countOf('improve_turns', jobId), await countOf('improvements', jobId)]).toEqual([0, 0]);
+    expect((await unitOf(jobId)).result_text).toBeNull();
+    expect((await jobOf(jobId)).improved_blocks).toBe(0);
+
+    await handleUnit(deps, newer, noStop());
+    expect(provider.requests).toHaveLength(2);
+    expect((await improveLedger(jobId)).filter((row) => row.event === 'reserved')).toEqual([
+      { turn_index: 0, event: 'reserved', status: null, n: 1 }, { turn_index: 1, event: 'reserved', status: null, n: 1 },
+    ]);
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+  });
+
+  it('that lost its item while a request is in flight stores no turn and settles no call', async () => {
+    const provider = createFakeProvider([
+      { kind: 'delay', ms: 600, then: call('c1', 'propose_edit', { text: GOOD_EDIT }) },
+      call('c2', 'propose_edit', { text: GOOD_EDIT }),
+      done,
+    ]);
+    const deps = depsFor({ provider });
+    const jobId = await submitJob(env, FLAGGED + '\n');
+    await drain(env, 'prepare', deps);
+    const held = await env.queue.fetch('unit');
+    let newer: any = null;
+    provider.onRequest = (n) => { if (n === 1) void takeOver(held.itemId).then((next) => { newer = next; }); };
+    await expect(handleUnit(deps, held, noStop())).rejects.toBeDefined();
+    expect(newer).not.toBeNull();
+    provider.onRequest = undefined;
+    // The request left, so the call stays reserved; nothing of its answer was kept.
+    expect(await improveLedger(jobId)).toEqual([{ turn_index: 0, event: 'reserved', status: null, n: 1 }]);
+    expect([await countOf('improve_turns', jobId), await countOf('improvements', jobId)]).toEqual([0, 0]);
+    expect((await unitOf(jobId)).result_text).toBeNull();
+
+    await handleUnit(deps, newer, noStop());
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+    expect((await env.admin.query('SELECT turn_index FROM improve_turns WHERE job_id=$1 ORDER BY 1', [jobId])).rows.map((r) => r.turn_index)).toEqual([0, 1]);
+  });
+});
+
+describe('a refused answer', () => {
+  it('is stored with its settlement: a unit delivered again after the worker died before its result write sends nothing', async () => {
+    const provider = createFakeProvider([{ kind: 'refusal', usage: { inputTokens: 12, outputTokens: 3 } }]);
+    const base = depsFor({ provider });
+    let dead = true;
+    const queue = new Proxy(env.queue, {
+      get: (target: any, key) => (key === 'fencedWrite'
+        ? (held: any, fn: any, options: any) => (dead && options.rows === 8 ? Promise.reject(new Error('worker died')) : target.fencedWrite(held, fn, options))
+        : typeof target[key] === 'function' ? target[key].bind(target) : target[key]),
+    });
+    const deps = { ...base, queue };
+    const jobId = await submitJob(env, FLAGGED + '\n');
+    await drain(env, 'prepare', deps);
+    const held = await env.queue.fetch('unit');
+    await expect(handleUnit(deps, held, noStop())).rejects.toThrow('worker died');
+    expect(provider.requests).toHaveLength(1);
+    expect((await unitOf(jobId)).result_text).toBeNull();
+
+    dead = false;
+    await env.admin.query("UPDATE pgboss.job SET state='retry', retry_count = retry_count + 1, start_after = now() WHERE id=$1", [held.itemId]);
+    await drain(env, 'unit', deps);
+    await drain(env, 'finalize', deps);
+    expect(provider.requests).toHaveLength(1);
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'skipped', note: 'provider_refused' });
+    expect((await jobOf(jobId)).state).toBe('succeeded');
+    expect((await improveLedger(jobId)).filter((row) => row.event === 'reserved')).toEqual([{ turn_index: 0, event: 'reserved', status: null, n: 1 }]);
+  });
+});
+
+describe('an optional stage that cannot do its work', () => {
+  afterEach(() => env.stub.on('POST /translate', defaultStub));
+
+  it('does not fail the unit when the engine candidate cannot be stored in the record (a NUL character)', async () => {
+    env.stub.on('POST /translate', (request: any) => ({ status: 200, json: { translatedText: PREFIX + String((request.body as any).q) + ' 99\u0000' } }));
+    const jobId = await runWith({ provider: null }, 'NULCASE the price is 42 dollars today.\n');
+    expect((await jobOf(jobId)).state).toBe('succeeded');
+    expect((await unitOf(jobId)).flag).toBe('kept_source');
+    const record = await improvementOf(jobId);
+    expect(record).toMatchObject({ outcome: 'skipped', note: 'provider_not_configured' });
+    expect(record.engine_text).toContain('99');
+    expect(record.engine_text).not.toContain('\u0000');
+  });
+
+  it('never lets an edit with a NUL character become the unit text', async () => {
+    const provider = createFakeProvider([call('c1', 'propose_edit', { text: GOOD_EDIT + '\u0000' }), done]);
+    const jobId = await runWith({ provider });
+    expect((await jobOf(jobId)).state).toBe('succeeded');
+    expect((await unitOf(jobId)).text_source).toBeNull();
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'kept_engine', note: 'no_accepted_edit' });
+  });
+
+  it('a blocked read of the stored turns does not hang the unit: the step gives up at its run limit', async () => {
+    const provider = createFakeProvider([]);
+    const deps = depsFor({ provider, runTimeoutMs: 1500 });
+    const jobId = await submitJob(env, FLAGGED + '\n');
+    await drain(env, 'prepare', deps);
+    await env.admin.query('BEGIN');
+    try {
+      await env.admin.query('LOCK TABLE improve_turns IN ACCESS EXCLUSIVE MODE');
+      await drain(env, 'unit', deps);
+    } finally {
+      await env.admin.query('COMMIT');
+    }
+    await drain(env, 'finalize', deps);
+    expect(provider.requests).toHaveLength(0);
+    expect((await jobOf(jobId)).state).toBe('succeeded');
+    expect((await unitOf(jobId)).flag).toBe('kept_source');
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'skipped', note: 'turn_store_unavailable' });
+  }, 40_000);
+});
+
+describe('an accepted edit', () => {
+  afterEach(() => env.stub.on('POST /translate', defaultStub));
+  const NAMED = 'REJECTME Alice owes Bob 42 dollars today.';
+
+  it('cannot change a name the engine kept: the check that lets it through checks no names, so the step does', async () => {
+    const provider = createFakeProvider([call('c1', 'propose_edit', { text: PREFIX + 'REJECTME Carol owes Bob 42 dollars today.' }), done]);
+    const jobId = await runWith({ provider }, NAMED + '\n');
+    expect((await unitOf(jobId)).text_source).toBeNull();
+    expect((await unitOf(jobId)).flag).toBe('kept_source');
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'kept_engine', note: 'no_accepted_edit' });
+  });
+
+  it('keeps the names, and may change the words around them', async () => {
+    const provider = createFakeProvider([call('c1', 'propose_edit', { text: GOOD_EDIT.replace('the price is', 'Alice owes') }), done]);
+    const jobId = await runWith({ provider }, 'REJECTME Alice owes 42 dollars today.\n');
+    expect((await unitOf(jobId)).text_source).toBe('improved');
+  });
+
+  it('when the engine handed the source back, a sentence-initial word is not a name, a name inside the sentence still is', async () => {
+    env.stub.on('POST /translate', (request: any) => ({ status: 200, json: { translatedText: String((request.body as any).q) } }));
+    const sentence = 'Please tell Alice that Bob pays 42 dollars today.';
+    const wrong = createFakeProvider([call('c1', 'propose_edit', { text: PREFIX + 'Carol, Bob pays 42 dollars today.' }), done]);
+    const kept = await runWith({ provider: wrong }, sentence + '\n');
+    expect((await unitOf(kept)).text_source).toBeNull();
+    const right = createFakeProvider([call('c1', 'propose_edit', { text: PREFIX + 'Alice, Bob pays 42 dollars today.' }), done]);
+    const improved = await runWith({ provider: right }, sentence + '\n');
+    expect((await unitOf(improved)).text_source).toBe('improved');
   });
 });

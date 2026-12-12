@@ -202,17 +202,21 @@ function settleAttempt(
 ): Promise<void> {
   const record = settleRecord(config, input, attempt, outcome);
   const store = input.inSettleTx;
-  const completed = outcome.kind === 'answer' && outcome.answer.kind === 'completed' ? outcome.answer : null;
+  // Every answer the provider gave is paid for and final, a refusal as much as a completion: the caller keeps it in this
+  // same write, so a delivery after a death between this write and the caller's own never asks again.
+  const answered = outcome.kind === 'answer' ? outcome.answer : null;
   return config.fencedWrite(
     input.held,
     async (tx) => {
       await settle(tx, record, { prices: config.prices });
-      if (store !== undefined && completed !== null) {
+      if (store !== undefined && answered !== null) {
         await store(tx, {
-          text: completed.text,
-          toolCalls: completed.toolCalls ?? [],
-          usage: completed.usage ?? {},
+          text: answered.kind === 'completed' ? answered.text : '',
+          toolCalls: answered.kind === 'completed' ? answered.toolCalls ?? [] : [],
+          usage: answered.usage ?? {},
           attempt,
+          ...(answered.kind === 'refused' ? { failure: 'provider_refused' as const } : {}),
+          ...(answered.kind === 'unusable' ? { failure: 'provider_invalid_request' as const } : {}),
         });
       }
     },

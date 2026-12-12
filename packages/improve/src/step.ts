@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { createGatewayModel, ModelCallFailed } from '@document-translator/llm';
 import type { Gateway } from '@document-translator/llm';
 import type { TxLike } from '@document-translator/ledger';
-import type { PostEngineInput, PostEngineResult, PostEngineStep } from '@document-translator/translate';
+import type { AcceptResult, PostEngineInput, PostEngineResult, PostEngineStep } from '@document-translator/translate';
 import { flagReason } from './flag';
+import { lostNames, namesToKeep } from './names';
 import { loadTurns, storeTurn, writeRecord } from './store';
 import type { ImprovementRecord } from './store';
 
@@ -39,7 +40,7 @@ interface RunState {
   turns: number;
 }
 
-function buildTools(input: PostEngineInput, state: RunState) {
+function buildTools(input: PostEngineInput, state: RunState, judge: (text: string) => AcceptResult) {
   const getNeighbours = tool({
     name: 'get_neighbours',
     description: 'The source text and the current translation of the sentences just before and after this one.',
@@ -69,14 +70,14 @@ function buildTools(input: PostEngineInput, state: RunState) {
     name: 'check_translation',
     description: 'Tests a candidate translation of this sentence against the automatic check, without keeping it.',
     parameters: z.object({ text: z.string().min(1).max(2000) }),
-    execute: async ({ text }) => JSON.stringify(input.check(text)),
+    execute: async ({ text }) => JSON.stringify(judge(text)),
   });
   const proposeEdit = tool({
     name: 'propose_edit',
     description: 'Proposes the corrected translation of this sentence. It is kept only if it passes the automatic check.',
     parameters: z.object({ text: z.string().min(1).max(2000) }),
     execute: async ({ text }) => {
-      const verdict = input.check(text);
+      const verdict = judge(text);
       if (verdict.ok) {
         state.proposal = text;
         return JSON.stringify({ kept: true });
@@ -87,9 +88,14 @@ function buildTools(input: PostEngineInput, state: RunState) {
   return [getNeighbours, lookupTerm, checkTranslation, proposeEdit];
 }
 
+/** PostgreSQL text cannot hold a NUL; the record is optional and must never be the reason a unit cannot be written. */
+const storable = (text: string): string => text.replaceAll('\u0000', '');
+
 function result(input: PostEngineInput, reason: string, rest: Omit<ImprovementRecord, 'jobId' | 'unitId' | 'position' | 'reason' | 'engineText'>): PostEngineResult {
   const record: ImprovementRecord = {
-    jobId: input.jobId, unitId: input.unitId, position: input.position, reason, engineText: input.candidate, ...rest,
+    jobId: input.jobId, unitId: input.unitId, position: input.position, reason: storable(reason),
+    engineText: storable(input.candidate), ...rest,
+    improvedText: rest.improvedText === null ? null : storable(rest.improvedText),
   };
   return { text: record.improvedText, inTx: (tx) => writeRecord(tx, record) };
 }
@@ -110,10 +116,28 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       return result(input, reason, { outcome: 'skipped', improvedText: null, note: 'provider_not_configured', turns: 0 });
     }
 
-    const stored = await loadTurns(options.db, input.jobId, input.unitId);
-    const state: RunState = { proposal: null, failure: null, turns: 0 };
+    // The run limit starts with the first thing the step waits for, which is the read of the turns already paid for.
     const timeout = AbortSignal.timeout(options.runTimeoutMs);
     const signal = AbortSignal.any([input.signal, timeout]);
+    let stored;
+    try {
+      stored = await untilAborted(loadTurns(options.db, input.jobId, input.unitId), signal);
+    } catch (error) {
+      // Without the stored turns a delivery could pay for a turn twice, so the step does not run; the unit goes on.
+      if (input.signal.aborted) throw error;
+      return result(input, reason, { outcome: 'skipped', improvedText: null, note: 'turn_store_unavailable', turns: 0 });
+    }
+    const state: RunState = { proposal: null, failure: null, turns: 0 };
+    const names = namesToKeep(input.sourceText, input.candidate);
+    // The one judgement of a text: the unit check, and the names the engine carried over must still be there. Nothing
+    // reaches the unit unless it passes here, whichever tool or step asks.
+    const judge = (text: string): AcceptResult => {
+      const verdict = input.check(text);
+      if (!verdict.ok) return verdict;
+      if (text.includes('\u0000')) return { ok: false, reason: 'invalid_characters' };
+      const lost = lostNames(names, text);
+      return lost.length === 0 ? verdict : { ok: false, reason: 'name_changed' };
+    };
     const gatewayModel = createGatewayModel({
       gateway: options.gateway,
       held: input.held,
@@ -124,7 +148,7 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       signal,
       replay: (turn) => stored.get(turn),
       store: (tx, turn, call) => storeTurn(tx, input.jobId, input.unitId, turn, {
-        text: call.text, toolCalls: call.toolCalls, usage: call.usage,
+        text: call.text, toolCalls: call.toolCalls, usage: call.usage, ...(call.failure === undefined ? {} : { failure: call.failure }),
       }),
     });
     // The SDK may wrap what a model throws; the failure is noted here, where it is still the gateway's own answer.
@@ -140,7 +164,7 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
         }
       },
     };
-    const agent = new Agent({ name: 'translation-repair', instructions: INSTRUCTIONS, model, tools: buildTools(input, state) });
+    const agent = new Agent({ name: 'translation-repair', instructions: INSTRUCTIONS, model, tools: buildTools(input, state, judge) });
     const runner = new Runner({ tracingDisabled: true });
     const payload = JSON.stringify({
       source_language: input.sourceLanguage,
@@ -159,7 +183,7 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
 
     // The edit is judged again here: only text that passes the unit check can leave this function.
     const edit = state.proposal;
-    if (edit !== null && edit !== input.candidate && input.check(edit).ok) {
+    if (edit !== null && edit !== input.candidate && judge(edit).ok) {
       return result(input, reason, { outcome: 'improved', improvedText: edit, note: null, turns: state.turns });
     }
     return result(input, reason, {
@@ -169,6 +193,20 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       turns: state.turns,
     });
   };
+}
+
+/** Resolves with the promise, or rejects when the signal stops first; the promise itself is left to finish unobserved. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  promise.catch(() => undefined);
+  if (signal.aborted) return Promise.reject(new Error('aborted'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new Error('aborted'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      (error) => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
 }
 
 function failureNote(error: unknown, timedOut: boolean): string {
