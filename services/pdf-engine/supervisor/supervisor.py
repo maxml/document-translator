@@ -193,6 +193,7 @@ def reap_job(job, keep):
         others = [run for run in RUNS.values() if run.job == job and run.token != keep]
     for run in others:
         remove(run.token)
+    return len(others)
 
 
 def remove(token):
@@ -263,8 +264,9 @@ class Handler(BaseHTTPRequestHandler):
         if known is not None:
             return self.send(202, known.view())  # the same request again: the same run
         reap_old()
-        reap_job(job, token)
-        if not SLOTS.acquire(blocking=False):
+        reaped = reap_job(job, token)
+        # The slot of an earlier run of this job is freed when its child is gone: wait for that, no longer.
+        if not SLOTS.acquire(timeout=5 if reaped else 0):
             return self.send(429, {"error": "every slot is taken"})
         run = Run(token, job)
         with RUNS_LOCK:
