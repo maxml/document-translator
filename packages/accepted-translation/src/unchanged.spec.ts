@@ -23,6 +23,20 @@ describe('a document that came back largely unchanged', () => {
   });
 });
 
+describe('the known price: a right document that is reported, because nothing here tells it from an untranslated one', () => {
+  test('a list that is mostly names', () => {
+    const pieces = [...same('Varg', 'Sevilla', 'Anna Keller', 'Jonas Weber'), ...done(['Team', 'Mannschaft'])];
+    expect(judgeUnchanged(pieces).largelyUnchanged).toBe(true);
+  });
+  test('a bilingual document whose other half was in the target language already', () => {
+    const pieces = [
+      ...done(['Charge the battery', 'Laden Sie den Akku'], ['Wear a helmet', 'Tragen Sie einen Helm']),
+      ...same('Laden Sie den Akku', 'Tragen Sie einen Helm'),
+    ];
+    expect(judgeUnchanged(pieces).largelyUnchanged).toBe(true);
+  });
+});
+
 describe('what is right to come back unchanged raises no alarm', () => {
   test.each([['Quill'], ['Stark Future'], ['kubernetes'], ['42'], ['`npm run build`'], ['https://example.com/a'], ['MAX_RUNS_2']])(
     'a document whose only piece is %s',
@@ -49,6 +63,14 @@ describe('what is right to come back unchanged raises no alarm', () => {
     ]);
     expect(verdict.largelyUnchanged).toBe(false);
     expect(verdict.unchanged).toEqual([0, 1, 2, 3]);
+  });
+
+  test('a table of numbers with translated headings and a few names is not reported', () => {
+    const verdict = judgeUnchanged([
+      ...same('Varg', 'Sevilla', '12.5', '340', '2026-01-04', '98 %', '7'),
+      ...done(['Delivered motorcycles', 'Ausgelieferte Motorraeder'], ['Quarter', 'Quartal'], ['Average range', 'Mittlere Reichweite']),
+    ]);
+    expect(verdict.largelyUnchanged).toBe(false);
   });
 
   test('a document with no words has nothing unchanged', () => {

@@ -42,18 +42,18 @@ export function linesNotFromBridge(keptLines: readonly string[], answers: Iterab
  * is always counted, so such a run is never a clean success; a run whose bridge was asked for nothing although the
  * document has text is no result at all. A run the supervisor did not measure (`keptLines` null) is not vouched for.
  */
-export function judgePdfRun(run: Pick<RegisteredRun, 'asked' | 'retained' | 'answers'>, keptLines: readonly string[] | null | undefined, lowConfidenceShare: number): PdfVerdict {
-  const missed = linesNotFromBridge(keptLines ?? [], run.answers.values());
+export function judgePdfRun(run: Pick<RegisteredRun, 'asked' | 'retained' | 'sent'>, keptLines: readonly string[] | null | undefined, lowConfidenceShare: number): PdfVerdict {
+  const missed = linesNotFromBridge(keptLines ?? [], run.sent.values());
   if (run.asked.size === 0 && (keptLines == null || missed.length > 0)) {
     return { result: false, reason: 'the engine asked the bridge for no string of a document with text' };
   }
   const pieces = [
-    ...[...run.answers].map(([source, result]) => ({ source, result })),
+    ...[...run.sent].map(([source, result]) => ({ source, result })),
     ...missed.map((line) => ({ source: line, result: line })),
   ];
   const document = judgeUnchanged(pieces);
   const kept = new Set(run.retained);
-  if (document.largelyUnchanged) for (const position of document.unchanged) if (position < run.answers.size) kept.add(pieces[position]!.source);
+  if (document.largelyUnchanged) for (const position of document.unchanged) if (position < run.sent.size) kept.add(pieces[position]!.source);
   const count = kept.size + missed.length;
   // Nothing asked and nothing to ask (numbers, marks): not a translation either, so the document itself is counted.
   if (run.asked.size === 0) return { result: true, lowConfidence: true, count: 1 };

@@ -3,7 +3,7 @@ import { judgePdfRun } from './verdict';
 const SHARE = 0.2;
 /** A run as the bridge leaves it: every pair was asked and answered; a retained string was answered with its source. */
 function run(pairs: Array<[string, string]>, retained: string[] = []) {
-  return { asked: new Set(pairs.map(([source]) => source)), answers: new Map(pairs), retained: new Set(retained) };
+  return { asked: new Set(pairs.map(([source]) => source)), sent: new Map(pairs), retained: new Set(retained) };
 }
 const GERMAN: Array<[string, string]> = [
   ['Charge the battery', 'Laden Sie den Akku'],
@@ -55,6 +55,15 @@ describe('text the bridge answered with its own words', () => {
     const kept = 'where {v1} denotes the number of requests that the translation service answers';
     const lines = ['where x denotes the number of requests that the transla-', 'tion service answers'];
     expect(judgePdfRun(run([...GERMAN, [kept, kept]], [kept]), lines, SHARE)).toEqual({ result: true, lowConfidence: false, count: 1 });
+  });
+  test('a paragraph translated sentence by sentence, with two sentences kept, is one part, as the bridge reported it', () => {
+    const source = 'Charge the pack at home. The fleet uses a spare charger every night. Keep it dry. Never open the sealed cover yourself.';
+    const answer = 'Laden Sie den Akku zu Hause. The fleet uses a spare charger every night. Halten Sie ihn trocken. Never open the sealed cover yourself.';
+    // The lines as the file breaks them: one whole kept sentence, and one line that begins in a translated sentence.
+    const lines = ['The fleet uses a spare charger every night.', 'dry. Never open the sealed cover yourself.'];
+    expect(judgePdfRun(run([...GERMAN, [source, answer]], [source]), lines, SHARE)).toEqual({ result: true, lowConfidence: false, count: 1 });
+    // A string that died beside it is a part of its own.
+    expect(judgePdfRun(run([...GERMAN, [source, answer]], [source]), [...lines, 'Plug in the cable'], SHARE)).toMatchObject({ count: 2 });
   });
   test('short strings that all came back unchanged are reported', () => {
     const same = ['Safety notes', 'Charge battery', 'Check brakes'];

@@ -37,7 +37,7 @@ export function createBridgeServer(getDeps: () => TranslateDeps, deadlineMs: num
       bridgeTranslate(getDeps(), token, text, AbortSignal.any([signal, closed.signal])).then(
         (answer) => {
           if (answer.status !== 200) return reply(answer.status, answer.reason);
-          runRegistry.get(token ?? '')?.answers.set(text, answer.text);
+          runRegistry.get(token ?? '')?.sent.set(text, answer.text);
           return reply(200, answer.text);
         },
         () => reply(500, 'bridge error'),
