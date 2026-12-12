@@ -7,8 +7,12 @@ CREATE TABLE public.uploads (
   content_sha256 text NOT NULL,
   detected_type text NOT NULL,
   storage_key text NOT NULL,
+  -- the job this upload was admitted with; one upload per job, so a replay of a job reads its own upload
+  job_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uploads_pkey PRIMARY KEY (id),
+  CONSTRAINT uploads_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs (id),
+  CONSTRAINT uploads_job_id_key UNIQUE (job_id),
   CONSTRAINT uploads_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.accounts (id),
   CONSTRAINT uploads_state_check CHECK (state IN ('receiving', 'released', 'rejected')),
   CONSTRAINT uploads_size_check CHECK (size > 0),

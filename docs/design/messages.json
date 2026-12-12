@@ -194,10 +194,10 @@
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
     "job_not_found": {
-      "message": "The job could not be found.",
-      "next_step": "Check the job id, and look in your list of jobs for the right one.",
+      "message": "There is no such translation job on this account.",
+      "next_step": "Check the job number, or start a new translation by uploading the file again.",
       "origin": "fragment",
-      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "nesting_too_deep": {
       "message": "The file nests blocks deeper than the format reader allows.",
@@ -224,10 +224,10 @@
       "source": "packages/shared-types/src/errors/auth.messages.json"
     },
     "output_not_ready": {
-      "message": "The translated file is not ready yet.",
-      "next_step": "Check the job status and download the file when the job has succeeded.",
+      "message": "The translated file is not ready: the job has not finished successfully.",
+      "next_step": "Wait until the job shows that it succeeded, then download the file again.",
       "origin": "fragment",
-      "source": "packages/shared-types/src/errors/jobs-api.messages.json"
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "parse_timeout": {
       "message": "Reading the file took longer than the time allowed.",
@@ -247,6 +247,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/plans.messages.json"
     },
+    "protected_content_changed": {
+      "message": "A translation changes text that must stay as it is (code, link targets or URLs), or cannot be written without starting a new block.",
+      "next_step": "Translate the block again and keep inline code, link targets and URLs exactly as in the source.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/formats.messages.json"
+    },
     "rate_limited": {
       "message": "Too many attempts. Try again later.",
       "next_step": "Wait a few minutes and try again.",
@@ -256,6 +262,12 @@
     "same_language": {
       "message": "The source language and the target language are the same.",
       "next_step": "Choose a target language that differs from the language of the file.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
+    "source_language_required": {
+      "message": "The source language is missing, and this service does not detect it yet.",
+      "next_step": "Name the source language, e.g. sourceLanguage=en.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/intake.messages.json"
     },

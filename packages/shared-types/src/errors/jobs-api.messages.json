@@ -15,10 +15,6 @@
     "message": "A request with this Idempotency-Key is still being processed.",
     "next_step": "Wait a moment and send the same request again."
   },
-  "job_not_found": {
-    "message": "The job could not be found.",
-    "next_step": "Check the job id, and look in your list of jobs for the right one."
-  },
   "upload_too_large": {
     "message": "The upload is larger than the service accepts.",
     "next_step": "Upload a smaller file, or split the document into smaller files."
@@ -30,10 +26,6 @@
   "unsupported_rendition": {
     "message": "The output cannot be produced in the requested form.",
     "next_step": "Leave the as parameter out to get the default output, or use a form the service offers."
-  },
-  "output_not_ready": {
-    "message": "The translated file is not ready yet.",
-    "next_step": "Check the job status and download the file when the job has succeeded."
   },
   "intake_unavailable": {
     "message": "The service cannot take new work right now.",
