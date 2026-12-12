@@ -4,3 +4,4 @@ export type { ImproveOptions } from './step';
 export { flagReason, looksUntranslated } from './flag';
 export type { FlagInput } from './flag';
 export type { ImprovementRecord, Outcome } from './store';
+export { readRecord } from './store';

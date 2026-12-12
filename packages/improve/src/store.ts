@@ -17,6 +17,20 @@ export interface ImprovementRecord {
   turns: number;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A Markdown unit is named by its row id (a uuid); anything else (a PDF string's `pdf-<hash>`) has no row in `units`. */
+const isUuid = (subject: string): boolean => UUID.test(subject);
+
+/** The record of this subject, when an earlier delivery wrote one: what it did and the text it improved to. */
+export async function readRecord(db: TxLike, jobId: string, subjectId: string): Promise<{ outcome: Outcome; improvedText: string | null } | null> {
+  const rows = (await db.$queryRaw`
+    SELECT outcome, improved_text AS "improvedText" FROM improvements WHERE job_id = ${jobId}::uuid AND subject_id = ${subjectId}`) as Array<{
+    outcome: Outcome;
+    improvedText: string | null;
+  }>;
+  return rows[0] ?? null;
+}
+
 /** The turns of this unit that were paid for in an earlier delivery. */
 export async function loadTurns(db: TxLike, jobId: string, unitId: string): Promise<Map<number, StoredTurn>> {
   const rows = (await db.$queryRaw`
@@ -51,11 +65,11 @@ export async function writeRecord(tx: QueueFencedTx, record: ImprovementRecord):
   // must roll back to its savepoint and leave the transaction usable, or the unit could never be written.
   const kept = await optionally(tx, async () => {
     const inserted = (await tx.$queryRaw`
-      INSERT INTO improvements (job_id, unit_id, reason, engine_text, outcome, improved_text, note, turns)
-      VALUES (${record.jobId}::uuid, ${record.unitId}::uuid, ${record.reason}, ${record.engineText}, ${record.outcome},
-              ${record.improvedText}, ${record.note}, ${record.turns}::int)
+      INSERT INTO improvements (job_id, subject_id, unit_id, reason, engine_text, outcome, improved_text, note, turns)
+      VALUES (${record.jobId}::uuid, ${record.unitId}, ${isUuid(record.unitId) ? record.unitId : null}::uuid, ${record.reason}, ${record.engineText},
+              ${record.outcome}, ${record.improvedText}, ${record.note}, ${record.turns}::int)
       ON CONFLICT DO NOTHING
-      RETURNING unit_id`) as unknown[];
+      RETURNING subject_id`) as unknown[];
     if (inserted.length === 0) return;
     await tx.$executeRaw`SELECT public.append_job_event(${record.jobId}::uuid, 'improvement', ${JSON.stringify(payload)}::jsonb)`;
   });
