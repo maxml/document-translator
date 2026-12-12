@@ -1,0 +1,18 @@
+{
+  "storage_full": {
+    "message": "There is not enough free space to store this file.",
+    "next_step": "Try again later or with a smaller file. If it keeps happening, tell the operator that storage is nearly full."
+  },
+  "invalid_storage_key": {
+    "message": "The file reference is not valid.",
+    "next_step": "Upload the file again to get a new reference."
+  },
+  "storage_not_found": {
+    "message": "The file could not be found.",
+    "next_step": "Check that the file was uploaded and has not been removed, then upload it again if needed."
+  },
+  "storage_write_failed": {
+    "message": "The file could not be saved completely.",
+    "next_step": "Upload the file again. If it keeps failing, tell the operator that file storage needs attention."
+  }
+}
