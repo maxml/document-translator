@@ -59,5 +59,7 @@ describe('runItem with a database whose first query never settles', () => {
     expect(queries.length).toBeGreaterThan(0);
     expect(writes.length).toBeGreaterThan(0);
     expect(handle).not.toHaveBeenCalled();
+    // The wait ended by the deadline, not by the process being taken down.
+    expect(exit).not.toHaveBeenCalled();
   });
 });
