@@ -58,14 +58,16 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
   // as accepted results. They are dropped before the job is marked, in fenced batches; repeating is harmless.
   const cap = deps.deadlines.base.FENCED_TX_ROWS;
   const languages = { source: job.sourceLanguage ?? '', target: job.targetLanguage };
-  // Every block that ends up kept-source or flagged, whatever the reason, gives up the entries its units produced:
+  // Every block that ends up kept-source or flagged, whatever the reason, gives up the entries its units produced itself:
   // a unit of it may have been memoized while a sibling kept source. The delete is a compare-and-delete: the entry
   // goes only while it still holds the candidate this job rejected (its text assembles to this unit's stored result),
   // so a newer accepted answer another job stored under the same key is never removed, on a first run or a redelivery.
   const evictions: Array<{ key: string; text: string }> = [];
   for (const [position, unit] of units.entries()) {
     const row = rows[position];
-    if (!flaggedBlocks.has(unit.blockId) || !unit.needsEngine || row?.textSource == null || row.resultText == null) continue;
+    // Only what this job produced from the engine: a `memo` or `shared_call` unit consumed an entry that was produced
+    // and accepted elsewhere, and this job's rejection of its own block says nothing about that entry.
+    if (!flaggedBlocks.has(unit.blockId) || !unit.needsEngine || row?.textSource !== 'engine' || row.resultText == null) continue;
     const key = memoKey(memoRequestOf(deps, unit, languages));
     const text = await deps.memo.peek(key);
     if (text === null) continue;
