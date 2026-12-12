@@ -2,7 +2,11 @@
 
 What was chosen, what was cut, and what it costs. This file gives the short version and the numbers.
 
-This file is written ahead of the code. The decisions are made; the behaviour they describe is built ticket by ticket, so a sentence in the present tense about what the service does states the design until the code lands. The decision records under `docs/adr/` and the research under `docs/research/` that this file points to are being moved into the repository. TODO(placeholder): remove this paragraph when both are true.
+The decisions below were made for the full product, and a record in the trade-offs section describes a part of it that this delivery does not contain whenever the section "What was cut or left outside" lists that part. For what the code at this point does and does not do, the sections "What was cut or left outside", "Risks that remain", "Where the work stopped" and "With three more weeks" are the reference. The decision records under `docs/adr/` and the research under `docs/research/` are in the repository.
+
+These records in the trade-offs section describe design that is not built in this delivery: "Machine translation does the translating, the LLM improves it" (the model stage), "YouTube's auto-translated captions are not used" and "A YouTube link may not work from a cloud machine" (no link input), "The user names the source language, detection is the fallback" (there is no detection; a missing source language is refused), "An existing project handles PDF, attached as a submodule" and "PDF engine choice and the page-range decision" (no PDF), "The Agents SDK in JavaScript" (no agents SDK), "A personal access token for MCP clients, no OAuth" (no MCP server), "The interface package, the administrator screen and account settings come before the YouTube link" and "Branding and the interface" (no web interface and no administrator screens). Present-tense sentences in them state the design.
+
+The next sentence, written before the build, does not hold: no section marked "not measured yet" was filled from a run. Those sections now say "Not measured".
 
 Sections marked "not measured yet" are filled from real runs before submission. A number that was not measured is never written here as if it were.
 
@@ -54,7 +58,7 @@ The engine does the layout work itself: it extracts the text, sends each string 
 
 ### The Agents SDK in JavaScript
 
-The brief names the Python package `openai-agents`. This service is written in TypeScript end to end, and the improvement stage uses the same SDK's JavaScript package, `@openai/agents`, so the agent runs inside the worker and shares its transaction, ledger and budget code. A Python sidecar for one stage would add a second runtime, a second set of tests and a network hop inside the unit of recovery. TODO(placeholder): the SDK version and what, if anything, the JavaScript package lacked.
+The brief names the Python package `openai-agents`. This service is written in TypeScript end to end, so a model stage would run inside the worker and share its transaction, ledger and budget code; a Python sidecar for one stage would add a second runtime, a second set of tests and a network hop inside the unit of recovery. In this delivery the model stage is not built, and the code does not use any agents SDK: the model gateway in `packages/llm` calls the Chat Completions endpoint through the `openai` package, pinned at 7.72.0, and nothing in the worker calls the gateway. Whether the JavaScript agents package would have lacked anything was not tried.
 
 ### Accounts in the first version
 
@@ -68,7 +72,7 @@ What the token gives. The server stores only the SHA-256 of the token and shows 
 
 Why not OAuth. The service has one kind of client, a developer's own editor or agent acting for the developer's own account, and both clients the brief names accept a static header. OAuth would add an authorization server, client registration, consent and token refresh, and none of it changes what a reviewer can do with the service. The cost of the simpler choice is real: a token in a configuration file is a long-lived secret on the user's disk, it has no scopes narrower than the account, and a client that supports only the OAuth flow cannot connect. Expiry, revocation, a per-token rate limit and "last used" in the token list bound the first of these.
 
-What a probe has shown so far: a guard of this kind was run on NestJS with each of the three HTTP adapters, with the official MCP client. A request with no token, with an unknown token and with a token of a blocked account got 401; a foreign `Origin` got 403; the tool list and a tool call carried the account's identity, and a second account's call carried its own. The client output is the same on all three adapters. Not shown yet, and covered by tests in the tickets that build it: revoked and expired tokens, that one account cannot read another's jobs, and the challenge header (the probe's 401 carried none). TODO(placeholder): a live run from an editor configured from the README alone, with the record of it.
+What a probe has shown: a guard of this kind was run on NestJS with each of the three HTTP adapters, with the official MCP client. A request with no token, with an unknown token and with a token of a blocked account got 401; a foreign `Origin` got 403; the tool list and a tool call carried the account's identity, and a second account's call carried its own. The client output is the same on all three adapters. Not shown: revoked and expired tokens, that one account cannot read another's jobs, and the challenge header (the probe's 401 carried none). The MCP server is not built in this delivery, so there was no live run from an editor.
 
 With more time: the OAuth flow of the specification next to the token, so that a client can connect without the user handling a secret.
 
@@ -498,7 +502,7 @@ entry gate: no findings
 - Speech recognition for videos without captions. The service translates captions that exist.
 - A hosted fallback translation engine for weak language pairs. The engine runs locally, and a weak pair is reported to the user as weak.
 - Linking one's own video through the official YouTube API with the owner's consent. It is the answer to the cloud address problem and is a separate piece of work: an OAuth consent flow and a registered application.
-- Chat about a translated document. It is outside the brief; the model stage the brief requires is the improvement of flagged blocks. TODO(placeholder): confirm at submission whether chat shipped.
+- Chat about a translated document. It is outside the brief; the model stage the brief requires is the improvement of flagged blocks. Chat did not ship: the gateway accepts the stage `chat`, and no route or worker code calls it.
 - Changing glossaries beyond the choice between the system glossary and the account's own: adding a term straight into a shared glossary, changing a value in one's own copy that keeps following the original, and approval of additions by an administrator. Described as backlog tickets.
 - Paid plans. Limits belong to the account's plan and the settings screen shows them; the button to get more is present and inert. The page behind it and a monthly subscription are backlog tickets.
 - The administrator application beyond its first screen. Accounts and roles, jobs, usage and cost, the system glossary and settings are backlog tickets, and they wait for a market study: without it there is no basis for choosing what the usage screen should count.
@@ -506,7 +510,11 @@ entry gate: no findings
 - A market study of this product: competitors and why the market would care. A backlog ticket.
 - Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
 
-This list is updated before submission with anything else that did not fit, with the reason for each. TODO(placeholder): final pass over this list.
+The list above was written for the full product, and several of its items describe a decision with no code behind it in this delivery: the rejection of scanned PDFs, the personal access token, the plan limits shown in an interface, the administrator screens. The part below, "Scope of this delivery", is the list of what is cut, and it takes precedence.
+
+### Scope of this delivery
+
+This delivery is the smallest product that works from end to end: a signed-in account uploads a Markdown file to `POST /jobs` with an idempotency key and a target language and a source language, a worker translates it unit by unit with the local engine through the memo, every answer passes the acceptance check or the block keeps its source text, and the account downloads Markdown that is byte-identical to the input outside the translated text. Everything else on the backlog was cut for the same reason, the deadline and the minimal end-to-end scope: the web interface, PDF, subtitle and video input, the MCP server and personal access tokens, the administrator application, paid plans, load tests, the language model stage that improves flagged blocks (the gateway of the model-gateway record exists and is not called), source language detection, steps after the engine, listing and cancelling jobs, the separate upload route, the OpenAPI file and its drift check, and the upload history states. Each cut is recorded where it was taken, in the records of the translation stage, the REST API and the one intake function.
 
 ## Numbers
 
@@ -514,19 +522,19 @@ The rule for this section: a number is written here only when the command that p
 
 ### Cost per document
 
-Not measured yet. TODO(placeholder): model cost per document from the ledger for the three reference documents (a Markdown transcript, a short PDF, a long PDF), with the number of model calls, the tokens, the share of blocks served from the memo, and the command that prints it.
+Not measured. No run of three reference documents was made, so there is no figure for model calls, tokens or the share of blocks served from the memo. In this delivery a job makes no model call, because the model stage is not wired; the engine runs locally, and each engine call is written to the ledger.
 
 ### p95 latency
 
-Not measured yet. TODO(placeholder): p95 of the time from accepted upload to finished job per document type, and p95 of the API routes under an open load model, with the load profile, the machine and the command.
+Not measured. The load test was cut, so there is no p95 of the time from accepted upload to finished job and none for the API routes. The job deadlines in the section below are computed from assumed base values, not taken from a run.
 
 ### Translation quality
 
-Not measured yet. TODO(placeholder): the one chosen metric with its number, the dataset size, and what the metric cannot tell.
+Not measured. No quality metric was chosen or run on a dataset. What exists is a per-answer acceptance check (numbers, units, identifiers, URLs, code spans, placeholders, Markdown structure, script and length ratio) and a job-level figure, the share of translatable blocks that failed the check and kept their source text. Neither says whether an accepted translation is good.
 
 ### What was measured before any product code
 
-These come from probes run before the build and are the reasons for several decisions above. TODO(placeholder): the probe scripts and raw outputs are being moved under `docs/research/`; each line below then gets the path of its run. The research reports were fact-checked by a second model. Most of the lines below come from later probe runs that a second model has not checked. The numbers were traced back to the raw outputs by a separate review, except for the three lines on shutdown, database client defaults and the test suite, which come from the latest probe and have not had that review yet.
+These come from probes run before the build and are the reasons for several decisions above. The probe scripts are under `tools/probes/` and the reports under `docs/research/`. The figures are the ones those probes recorded, taken on a development machine that was not idle; they were not repeated for this delivery.
 
 - A worker killed with SIGKILL: the queue hands the same job to another worker 6 seconds later with the test settings, and the ledger ends with one reservation and one settlement.
 - Shutdown with open progress streams: on both HTTP adapters the server does not finish closing and has to be killed at 30 seconds. Completing the streams before shutdown lets a request in flight finish and the process exit in about 4 seconds, in 3 of 3 runs. Forcing connections closed cuts the request in flight, so it is not used.
@@ -539,7 +547,7 @@ These come from probes run before the build and are the reasons for several deci
 
 ### Answers the brief asks for with numbers
 
-TODO(placeholder), each from a recorded run: how much faster a repeated or restarted job is than a first run; what dominates the cost of a document; what happens at the seams between blocks when a document is larger than a model's context window; how long adding a new input format takes and which files it touches.
+None of the four was measured: how much faster a repeated or restarted job is than a first run, what dominates the cost of a document, what happens at the seams between blocks when a document is larger than a model's context window, and how long adding an input format takes. What the code gives for each: a repeated unit is served from the memo without an engine call; units are at most 150 characters and never overlap, and no model reads a whole document, so a context window does not apply; a new format is one directory under `packages/formats/src/adapters/` with the exported conformance suite, and nothing was timed.
 
 ### Deadlines, leases and ceilings
 
@@ -555,15 +563,45 @@ The base values are assumptions until a run measures them. The per-page allowanc
 
 ## Risks that remain
 
-TODO(placeholder): written at submission from what the kill tests, the file attacks and the load run showed. Known today: the translation engine and the PDF engine are third-party projects pinned by digest, and a PDF job repeats its layout work after a kill.
+The translation engine is a third-party project pinned by digest. Its model checksums were recorded from the first download, so they show that the files did not change since, not that they are the files the model authors published, and the engine reports no model version, so a changed model file under the same digest would not change the memo key. The engine returned a nonsense answer on 8 of 572 lines in the probe; the check catches such an answer when the source holds numbers, addresses or placeholders, and a plain sentence answered with garbage passes.
+- The acceptance check has known holes: a spurious word between kept digits and a word added next to a kept number pass, and a unit symbol outside the list, or a bare `K`, is not checked. The length ratio bounds (0.6 and 1.6) are working values that no quality run has tested.
+- A block that fails the check keeps its source text in the downloaded file. The job still succeeds. The status carries the count of such blocks and a low-confidence flag, and the blocks and their reasons are only in a job event, not in the API.
+- The model stage is not wired, so `improved_blocks` in the status is always 0, and the status links to an `improvements` route that does not exist.
+- The Markdown reader is a hand-written subset of CommonMark and has not been run against the CommonMark examples. Exotic nesting of quotes and lists may be classified differently, and the writer is what keeps the output safe: it refuses a translation that changes a code span, a link target or another protected span, and it never offers code, HTML, front matter or definitions for translation.
+- A file is read and parsed inside the API process under a size cap, a nesting cap and a time cap. There is no quarantine and no sandbox, and no inspection of the file beyond the type, size and format-reader checks.
+- A process killed between writing the upload and committing the job leaves a file with no row and no owner. Nothing removes it; only temporary files are cleaned at start.
+- Files live on one host with no replication, no backup and no measured power-cut behaviour; losing the host loses them.
+- A second identical job can reuse a rejected unit answer from the memo before the first job removes it. The second job rejects the block the same way, so the output is not wrong, and it may cost one more engine call.
+- Only English, Ukrainian and German are installed in the engine, and only Markdown is read. A request without a source language is refused.
+- Every duration is an assumption until a run measures it, and no load run exists, so the behaviour under many concurrent jobs is not known.
 
 ## Where the work stopped
 
-TODO(placeholder): written at submission: the last ticket finished, the tickets left open and the state each was left in.
+The last piece finished is the two-phase intake of a file, the one function behind `POST /jobs`. What exists and is wired from end to end: accounts with sessions, `POST /jobs`, `GET /jobs/:id` and `GET /jobs/:id/output`, the intake, the queue and worker with the prepare, unit and finalize stages, the memo, the ledger, the acceptance check, the Markdown adapter, the local translation engine and its stand-in for tests, and the health routes.
+- Not wired: the model gateway. The worker builds it at start-up and no code calls it, so no job spends model money, and no block is improved.
+- Not built, with nothing in the repository but a placeholder or nothing at all: the web application is a scaffold whose home page shows the API health and an example user list, the administrator application is one placeholder page, and there is no MCP server, no PDF, subtitle or video adapter, no paid plan beyond the limits a plan row holds, and no load test.
+- Not in the API: listing jobs, cancelling a job, a separate upload route, the improvements route the status points to, and a committed OpenAPI file with a drift check. The interactive API description is served at `/docs`, and it is generated from the running code.
+- Not in the intake: source language detection (a request without a source language is refused with `source_language_required`), the upload history states `receiving` and `rejected` (they exist in the table and nothing writes them, and a refused file leaves no row), and steps after the engine (the memo key carries a fixed `no-hint` glossary).
+- The status shows the source language and who named it, the unit counts and the low-confidence figures; it does not list the flagged blocks.
 
 ## With three more weeks
 
-TODO(placeholder): rewrite before submission from what was actually left out. The list as it stands:
+The cut list, in the order it would be taken up:
+1. Wire the model stage: call the gateway for the blocks the check flagged, keep the cap and the ledger entries, fill `improved_blocks` and add the improvements route the status already points to.
+2. Detect the source language, so a request may leave it out.
+3. Run a load test, and measure the cost per document and the latency, so that the three numbers above stop being empty and the deadlines rest on a run.
+4. List jobs and cancel a job.
+5. Write the upload history states (`receiving`, `rejected`) and recover the files a kill leaves behind.
+6. Add the separate upload route.
+7. Commit the OpenAPI file and add the check that fails when it drifts from the code.
+8. Add steps after the engine, such as repair of known engine faults and terminology.
+9. Build the web application: sign-in, upload, progress, download.
+10. Add the PDF adapter with the PDF engine.
+11. Add subtitle and video input.
+12. Build the MCP server and personal access tokens.
+13. Build the administrator application.
+14. Add paid plans and payments.
+Further work that is not on the cut list, in no priority order:
 
 1. The OAuth flow of the MCP specification next to the personal token.
 2. Linking one's own YouTube video through the official API, which removes the dependence on fetching captions from a server address.
