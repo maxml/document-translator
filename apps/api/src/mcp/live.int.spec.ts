@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,13 +42,33 @@ function dotenv(file: string): Record<string, string> {
 }
 
 /** The built outputs are not in git; a checkout without them builds them once, as the images do. */
+// It runs each workspace package's own build script in dependency order, without the package manager (which a
+// sealed test run does not have on its path).
 function ensureBuilt(): void {
-  for (const app of ['api', 'worker']) {
-    if (existsSync(join(ROOT, `apps/${app}/dist/index.js`))) continue;
-    for (const filter of [`${app}^...`, app]) {
-      const run = spawnSync('pnpm', ['--filter', filter, 'build'], { cwd: ROOT, encoding: 'utf8', timeout: 600_000 });
-      if (run.status !== 0) throw new Error(`build of ${filter} failed: ${String(run.stdout).slice(-1500)} ${String(run.stderr).slice(-1500)}`);
+  const packages = new Map<string, { dir: string; build?: string; deps: string[] }>();
+  for (const parent of ['apps', 'packages']) {
+    for (const entry of readdirSync(join(ROOT, parent))) {
+      const file = join(ROOT, parent, entry, 'package.json');
+      if (!existsSync(file)) continue;
+      const json = JSON.parse(readFileSync(file, 'utf8')) as { name: string; scripts?: { build?: string }; dependencies?: Record<string, string> };
+      const deps = Object.entries(json.dependencies ?? {}).filter(([, range]) => range.startsWith('workspace:')).map(([name]) => name);
+      packages.set(json.name, { dir: join(ROOT, parent, entry), build: json.scripts?.build, deps });
     }
+  }
+  const order: string[] = [];
+  const visit = (name: string): void => {
+    if (order.includes(name) || !packages.has(name)) return;
+    for (const dep of packages.get(name)!.deps) visit(dep);
+    order.push(name);
+  };
+  visit('api');
+  visit('worker');
+  for (const name of order) {
+    const pkg = packages.get(name)!;
+    if (pkg.build === undefined || existsSync(join(pkg.dir, 'dist'))) continue;
+    const bins = [join(pkg.dir, 'node_modules/.bin'), join(ROOT, 'node_modules/.bin')].join(':');
+    const run = spawnSync('sh', ['-c', pkg.build], { cwd: pkg.dir, encoding: 'utf8', timeout: 600_000, env: { ...process.env, PATH: `${bins}:${process.env.PATH ?? ''}` } });
+    if (run.status !== 0) throw new Error(`build of ${name} failed: ${String(run.error)} ${String(run.stdout).slice(-1500)} ${String(run.stderr).slice(-1500)}`);
   }
 }
 
@@ -162,7 +182,7 @@ describe('the MCP door against a running API process, a worker and the engine st
     await new Promise((r) => setTimeout(r, 1500));
     for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
     await db?.drop().catch(() => undefined);
-    await rm(dir, { recursive: true, force: true });
+    if (dir !== undefined) await rm(dir, { recursive: true, force: true });
   }, 60_000);
 
   test('no token and a wrong token are answered 401 with the bearer challenge, over raw HTTP and with the client', async () => {
