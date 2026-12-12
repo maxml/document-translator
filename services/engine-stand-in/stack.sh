@@ -9,7 +9,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT="$(cd "$DIR/../.." && pwd -P)"
 cd "$ROOT"
-PROJECT="${STACK_PROJECT:-dt074-stack}"
+PROJECT="${STACK_PROJECT:-dt074-stack-$(date +%s)-$$}"
 SERVICES="${STACK_SERVICES:-}"
 OVERRIDE=(-f docker-compose.yml -f compose/overrides/engine-stand-in.yml)
 BASE=(-f docker-compose.yml)
@@ -28,6 +28,13 @@ override_services="$(docker compose -p "$PROJECT" "${OVERRIDE[@]}" config --serv
 grep -qx 'engine-stand-in' <<<"$override_services" || fail "the override lists no engine-stand-in"
 if grep -qx 'translate-engine' <<<"$override_services"; then fail "the override still lists the real engine"; fi
 
+# The project must not exist yet: a container or a volume that carries its label belongs to someone else, and
+# the cleanup below removes the whole project, volumes included. Refuse before anything destructive is registered.
+LABEL="label=com.docker.compose.project=$PROJECT"
+existing="$(docker ps -a -q --filter "$LABEL")$(docker volume ls -q --filter "$LABEL")"
+[[ -z "$existing" ]] || fail "compose project '$PROJECT' already exists (a container or a volume carries its label); refusing to touch it"
+
+# From here every resource of the project is created by this run.
 cleanup() {
   docker compose -p "$PROJECT" "${OVERRIDE[@]}" down --volumes --remove-orphans --rmi local >/dev/null 2>&1 || true
 }

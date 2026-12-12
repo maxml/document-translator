@@ -109,7 +109,11 @@ export function createStandIn({ logFile } = {}) {
   if (logFile) {
     mkdirSync(dirname(logFile), { recursive: true });
     if (existsSync(logFile)) {
-      log = readFileSync(logFile, 'utf8')
+      const text = readFileSync(logFile, 'utf8');
+      // A kill can cut the last append. Terminate the torn tail before the first new append, so that every
+      // new record is a line of its own and parses after the next restart.
+      if (text !== '' && !text.endsWith('\n')) appendFileSync(logFile, '\n');
+      log = text
         .split('\n')
         .filter(Boolean)
         .flatMap((line) => {

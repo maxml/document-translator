@@ -290,7 +290,9 @@ The request log is a file of JSON lines on the volume `engine-stand-in-data`. It
 
 The adapter contract test is the test file of the engine package, run unchanged. Its jest config replaces the one module that starts the real engine with a module that builds and starts the stand-in container, so a change of the contract that the stand-in does not follow turns the run red.
 
-The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API.
+The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API. A2 (the fixture through the public API) is proven by the end-to-end run, not by `stack.sh`.
+
+The stack script refuses a compose project name that already has a container or a volume, and registers its project-wide cleanup only after that check; the default project name carries a unique suffix per run. When the log file ends in a torn line, the stand-in terminates it with a newline at start, so the records appended afterwards parse after the next restart.
 
 ### One role per document, kept apart by a check
 
