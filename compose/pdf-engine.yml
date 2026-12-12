@@ -1,6 +1,7 @@
 # The PDF engine (pdf2zh-next 2.10.2 with BabelDOC 0.7.1, ADR 0023) runs unmodified in its own container, started from
-# the pinned image. The supervisor under services/pdf-engine/supervisor is mounted read-only; nothing here builds an
-# image and nothing reads vendor/pdf-engine, so a clone without submodules starts the same stack.
+# the pinned image. The image built here is that pinned image with the supervisor under services/pdf-engine/supervisor
+# copied in (services/pdf-engine/Dockerfile); nothing of the checkout is mounted, so the modes of the clone's files and
+# directories do not matter. Nothing reads vendor/pdf-engine, so a clone without submodules starts the same stack.
 #
 # The service sits on `pdf-internal` only. That network is internal (no gateway, no route out), and its only other
 # member is the worker, which answers the engine's translator calls (the bridge) and sends it the runs. The Docker
@@ -9,7 +10,8 @@
 # and the two writable places are volumes of the service's own.
 services:
   pdf-engine:
-    image: awwaawwa/pdfmathtranslate-next@sha256:d7ff3755f8ae93a7d42a655ce228722990dbdddd5eaff7ea86ee8a3fb80bf453
+    build:
+      context: ../services/pdf-engine
     restart: unless-stopped
     entrypoint: ['python', '/supervisor/supervisor.py']
     command: []
@@ -24,7 +26,6 @@ services:
     tmpfs:
       - /tmp
     volumes:
-      - ../services/pdf-engine/supervisor:/supervisor:ro
       - pdf_work:/work
       - pdf_cache:/root/.cache
     environment:

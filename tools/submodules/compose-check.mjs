@@ -248,6 +248,53 @@ function checkBuildInputs(build, directory, submodules, report) {
   }
 }
 
+// A host path as the source of a volume (short syntax `./x:/y`, `/x:/y`, `~/x:/y`, or long syntax with type bind) is a
+// bind mount. A file of the checkout mounted into a container is read there with the modes of the clone, and a clone
+// made under a umask of 077 is readable by its owner only, so a service that does not run as that user cannot read it.
+// What a service needs from the checkout is copied into its image instead.
+function bindSource(volume) {
+  if (typeof volume === 'string') {
+    const colon = volume.indexOf(':');
+    const source = colon < 0 ? '' : volume.slice(0, colon);
+    return /^(?:\.|\/|~|\$)/.test(source) ? source : undefined;
+  }
+  if (isMapping(volume) && volume.type === 'bind') return String(volume.source ?? '');
+  return undefined;
+}
+
+function checkMounts(service, report) {
+  if (!Array.isArray(service.volumes)) return;
+  for (const volume of service.volumes) {
+    const source = bindSource(volume);
+    if (source === undefined) continue;
+    report(
+      `bind mount of ${source}: a mounted file of the checkout keeps the modes of the clone and a service may not read it; copy it into the image instead`,
+    );
+  }
+}
+
+// The override files under compose/overrides are added to the root file with -f; their services start from the same
+// clone, so they hold the same rule on mounts.
+function checkOverrides(dir, errors) {
+  const overrides = join(dir, 'overrides');
+  if (!existsSync(overrides)) return;
+  for (const entry of readdirSync(overrides, { withFileTypes: true })) {
+    if (!entry.isFile() || !/\.ya?ml$/.test(entry.name)) continue;
+    let document;
+    try {
+      document = parse(readFileSync(join(overrides, entry.name), 'utf8'));
+    } catch (error) {
+      errors.push(`overrides/${entry.name}: -: cannot read or parse override: ${errorDetail(error)}`);
+      continue;
+    }
+    const services = isMapping(document) && isMapping(document.services) ? document.services : {};
+    for (const [name, definition] of Object.entries(services)) {
+      if (!isMapping(definition)) continue;
+      checkMounts(definition, (message) => errors.push(`overrides/${entry.name}: ${name}: ${message}`));
+    }
+  }
+}
+
 export function checkCompose(dir) {
   const errors = [];
   const records = [];
@@ -324,6 +371,7 @@ export function checkCompose(dir) {
       }
       checkConnectionStrings(service, serviceReport);
       checkCommands(service, serviceReport);
+      checkMounts(service, serviceReport);
       if (service.build !== undefined && service.build !== null) {
         if (typeof service.image === 'string' && !service.image.includes('${')) {
           serviceReport(
@@ -334,6 +382,7 @@ export function checkCompose(dir) {
       }
     }
   }
+  checkOverrides(dir, errors);
   // One-shot wiring is checked after all fragments have been read.
   for (const record of records.filter((candidate) => candidate.oneShot)) {
     const completed = records.some((candidate) => {

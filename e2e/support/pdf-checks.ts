@@ -40,14 +40,21 @@ export function cyrillicLetters(text: string): number {
   return (text.match(/[Ѐ-ӿ]/g) ?? []).length;
 }
 
-const LANGUAGE_NAMES = [
-  /\benglish\b/i, /\bukrainian\b/i, /\bgerman\b/i, /\bfrench\b/i, /\bspanish\b/i, /\brussian\b/i, /\bpolish\b/i, /\bitalian\b/i,
-  /англійськ/i, /українськ/i, /німецьк/i, /французьк/i, /іспанськ/i, /російськ/i, /польськ/i, /італійськ/i,
+// One entry per language, holding its name in English and in Ukrainian: a language named in both counts once.
+const LANGUAGE_NAMES: readonly (readonly RegExp[])[] = [
+  [/\benglish\b/i, /англійськ/i],
+  [/\bukrainian\b/i, /українськ/i],
+  [/\bgerman\b/i, /німецьк/i],
+  [/\bfrench\b/i, /французьк/i],
+  [/\bspanish\b/i, /іспанськ/i],
+  [/\brussian\b/i, /російськ/i],
+  [/\bpolish\b/i, /польськ/i],
+  [/\bitalian\b/i, /італійськ/i],
 ];
 
-/** How many different language names the text names. A translation of a report names none; a list of them is the engine failing. */
+/** How many different languages the text names. A translation of a report names none; a list of them is the engine failing. */
 export function languageNamesIn(text: string): number {
-  return LANGUAGE_NAMES.filter((name) => name.test(text)).length;
+  return LANGUAGE_NAMES.filter((names) => names.some((name) => name.test(text))).length;
 }
 
 /**
@@ -72,4 +79,29 @@ export function untranslatedLines(source: string, translated: string): string[] 
     .map(squash)
     // A line of two words or fewer (a name, a heading number) is kept on purpose by any translation.
     .filter((line) => line.split(' ').length > 2 && haystack.includes(line));
+}
+
+/**
+ * The sentences of the source that the translation still holds in the source language, once for every time it holds
+ * them. The engine lays a kept sentence out again: it wraps at other places than the source and may drop the space at a
+ * wrap ("95%of", "take10"), and a source sentence may itself wrap over two lines. So a sentence is compared with every
+ * white space taken out of both texts, not line by line. A sentence of two words or fewer (a name, a heading number) is
+ * kept on purpose by any translation and is not counted.
+ */
+export function untranslatedSentences(source: string, translated: string): string[] {
+  const bare = (text: string): string => text.replace(/\s+/g, '');
+  const haystack = bare(translated);
+  const sentences = new Set(
+    source
+      .replace(/\s+/g, ' ')
+      .split(/(?<=[.!?])\s+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.split(' ').length > 2),
+  );
+  const found: string[] = [];
+  for (const sentence of sentences) {
+    const needle = bare(sentence);
+    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) found.push(sentence);
+  }
+  return found;
 }
