@@ -170,6 +170,9 @@ export function spawnWorker(env: WorkerEnv, opts: SpawnOptions = {}): WorkerProc
       SWC_NODE_PROJECT: path.join(REPO_ROOT, 'apps', app, 'tsconfig.json'),
       DATABASE_URL: env.db.appUrl,
       GATE_DIR: env.gateDir,
+      // The real entry opens the file store at start-up; the roots must be writable here.
+      STORAGE_UPLOAD_ROOT: path.join(env.gateDir, 'uploads'),
+      STORAGE_RESULT_ROOT: path.join(env.gateDir, 'results'),
       ...FAST,
       ...opts.env,
     },
@@ -311,7 +314,9 @@ export async function snapshot(env: WorkerEnv, jobId: string, documentId: string
 export async function statusAfterRestart(env: WorkerEnv, jobId: string): Promise<any> {
   const client = createDbClient({ url: env.db.appUrl, poolSize: 2 });
   try {
-    return await getJobStatus(client, jobId);
+    // The status query is scoped to the account that owns the job.
+    const owner = await env.admin.query('SELECT account_id FROM jobs WHERE id = $1', [jobId]);
+    return await getJobStatus(client, owner.rows[0].account_id, jobId);
   } finally {
     await client.$disconnect();
   }
