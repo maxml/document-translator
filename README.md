@@ -46,7 +46,7 @@ curl -s -b jar.txt -D - -X POST "$API/jobs?sourceLanguage=en&targetLanguage=uk" 
   -H "Idempotency-Key: readme-$(date +%s)" -F 'file=@README.md;type=text/markdown'
 ```
 
-The upload answers `202` with `{"id": "<job id>", "state": "received", "status_url": "/jobs/<job id>"}` and a `Location` header. Then poll the status until `state` is `succeeded` (or `failed`, with an `error_code`), and download the output:
+The upload answers `202` with `{"id": "<job id>", "state": "queued", "status_url": "/jobs/<job id>"}` and a `Location` header. Then poll the status until `state` is `succeeded` (or `failed`, with an `error_code`), and download the output:
 
 ```
 JOB=<job id>
