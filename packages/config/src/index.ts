@@ -5,3 +5,4 @@ export { portsSlice } from './slices/ports';
 export { storageSlice } from './slices/storage';
 export { firstAdminSlice } from './slices/first-admin';
 export { unitsSlice, loadUnitLimit, MIN_UNIT_MAX_CHARS } from './slices/units';
+export { translateSlice } from './slices/translate';
