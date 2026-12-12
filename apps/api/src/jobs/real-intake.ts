@@ -1,14 +1,11 @@
 import { getJobStatus, type DbClient } from '@document-translator/db';
 import { createIntake, type Intake, type IntakeDeps } from '@document-translator/intake';
-import { ProblemError } from '../problem';
-import type { IntakeAccount, IntakeRefusal, IntakePort, IntakeStatus, OutputDescriptor } from './intake.port';
+import type { IntakePort, IntakeStatus } from './intake.port';
 
-/**
- * The read side the intake package of DT-045 adds next to `intakeFile`. Until the integrator connects it the
- * output route answers intake_unavailable; nothing else of the port depends on it.
- */
-export interface IntakeOutputReader {
-  getOutput(account: IntakeAccount, jobId: string, as?: string): Promise<OutputDescriptor | IntakeRefusal>;
+const CONTENT_TYPES: Readonly<Record<string, string>> = { md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8' };
+
+function contentTypeOf(name: string): string {
+  return CONTENT_TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream';
 }
 
 /** The status of the jobs table rows, plus the source language and who named it (user or detection). */
@@ -34,7 +31,7 @@ export async function readStatus(db: DbClient, accountId: string, jobId: string)
  * package); its refusals are thrown as they are and the problem filter renders each by its own code.
  */
 export function createRealIntakePort(
-  intake: Intake & Partial<IntakeOutputReader>,
+  intake: Intake,
   db: DbClient,
 ): IntakePort {
   return {
@@ -51,10 +48,13 @@ export function createRealIntakePort(
     },
     getStatus: (account, jobId) => readStatus(db, account.accountId, jobId),
     async getOutput(account, jobId, as) {
-      if (intake.getOutput === undefined) {
-        throw new ProblemError('intake_unavailable', 'The intake package does not provide the output yet.');
+      // The service offers one form of the output: the translated file itself.
+      if (as !== undefined && as !== '') {
+        return { refusal: { code: 'unsupported_rendition', detail: 'Only the translated file is offered.' } };
       }
-      return intake.getOutput(account, jobId, as);
+      // The intake builds the file from the stored document, so no store is read here.
+      const output = await intake.getOutput(account, jobId);
+      return { stream: output.stream, filename: output.name, contentType: contentTypeOf(output.name) };
     },
   };
 }

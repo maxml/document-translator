@@ -30,5 +30,12 @@ module.exports = {
     '^@document-translator/config$': '<rootDir>/../../packages/config/src',
     '^@document-translator/auth/custom$': '<rootDir>/../../packages/auth/src/custom',
     '^@document-translator/auth$': '<rootDir>/../../packages/auth/src',
+    // The download test runs the translation handlers in the process.
+    '^@document-translator/document-model/unchecked$': '<rootDir>/../../packages/document-model/src/unchecked.ts',
+    '^@document-translator/accepted-translation$': '<rootDir>/../../packages/accepted-translation/src',
+    '^@document-translator/engine$': '<rootDir>/../../packages/engine/src',
+    '^@document-translator/memo$': '<rootDir>/../../packages/memo/src',
+    '^@document-translator/translate$': '<rootDir>/../../packages/translate/src',
+    '^@document-translator/units$': '<rootDir>/../../packages/units/src',
   },
 };

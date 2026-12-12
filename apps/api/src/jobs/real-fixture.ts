@@ -61,6 +61,8 @@ export interface RealFixture {
   cookie: string;
   accountId: string;
   uploadRoot: string;
+  /** The store the intake writes the uploaded files to. */
+  store: Awaited<ReturnType<typeof createFileStore>>;
   /** The files under the upload root, without the store's own bookkeeping directory. */
   storedFiles(): Promise<string[]>;
   counts(): Promise<{ jobs: number; uploads: number; documents: number; queue: number }>;
@@ -129,6 +131,7 @@ export async function startRealFixture(options: RealFixtureOptions = {}): Promis
     cookie,
     accountId,
     uploadRoot,
+    store,
     async storedFiles() {
       const out: string[] = [];
       const walk = async (path: string): Promise<void> => {

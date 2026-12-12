@@ -23,7 +23,10 @@ export interface IntakeFileRequest {
 }
 
 export interface OutputDescriptor {
-  storageKey: string;
+  /** A key in the result store; absent when the intake hands the bytes over itself (`stream`). */
+  storageKey?: string;
+  /** The bytes of the output, when the intake builds them from the stored document. */
+  stream?: Readable;
   /** The stored name of the output, sanitized again before it reaches a header. */
   filename: string;
   contentType: string;
