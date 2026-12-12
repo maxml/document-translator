@@ -1,2 +1,4 @@
-# A fragment may declare volumes and no service: the ticket that adds shared volumes fills this one.
-volumes: {}
+# Only the two file store volumes; every other service declares its volumes in its own fragment.
+volumes:
+  uploaded_files:
+  produced_files:
