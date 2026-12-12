@@ -53,15 +53,8 @@ function hasRequire(args) {
   return args.some((arg, index) => arg === '--require' && args[index + 1] === guardPath);
 }
 
-function ensureLogPath() {
-  if (process.env.DT_NETWORK_GUARD_LOG) return;
-  const random = Math.random().toString(36).slice(2);
-  const name = `dt-network-guard-${process.pid}-${random}.log`;
-  process.env.DT_NETWORK_GUARD_LOG = nodePath.join(os.tmpdir(), name);
-}
-
-function appendLog(address) {
-  const file = process.env.DT_NETWORK_GUARD_LOG;
+function appendLog(record, address) {
+  const file = record.logPath;
   if (!file) return false;
   try {
     fs.appendFileSync(file, `${address}\n`);
@@ -71,8 +64,8 @@ function appendLog(address) {
   }
 }
 
-function drainLog() {
-  const file = process.env.DT_NETWORK_GUARD_LOG;
+function drainLog(record) {
+  const file = record.logPath;
   if (!file) return [];
   let text;
   try {
@@ -110,21 +103,23 @@ function wrapWorker() {
 }
 
 function installNetworkGuard() {
-  process.env.DT_NETWORK_GUARD_AUTOINSTALL = '1';
-  ensureLogPath();
+  const flag = '--require ' + guardPath;
+  const preloaded = (process.env.NODE_OPTIONS ?? '').includes(flag);
   addNodeOptions();
   wrapWorker();
   const original = net.Socket.prototype.connect;
   if (key in original) return;
+  const logPath = process.env.DT_NETWORK_GUARD_LOG || nodePath.join(os.tmpdir(), 'dt-network-guard-' + (preloaded ? process.ppid : process.pid) + '.log');
   // Attempts written to the log file are not kept in memory too, or they would be counted twice.
-  const record = { attempts: [] };
+  const record = { attempts: [], logPath };
+  process.env.DT_NETWORK_GUARD_LOG = record.logPath;
   function guarded(...args) {
     const target = targetFor(args);
     if (target === undefined || isAllowedHost(target.host)) {
       return Reflect.apply(original, this, args);
     }
     const address = `${target.host}:${target.port}`;
-    if (!appendLog(address)) record.attempts.push(address);
+    if (!appendLog(record, address)) record.attempts.push(address);
     const error = new Error(`network guard: connection to ${address} blocked`);
     process.nextTick(() => this.destroy(error));
     return this;
@@ -136,10 +131,10 @@ function installNetworkGuard() {
 function assertNoRemoteConnection() {
   const record = net.Socket.prototype.connect[key];
   if (record === undefined) return;
-  const attempts = [...record.attempts.splice(0), ...drainLog()];
+  const attempts = [...record.attempts.splice(0), ...drainLog(record)];
   if (attempts.length === 0) return;
   throw new Error(`network guard: remote connections attempted: ${attempts.join(', ')}`);
 }
 
 module.exports = { installNetworkGuard, assertNoRemoteConnection };
-if (process.env.DT_NETWORK_GUARD_AUTOINSTALL === '1') installNetworkGuard();
+installNetworkGuard();
