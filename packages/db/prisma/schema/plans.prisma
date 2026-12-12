@@ -1,0 +1,22 @@
+// An account plan with the limits it grants.
+model Plan {
+  name                  String @id
+  maxPdfBytes           BigInt @map("max_pdf_bytes")
+  maxTextBytes          BigInt @map("max_text_bytes")
+  maxPdfPages           Int    @map("max_pdf_pages")
+  maxTranslationsAtOnce Int    @map("max_translations_at_once")
+
+  @@map("plans")
+}
+
+// The limits a job was accepted under.
+model JobLimit {
+  jobId                 String   @id @map("job_id") @db.Uuid
+  maxPdfBytes           BigInt   @map("max_pdf_bytes")
+  maxTextBytes          BigInt   @map("max_text_bytes")
+  maxPdfPages           Int      @map("max_pdf_pages")
+  maxTranslationsAtOnce Int      @map("max_translations_at_once")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("job_limits")
+}

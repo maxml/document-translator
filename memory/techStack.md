@@ -75,8 +75,10 @@ Package: api
 | Package | Version | Kind |
 | --- | --- | --- |
 | @document-translator/auth | workspace:^1.0.0 | runtime |
+| @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
 | @document-translator/logger | workspace:^1.0.0 | runtime |
+| @document-translator/plans | workspace:^1.0.0 | runtime |
 | @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @document-translator/telemetry | workspace:^1.0.0 | runtime |
 | @document-translator/testing | workspace:^1.0.0 | development |
@@ -154,7 +156,9 @@ Package: worker
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/plans | workspace:^1.0.0 | runtime |
 | @document-translator/queue | workspace:^1.0.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
@@ -249,6 +253,21 @@ Package: @document-translator/memo
 | Package | Version | Kind |
 | --- | --- | --- |
 | @document-translator/ledger | workspace:^1.0.0 | runtime |
+
+## packages/plans
+
+Package: @document-translator/plans
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| @types/pg | 8.23.1 | development |
+| jest | ^30.5.2 | development |
+| pg | 8.23.1 | runtime |
+| ts-jest | ^29.4.15 | development |
+| typescript | ~6.0.3 | development |
 
 ## packages/queue
 

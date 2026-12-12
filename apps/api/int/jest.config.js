@@ -19,6 +19,8 @@ module.exports = {
     '^@document-translator/telemetry$': '<rootDir>/../../packages/telemetry/src',
     '^@document-translator/db/errors$': '<rootDir>/../../packages/db/src/errors',
     '^@document-translator/db$': '<rootDir>/../../packages/db/src',
+    '^@document-translator/plans$': '<rootDir>/../../packages/plans/src',
+    '^@document-translator/config$': '<rootDir>/../../packages/config/src',
     '^@document-translator/auth/custom$': '<rootDir>/../../packages/auth/src/custom',
     '^@document-translator/auth$': '<rootDir>/../../packages/auth/src',
   },

@@ -1,6 +1,7 @@
 import { Global, Module, type DynamicModule, type Type } from '@nestjs/common';
-import { AUTH, AUTH_ORIGINS, DATABASE } from './app.tokens';
+import { AUTH, AUTH_ORIGINS, DATABASE, PLANS } from './app.tokens';
 import type { Auth } from '@document-translator/auth';
+import type { Plans } from '@document-translator/plans';
 import type { AppDatabase } from './db';
 import { featureModules } from './generated/modules';
 
@@ -16,6 +17,7 @@ export interface AppModuleDeps {
   database: AppDatabase;
   auth: Auth;
   origins: { user: string; admin: string };
+  plans: Plans;
 }
 
 @Global()
@@ -25,6 +27,7 @@ class AppDependenciesModule {
     database: AppDatabase,
     auth: Auth,
     origins: { user: string; admin: string },
+    plans: Plans,
   ): DynamicModule {
     return {
       module: AppDependenciesModule,
@@ -32,8 +35,9 @@ class AppDependenciesModule {
         { provide: DATABASE, useValue: database },
         { provide: AUTH, useValue: auth },
         { provide: AUTH_ORIGINS, useValue: origins },
+        { provide: PLANS, useValue: plans },
       ],
-      exports: [DATABASE, AUTH, AUTH_ORIGINS],
+      exports: [DATABASE, AUTH, AUTH_ORIGINS, PLANS],
     };
   }
 }
@@ -45,7 +49,12 @@ export function createAppModule(deps: AppModuleDeps): DynamicModule {
   return {
     module: AppModule,
     imports: [
-      AppDependenciesModule.register(deps.database, deps.auth, deps.origins),
+      AppDependenciesModule.register(
+        deps.database,
+        deps.auth,
+        deps.origins,
+        deps.plans,
+      ),
       ...featureModuleClasses,
     ],
   };

@@ -6,6 +6,7 @@ import 'reflect-metadata';
 import { appServiceName, createLogger, defineMessages } from '@document-translator/logger';
 import { loadConfig } from './config';
 import { createAuth } from './auth';
+import { createPlans } from '@document-translator/plans';
 import { getDatabase, disconnectDatabase } from './db';
 import { buildServer, getAppMetrics } from './server';
 import { reportError } from './error-reporter';
@@ -25,6 +26,7 @@ async function main(): Promise<void> {
   const database = getDatabase();
   await database.connect();
   const auth = createAuth({ databaseUrl: cfg.DATABASE_URL });
+  const plans = createPlans({ databaseUrl: cfg.DATABASE_URL });
   const origins = {
     user: process.env.USER_APP_ORIGIN ?? 'http://localhost:3000',
     admin: process.env.ADMIN_APP_ORIGIN ?? 'http://localhost:3100',
@@ -33,6 +35,7 @@ async function main(): Promise<void> {
   const app = await buildServer({
     database,
     auth,
+    plans,
     origins,
     corsOrigin: `${origins.user},${origins.admin}`,
     logLevel: cfg.LOG_LEVEL,
@@ -48,6 +51,7 @@ async function main(): Promise<void> {
     // Flush and stop the metrics exporter (no-op when metrics are disabled).
     await getAppMetrics(app)?.shutdown();
     await auth.close();
+    await plans.close();
     await disconnectDatabase();
     // Flush buffered spans before exit (no-op when tracing is disabled).
     await tracingHandle?.shutdown();

@@ -19,6 +19,8 @@ module.exports = {
     '^@document-translator/config$': path.join(src('config'), 'index.ts'),
     '^@document-translator/ledger/fencing$': path.join(src('ledger'), 'fencing.ts'),
     '^@document-translator/ledger$': path.join(src('ledger'), 'index.ts'),
+    '^@document-translator/shared-types$': path.join(src('shared-types'), 'index.ts'),
+    '^@document-translator/plans$': path.join(src('plans'), 'index.ts'),
     '^@document-translator/queue$': path.join(src('queue'), 'index.ts'),
   },
   globalSetup: path.join(src('db'), '../bin/jest-global-setup.js'),

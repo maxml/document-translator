@@ -9,12 +9,14 @@ import { createAppMetrics, type AppMetrics } from '@document-translator/telemetr
 import { MetricsHttpInterceptor } from '@document-translator/telemetry/nest';
 import { SERVICE_NAME } from './service-name';
 import type { Auth } from '@document-translator/auth';
+import type { Plans } from '@document-translator/plans';
 import { AuthErrorFilter } from './auth/auth-error.filter';
 import { ensureFirstAdminFromEnv } from './auth/first-admin';
 
 export interface BuildServerDeps {
   database: AppDatabase;
   auth: Auth;
+  plans: Plans;
   origins: { user: string; admin: string };
   corsOrigin: string;
   logLevel: string;
@@ -57,6 +59,7 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
     createAppModule({
       database: deps.database,
       auth: deps.auth,
+      plans: deps.plans,
       origins: deps.origins,
     }),
     new FastifyAdapter(fastifyLoggerOption),
