@@ -65,8 +65,9 @@ export function buildDeadlines(base: DeadlineBase): Deadlines {
     toNs(b.FENCED_TX_OVERHEAD_S) + b.FENCED_TX_ROWS * toNs(b.FENCED_TX_PER_ROW_S),
     'fencedTransactionTimeoutNs',
   );
+  // The retries share the timeout of the call: a timeout is never followed by a second attempt.
   const engineCallNs = safe(
-    toNs(b.ENGINE_TIMEOUT_S) * (b.ENGINE_RETRIES + 1) + toNs(b.ENGINE_BACKOFF_S),
+    toNs(b.ENGINE_TIMEOUT_S) + toNs(b.ENGINE_BACKOFF_S),
     'engineCallNs',
   );
   const modelCallNs = safe(

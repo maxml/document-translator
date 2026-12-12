@@ -121,7 +121,11 @@ describe('accounts migration', () => {
     const folders = migrations.filter((name) => name.endsWith('_accounts'));
     expect(folders).toHaveLength(1);
     const accountsFolder = folders[0];
-    for (const core of migrations.filter((name) => name.endsWith('_core'))) {
+    // The accounts folder alters the tables of the first core folders, so those must come first. Core folders added
+    // later (documents, translation) are dated after it and do not depend on its order.
+    const prerequisites = migrations.filter((name) => ['_tables_core', '_roles_and_functions_core', '_job_guards_core'].some((suffix) => name.endsWith(suffix)));
+    expect(prerequisites).toHaveLength(3);
+    for (const core of prerequisites) {
       expect(core < accountsFolder).toBe(true);
     }
     expect(fs.existsSync(path.join(repoRoot, 'packages/db/prisma/schema/accounts.prisma'))).toBe(true);

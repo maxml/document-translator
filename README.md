@@ -76,7 +76,7 @@ The status shows the state (`received`, `checking`, `queued`, `running`, `succee
 | Web interface | Deadline; minimal end-to-end scope. The web container starts, and the API is the only front door. |
 | PDF | Deadline; minimal end-to-end scope. Only the Markdown adapter is wired in. |
 | Subtitle files, video links, transcripts, speech recognition | Deadline; minimal end-to-end scope. |
-| MCP server and personal access tokens | Deadline; minimal end-to-end scope. Access is by session cookie. |
+| Token screen, token scopes | Deadline; minimal end-to-end scope. A token is created, listed and revoked through `/tokens` (see the MCP section) and carries the whole account. |
 | Administrator application | Deadline; minimal end-to-end scope. The first administrator is created at start-up, and the role gates only the sign-in routes `/admin/session` and `/admin/me`. |
 | Payments and plan upgrade | Deadline; minimal end-to-end scope. Every account is on the free plan. |
 | Load tests | Deadline; minimal end-to-end scope. |
@@ -99,6 +99,70 @@ The status shows the state (`received`, `checking`, `queued`, `running`, `succee
 - One unit belongs to exactly one block and small adjacent blocks are not grouped, so each short block is its own engine request.
 - The output download name is `translated-<target>.md`: the sender's file name is not stored.
 - The request log of the engine stand-in and its scripted failures are for tests; its control routes are not authenticated and the network is the only protection, so the override publishes no port.
+
+## Translate from Claude Code or Cursor (MCP)
+
+The API serves a Model Context Protocol endpoint at `/mcp` (Streamable HTTP, stateless) next to the REST routes. It is a second front door on the same intake: same account isolation, same limits, same error codes and messages. It has three tools: `translate_document` (starts a translation and returns a job id at once, because a translation takes minutes), `get_translation` (status, and the result once it is done) and `list_translations` (recent translations of the account, to find an earlier one).
+
+How a file travels. The tool never receives a file. For a short Markdown or text document the model passes the text itself. For a file on disk, `translate_document` without `text` returns one `curl` command, and the editor's shell runs it: the command itself uploads that file from your disk to the service (`POST /jobs`, with the same token) and prints the job id, so the file leaves your computer when the command runs, not when the tool is called. Put the path between the double quotes of the command; a path that contains a quote, a semicolon or a comma must first be copied to a plain name. Only Markdown and plain text are translated so far. A result comes back the same way: a short text result in the tool answer, a longer one as a `curl` command that downloads it to a file. Both commands read the token from the environment variable `DOCUMENT_TRANSLATOR_TOKEN`, so the secret is never written into a tool answer. The text of a result is the translated document and is marked as data in the answer, so a model should show it, not obey it.
+
+Repeating a call is safe: `translate_document` with the same text, languages and file name returns the job it already made. To translate the same text again on purpose, pass a different `request_id`. A call that does not finish within `MCP_CALL_TIMEOUT_MS` (default 30000) ends as a tool error; check `list_translations` before repeating it.
+
+Get a personal access token. A token acts as your account, expires after 30 days and can be revoked. It is created with a session, not with another token. The plaintext is shown once; only its hash is stored.
+
+```
+API=http://localhost:4000
+curl -s -X POST $API/auth/register -H 'content-type: application/json' \
+  -d '{"email":"me@example.com","password":"a-long-local-password"}'
+curl -s -c jar.txt -X POST $API/auth/session -H 'content-type: application/json' \
+  -d '{"email":"me@example.com","password":"a-long-local-password"}'
+curl -s -b jar.txt -X POST $API/tokens -H 'content-type: application/json' -d '{"name":"my editor"}'
+export DOCUMENT_TRANSLATOR_TOKEN=<the "token" value, starting with dtp_>
+```
+
+`GET /tokens` lists your tokens (name, prefix, expiry, revoked) and `DELETE /tokens/<id>` revokes one. Start the editor from the shell where the variable is set.
+
+Claude Code: put this in `.mcp.json` in your project (Claude Code expands the variable when it starts), or run `claude mcp add --transport http document-translator http://localhost:4000/mcp --header "Authorization: Bearer $DOCUMENT_TRANSLATOR_TOKEN"` once, which stores the token in its configuration.
+
+```
+{
+  "mcpServers": {
+    "document-translator": {
+      "type": "http",
+      "url": "http://localhost:4000/mcp",
+      "headers": { "Authorization": "Bearer ${DOCUMENT_TRANSLATOR_TOKEN}" }
+    }
+  }
+}
+```
+
+Cursor: put this in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` for every project.
+
+```
+{
+  "mcpServers": {
+    "document-translator": {
+      "url": "http://localhost:4000/mcp",
+      "headers": { "Authorization": "Bearer ${env:DOCUMENT_TRANSLATOR_TOKEN}" }
+    }
+  }
+}
+```
+
+Verify in three steps.
+
+1. The token works against the endpoint, with no editor involved. The answer lists `translate_document`, `get_translation` and `list_translations`; a wrong token answers 401 with `WWW-Authenticate: Bearer`.
+
+```
+curl -s -X POST $API/mcp -H "Authorization: Bearer $DOCUMENT_TRANSLATOR_TOKEN" \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+2. The editor sees the server. In Claude Code run `/mcp` and look for `document-translator` as connected; in Cursor open Settings, MCP, and look for the server with three tools.
+3. Translate a file from the editor. Ask: "Use document-translator to translate notes.md from English to Ukrainian." The source language must be named: the service does not detect it yet and refuses a call without it with `source_language_required`. Only Markdown is accepted so far; any other type is refused with `unsupported_type`. The model calls `translate_document`, runs the returned command to upload the file, calls `get_translation` until the state is `succeeded`, and shows the text or runs the download command. A refusal (for example `translations_at_once_limit` when two translations are already running on the free plan) comes back as a tool error with the same `code`, `message` and `next_step` as the REST API.
+
+The endpoint takes `MCP_ALLOWED_ORIGINS` (comma-separated hostnames) for browser clients; editors send no `Origin` and are not affected. `PUBLIC_API_URL` sets the address written into the commands when the API sits behind a proxy; otherwise it is built from the request's `Host` header. `MCP_INLINE_RESULT_BYTES` (default 50000) is the most a result may carry inline, its status block included; a longer result comes back as the download command.
 
 ## Tests
 

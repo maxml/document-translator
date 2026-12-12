@@ -44,6 +44,15 @@ describe('migrate compose fragment', () => {
     }
   });
 
+  // While the image runs its init scripts, a temporary server listens on the unix socket only. A health check over the
+  // socket reports healthy then, migrate starts, and its network connection is refused (exit 1). Only a check over TCP
+  // is true when the services that connect over the network can connect.
+  it('the database is healthy only when it accepts network connections', () => {
+    const check = joined(load('postgres.yml').services.postgres.healthcheck?.test);
+    expect(check).toMatch(/pg_isready/);
+    expect(check).toMatch(/-h\s+127\.0\.0\.1/);
+  });
+
   it('the fragment keeps the one-shot contract', () => {
     const service = migrate();
     expect(labelsOf(service)['health.probe']).toBe('one-shot');

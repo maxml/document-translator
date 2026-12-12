@@ -8,6 +8,7 @@ import { RESULT_STORE } from './tokens';
 @Module({
   imports: [IntakeModule],
   controllers: [JobsController],
+  exports: [RESULT_STORE],
   providers: [
     {
       provide: RESULT_STORE,

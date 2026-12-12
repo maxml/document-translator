@@ -29,6 +29,7 @@ Source: [memory/architecture/README.md](memory/architecture/README.md)
 ## Contracts
 
 - intake-request
+- mcp-tools
 - rest-api
 - translation-engine
 
