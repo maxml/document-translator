@@ -26,5 +26,9 @@
   "invalid_format_document": {
     "message": "The document was not written by this format, so it cannot be written back to it.",
     "next_step": "Write a document with the adapter that read it."
+  },
+  "protected_content_changed": {
+    "message": "A translation changes text that must stay as it is (code, link targets or URLs), or cannot be written without starting a new block.",
+    "next_step": "Translate the block again and keep inline code, link targets and URLs exactly as in the source."
   }
 }
