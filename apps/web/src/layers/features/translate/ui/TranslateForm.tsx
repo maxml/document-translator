@@ -1,9 +1,10 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Alert, Button, FileDropArea, Form, Select, Stack } from '@document-translator/ui';
 import { createJob } from '@/layers/shared/api';
+import { recalledLanguages } from '@/layers/shared/lib';
 import { FailureAlert } from '@/layers/shared/ui';
 import { FILE_ACCEPT, FORMATS_HINT, SOURCE_OPTIONS, TARGET_OPTIONS } from '../model/options';
 
@@ -11,11 +12,17 @@ function newKey(): string {
   return globalThis.crypto.randomUUID();
 }
 
-export function TranslateForm({ onCreated }: { onCreated: (jobId: string) => void }) {
+export interface CreatedRequest {
+  fileName: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+}
+
+export function TranslateForm({ onCreated }: { onCreated: (jobId: string, request: CreatedRequest) => void }) {
   const [file, setFile] = useState<File | undefined>();
   const [source, setSource] = useState('');
   const [target, setTarget] = useState('');
-  const [problems, setProblems] = useState<{ file?: string; target?: string }>({});
+  const [problems, setProblems] = useState<{ file?: string; source?: string; target?: string }>({});
   // One key per request: a retry of the same request after a lost connection reuses it, so the API answers with
   // the job it already made instead of making a second one. Any change to the request takes a new key.
   const key = useRef(newKey());
@@ -24,9 +31,22 @@ export function TranslateForm({ onCreated }: { onCreated: (jobId: string) => voi
     mutationFn: () => createJob({ file: file as File, sourceLanguage: source, targetLanguage: target, idempotencyKey: key.current }),
     onSuccess: ({ id }) => {
       key.current = newKey();
-      onCreated(id);
+      onCreated(id, { fileName: (file as File).name, sourceLanguage: source, targetLanguage: target });
     },
   });
+
+  // The last pair this browser used, kept in IndexedDB, is offered again; a choice made meanwhile wins.
+  useEffect(() => {
+    let live = true;
+    void recalledLanguages().then((languages) => {
+      if (!live || languages === undefined) return;
+      setSource((current) => (current === '' ? languages.sourceLanguage : current));
+      setTarget((current) => (current === '' ? languages.targetLanguage : current));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   function change<T>(set: (value: T) => void) {
     return (value: T) => {
@@ -38,8 +58,9 @@ export function TranslateForm({ onCreated }: { onCreated: (jobId: string) => voi
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const next: { file?: string; target?: string } = {};
+    const next: { file?: string; source?: string; target?: string } = {};
     if (file === undefined) next.file = 'Choose a file to translate.';
+    if (source === '') next.source = 'Choose the language the document is written in.';
     if (target === '') next.target = 'Choose the language to translate into.';
     setProblems(next);
     if (Object.keys(next).length === 0) create.mutate();
@@ -64,6 +85,7 @@ export function TranslateForm({ onCreated }: { onCreated: (jobId: string) => voi
           name="sourceLanguage"
           value={source}
           options={[...SOURCE_OPTIONS]}
+          error={problems.source}
           disabled={create.isPending}
           onChange={(event) => change(setSource)(event.target.value)}
         />

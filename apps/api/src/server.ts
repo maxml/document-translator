@@ -84,6 +84,9 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
   app.enableCors({
     origin: deps.origins ? [deps.origins.user, deps.origins.admin] : false,
     credentials: true,
+    // The web app lives on another origin and names the downloaded file from this header; a browser hides it from
+    // script across origins unless the API exposes it.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   const openApiConfig = new DocumentBuilder()

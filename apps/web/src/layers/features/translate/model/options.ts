@@ -37,8 +37,10 @@ export const LANGUAGES: readonly LanguageOption[] = [
   { value: 'nl', label: 'Dutch' },
 ];
 
+// The API does not detect the language yet (it answers a missing source with `source_language_required`), so the
+// form asks for it. When detection lands, put `{ value: '', label: 'Detect the language' }` first and drop the check.
 export const SOURCE_OPTIONS: readonly LanguageOption[] = [
-  { value: '', label: 'Detect the language' },
+  { value: '', label: 'Choose a language' },
   ...LANGUAGES,
 ];
 

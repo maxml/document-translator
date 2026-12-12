@@ -2,20 +2,10 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { Alert, Button, Panel, ProgressBar, Stack, Table, Text, TextLink } from '@document-translator/ui';
-import { downloadOutput, failureText, type JobStatus } from '@/layers/shared/api';
+import { STATE_LABEL, downloadOutput, failureText, type JobStatus } from '@/layers/shared/api';
 import { paths, saveFile } from '@/layers/shared/lib';
 import { FailureAlert } from '@/layers/shared/ui';
 import { useJobPolling } from '../model/useJobPolling';
-
-const STATE_LABEL: Record<string, string> = {
-  received: 'Received',
-  checking: 'Checking the file',
-  queued: 'Waiting for a free worker',
-  running: 'Translating',
-  succeeded: 'Translation ready',
-  failed: 'Translation failed',
-  cancelled: 'Cancelled',
-};
 
 function progressText(status: JobStatus): string {
   const { done, total } = status.units;

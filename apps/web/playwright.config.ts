@@ -9,7 +9,10 @@ import { defineConfig, devices } from '@playwright/test';
 // backs off harmlessly when no gateway is reachable — it no longer disables
 // itself, and never throws at mount.
 const PORT = Number(process.env.E2E_PORT ?? 3100);
-const baseURL = `http://127.0.0.1:${PORT}`;
+// E2E_BASE_URL points the specs at a stack that is already running (the web app, an API, a worker and the engine
+// stand-in); then no server is built or started here. See apps/web/e2e/translator.spec.ts for the variables it reads.
+const external = process.env.E2E_BASE_URL;
+const baseURL = external ?? `http://127.0.0.1:${PORT}`;
 
 // Exercise the SAME runtime Docker ships: `output: 'standalone'` + `node
 // server.js` (apps/web/Dockerfile), not `next start`. After `next build`, Next
@@ -28,23 +31,36 @@ const webServerCommand = `pnpm exec next build && ${copyStandaloneAssets} && nod
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: true,
+  // The specs share one API, one worker and one engine stand-in whose behaviour they script, so they run in turn.
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: 1,
   reporter: 'list',
+  timeout: 90_000,
   use: {
     baseURL,
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: {
-    command: webServerCommand,
-    // The standalone server reads PORT/HOSTNAME from the env (there is no `-p`
-    // flag), so pass them through; bind loopback to match `baseURL`.
-    env: { PORT: String(PORT), HOSTNAME: '127.0.0.1' },
-    url: `${baseURL}/en`,
-    timeout: 180_000,
-    reuseExistingServer: !process.env.CI,
-  },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // A browser binary already on the machine, when the one Playwright expects is not installed.
+        launchOptions: process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {},
+      },
+    },
+  ],
+  webServer: external
+    ? undefined
+    : {
+        command: webServerCommand,
+        // The standalone server reads PORT/HOSTNAME from the env (there is no `-p`
+        // flag), so pass them through; bind loopback to match `baseURL`.
+        env: { PORT: String(PORT), HOSTNAME: '127.0.0.1' },
+        url: `${baseURL}/en`,
+        timeout: 180_000,
+        reuseExistingServer: !process.env.CI,
+      },
 });

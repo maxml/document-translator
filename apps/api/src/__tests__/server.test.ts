@@ -32,6 +32,25 @@ describe('NestJS server', () => {
     jest.clearAllMocks();
   });
 
+  it('exposes Content-Disposition to the web app origin, so the browser can read the downloaded file name', async () => {
+    const app = await buildServer({
+      database: fakeDatabase,
+      auth: fakeAuth,
+      origins,
+      corsOrigin: '*',
+      logLevel: 'silent',
+    });
+    const res = await app.getHttpAdapter().getInstance().inject({
+      method: 'GET',
+      url: '/healthz',
+      headers: { origin: origins.user },
+    });
+    expect(res.headers['access-control-allow-origin']).toBe(origins.user);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+    expect(String(res.headers['access-control-expose-headers']).toLowerCase()).toContain('content-disposition');
+    await app.close();
+  });
+
   it('GET /healthz returns ok when DB ping succeeds', async () => {
     const app = await buildServer({
       database: fakeDatabase,

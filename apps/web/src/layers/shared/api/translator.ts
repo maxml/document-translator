@@ -205,6 +205,17 @@ export interface JobStatus {
 
 export const TERMINAL_STATES = ['succeeded', 'failed', 'cancelled'] as const;
 
+/** What a job state is called on screen. */
+export const STATE_LABEL: Record<string, string> = {
+  received: 'Received',
+  checking: 'Checking the file',
+  queued: 'Waiting for a free worker',
+  running: 'Translating',
+  succeeded: 'Translation ready',
+  failed: 'Translation failed',
+  cancelled: 'Cancelled',
+};
+
 export function isTerminal(state: string): boolean {
   return (TERMINAL_STATES as readonly string[]).includes(state);
 }

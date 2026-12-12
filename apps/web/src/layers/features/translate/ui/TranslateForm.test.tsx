@@ -58,15 +58,17 @@ describe('the translation form', () => {
     const target = screen.getByLabelText('Target language');
     expect(source.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect((source as HTMLSelectElement).value).toBe('');
-    expect(screen.getByRole('option', { name: 'Detect the language' })).toBeInTheDocument();
+    // The API does not detect the language yet, so the form does not offer to.
+    expect(screen.queryByRole('option', { name: 'Detect the language' })).not.toBeInTheDocument();
   });
 
-  it('asks for a file and a target language before it calls the API', async () => {
+  it('asks for a file and both languages before it calls the API', async () => {
     const seen: Seen[] = [];
     acceptJobs(seen);
     renderWithClient(<TranslateForm onCreated={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
     expect(await screen.findByText('Choose a file to translate.')).toBeInTheDocument();
+    expect(screen.getByText('Choose the language the document is written in.')).toBeInTheDocument();
     expect(screen.getByText('Choose the language to translate into.')).toBeInTheDocument();
     expect(seen).toHaveLength(0);
   });
@@ -77,12 +79,15 @@ describe('the translation form', () => {
     const created = vi.fn();
     renderWithClient(<TranslateForm onCreated={created} />);
     await chooseFile(markdown());
+    await choose('Source language', 'en');
     await choose('Target language', 'uk');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
-    await waitFor(() => expect(created).toHaveBeenCalledWith('job-42'));
+    await waitFor(() =>
+      expect(created).toHaveBeenCalledWith('job-42', { fileName: 'doc.md', sourceLanguage: 'en', targetLanguage: 'uk' }),
+    );
     expect(seen).toHaveLength(1);
     expect(seen[0]?.search.get('targetLanguage')).toBe('uk');
-    expect(seen[0]?.search.has('sourceLanguage')).toBe(false);
+    expect(seen[0]?.search.get('sourceLanguage')).toBe('en');
     expect(seen[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(seen[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/);
   });
@@ -115,6 +120,7 @@ describe('the translation form', () => {
     server.use(http.post(`${API}/jobs`, () => problem(code, status)));
     renderWithClient(<TranslateForm onCreated={vi.fn()} />);
     await chooseFile(markdown());
+    await choose('Source language', 'en');
     await choose('Target language', 'uk');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
     const text = errorText(code);
@@ -133,6 +139,7 @@ describe('the translation form', () => {
     );
     renderWithClient(<TranslateForm onCreated={vi.fn()} />);
     await chooseFile(markdown());
+    await choose('Source language', 'en');
     await choose('Target language', 'uk');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
     expect(await screen.findByText('The connection to the service was lost.')).toBeInTheDocument();
@@ -159,6 +166,7 @@ describe('the translation form', () => {
     );
     renderWithClient(<TranslateForm onCreated={vi.fn()} />);
     await chooseFile(markdown());
+    await choose('Source language', 'en');
     await choose('Target language', 'uk');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Translate' }));
     await screen.findByText(errorText('unsupported_language_pair')?.message ?? '');
