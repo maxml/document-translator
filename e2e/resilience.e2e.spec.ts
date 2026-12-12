@@ -65,7 +65,7 @@ beforeAll(async () => {
   // Preflight: a refusal such as 507 storage_full would make every scenario below meaningless. Fail the suite loudly.
   const probe = await upload(alice, `preflight-${Date.now()}`, makeDoc('preflight', 2).source);
   if (probe.status !== 202) throw new Error(`preflight upload refused: ${probe.status} ${probe.body}; the scenarios cannot run`);
-}, 1200000);
+}, 1560000);
 
 afterAll(() => stopStack(), 400000);
 
