@@ -1,13 +1,8 @@
 import { getJobStatus, type DbClient } from '@document-translator/db';
 import { createIntake, type Intake, type IntakeDeps } from '@document-translator/intake';
+import { ProblemError } from '../problem';
 import type { FileStore } from '@document-translator/storage';
 import type { IntakePort, IntakeStatus } from './intake.port';
-
-const CONTENT_TYPES: Readonly<Record<string, string>> = { md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8' };
-
-function contentTypeOf(name: string): string {
-  return CONTENT_TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream';
-}
 
 /** The status of the jobs table rows, plus the source language and who named it (user or detection). */
 export async function readStatus(db: DbClient, accountId: string, jobId: string): Promise<IntakeStatus | null> {
@@ -49,13 +44,13 @@ export function createRealIntakePort(
     },
     getStatus: (account, jobId) => readStatus(db, account.accountId, jobId),
     async getOutput(account, jobId, as) {
-      // The service offers one form of the output: the translated file itself.
-      if (as !== undefined && as !== '') {
-        return { refusal: { code: 'unsupported_rendition', detail: 'Only the translated file is offered.' } };
+      if (as !== undefined && as !== 'md') {
+        return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
       }
-      // The intake streams the object the document names in `output_key` from the result store.
+      // The intake throws its own refusals (`job_not_found`, `output_not_ready`); the problem filter renders them.
+      // It streams the object the document names in `output_key` from the result store.
       const output = await intake.getOutput(account, jobId);
-      return { stream: output.stream, filename: output.name, contentType: contentTypeOf(output.name) };
+      return { stream: output.stream, filename: output.name, contentType: 'text/markdown; charset=utf-8' };
     },
   };
 }
