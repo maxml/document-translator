@@ -80,3 +80,28 @@ export function untranslatedLines(source: string, translated: string): string[] 
     // A line of two words or fewer (a name, a heading number) is kept on purpose by any translation.
     .filter((line) => line.split(' ').length > 2 && haystack.includes(line));
 }
+
+/**
+ * The sentences of the source that the translation still holds in the source language, once for every time it holds
+ * them. The engine lays a kept sentence out again: it wraps at other places than the source and may drop the space at a
+ * wrap ("95%of", "take10"), and a source sentence may itself wrap over two lines. So a sentence is compared with every
+ * white space taken out of both texts, not line by line. A sentence of two words or fewer (a name, a heading number) is
+ * kept on purpose by any translation and is not counted.
+ */
+export function untranslatedSentences(source: string, translated: string): string[] {
+  const bare = (text: string): string => text.replace(/\s+/g, '');
+  const haystack = bare(translated);
+  const sentences = new Set(
+    source
+      .replace(/\s+/g, ' ')
+      .split(/(?<=[.!?])\s+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.split(' ').length > 2),
+  );
+  const found: string[] = [];
+  for (const sentence of sentences) {
+    const needle = bare(sentence);
+    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) found.push(sentence);
+  }
+  return found;
+}
