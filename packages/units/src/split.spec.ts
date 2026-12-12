@@ -16,6 +16,24 @@ describe('splitting', () => {
     }
   });
 
+  it('keeps the closing punctuation of a CJK sentence with that sentence', () => {
+    const han = String.fromCodePoint(0x6587);
+    const stop = String.fromCodePoint(0x3002);
+    const text = `(${han.repeat(79)}${stop})${han.repeat(100)}`;
+    const units = splitDocument(documentOf([blockWith('0', 'paragraph', [text])]), { env: {} });
+    expect(units[0]!.end).toBe(82);
+    expect(units[0]!.text.endsWith(`${stop})`)).toBe(true);
+    expect(units[1]!.text.startsWith(han)).toBe(true);
+  });
+
+  it('prefers a sentence end to a word start to a grapheme cut, over a document where each is possible', () => {
+    const sentences = `${'a'.repeat(60)}. ${'b'.repeat(60)} ${'c'.repeat(60)}`;
+    const units = splitDocument(documentOf([blockWith('0', 'paragraph', [sentences])]), { env: {} });
+    expect(units.map((u) => u.text)).toEqual([`${'a'.repeat(60)}. `, `${'b'.repeat(60)} ${'c'.repeat(60)}`]);
+    const words = `${'a'.repeat(100)} ${'b'.repeat(40)} ${'c'.repeat(40)}`;
+    expect(splitDocument(documentOf([blockWith('0', 'paragraph', [words])]), { env: {} }).map((u) => u.text)).toEqual([`${'a'.repeat(100)} ${'b'.repeat(40)} `, 'c'.repeat(40)]);
+  });
+
   it('cuts a paragraph with punctuation over the limit only after a sentence end', () => {
     const text = Array.from({ length: 12 }, (_, i) => `${SENTENCE.replace('today', `day ${i}`)}`).join(' ');
     const units = splitDocument(documentOf([blockWith('0', 'paragraph', [text])]));
