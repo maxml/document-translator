@@ -23,7 +23,7 @@ describe('the create route over the real intake package', () => {
 
     const { rows: jobs } = await s.env.admin.query('SELECT * FROM jobs WHERE id = $1', [jobId]);
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ account_id: s.accountId, idempotency_key: key, state: 'received', target_language: 'uk', source_language: 'en', source_language_origin: 'user' });
+    expect(jobs[0]).toMatchObject({ account_id: s.accountId, idempotency_key: key, state: 'queued', target_language: 'uk', source_language: 'en', source_language_origin: 'user' });
     const { rows: docs } = await s.env.admin.query('SELECT count(*)::int AS n FROM documents WHERE job_id = $1', [jobId]);
     expect(docs[0].n).toBe(1);
     const { rows: items } = await s.env.admin.query("SELECT name FROM pgboss.job WHERE name = 'prepare' AND singleton_key = $1", [jobId]);
@@ -32,13 +32,14 @@ describe('the create route over the real intake package', () => {
     const status = await get(`/jobs/${jobId}`);
     expect(status.status).toBe(200);
     // what the row holds is what the client reads: the language and who named it
-    expect(await status.json()).toMatchObject({ id: jobId, state: 'received', source_language: 'en', source_language_origin: 'user' });
+    expect(await status.json()).toMatchObject({ id: jobId, state: 'queued', source_language: 'en', source_language_origin: 'user' });
   });
 
   test('a job created without a source language is refused with source_language_required and creates nothing', async () => {
     const before = await s.counts();
     const res = await s.post({ name: 'README.md', content: README }, randomUUID(), { targetLanguage: 'de', sourceLanguage: '' });
     expect([res.status, res.json.code]).toEqual([400, 'source_language_required']);
+    // The account already holds the job of the first test: the refusal adds nothing to it.
     expect(await s.counts()).toEqual(before);
   });
 

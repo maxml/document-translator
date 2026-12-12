@@ -1,12 +1,11 @@
 import 'reflect-metadata';
+import { startFromEnvironment } from './environment';
 import { startWorker } from './main';
 import { buildWorker } from './worker';
 
 async function bootstrap(): Promise<void> {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) throw new Error('DATABASE_URL is required');
   // A refused start (deadline relations, hooks) rejects here, before the health endpoint is served.
-  await startWorker({ databaseUrl });
+  await startFromEnvironment(process.env, startWorker);
 
   const app = await buildWorker();
 

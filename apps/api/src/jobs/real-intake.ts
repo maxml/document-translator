@@ -1,5 +1,6 @@
 import { getJobStatus, type DbClient } from '@document-translator/db';
 import { createIntake, type Intake, type IntakeDeps } from '@document-translator/intake';
+import type { FileStore } from '@document-translator/storage';
 import type { IntakePort, IntakeStatus } from './intake.port';
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = { md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8' };
@@ -52,7 +53,7 @@ export function createRealIntakePort(
       if (as !== undefined && as !== '') {
         return { refusal: { code: 'unsupported_rendition', detail: 'Only the translated file is offered.' } };
       }
-      // The intake builds the file from the stored document, so no store is read here.
+      // The intake streams the object the document names in `output_key` from the result store.
       const output = await intake.getOutput(account, jobId);
       return { stream: output.stream, filename: output.name, contentType: contentTypeOf(output.name) };
     },
@@ -60,6 +61,6 @@ export function createRealIntakePort(
 }
 
 /** Builds the port from the dependencies of the intake package. */
-export function createIntakePort(deps: IntakeDeps): IntakePort {
+export function createIntakePort(deps: IntakeDeps & { resultStore: FileStore }): IntakePort {
   return createRealIntakePort(createIntake(deps), deps.db);
 }

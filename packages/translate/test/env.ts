@@ -1,4 +1,6 @@
-import { Readable } from 'node:stream';
+import { startThresholds } from '../../accepted-translation/src';
+import { toRows } from '../../document-model/src';
+import { readDocument } from '../../formats/src';
 import { setupQueueEnv, teardownQueueEnv, enqueueIn, itemRows, sleep } from '../../queue/test/queue-helpers';
 import type { QueueEnv } from '../../queue/test/queue-helpers';
 import { insertJobAt } from '../../db/test/helpers/rows';
@@ -6,10 +8,9 @@ import { createMemo } from '../../memo/src';
 import { createEngineAdapter } from '../../engine/src/adapter';
 import { startStubEngine, DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM } from '../../engine/src/testing/stub-engine';
 import type { StubEngine } from '../../engine/src/testing/stub-engine';
-import { createFileStore, newStorageKey } from '../../storage/src';
+import { createFileStore } from '../../storage/src';
 import type { FileStore } from '../../storage/src';
 import { makeRoot, removeRoots, roomyOptions } from '../../storage/testing';
-import { startThresholds } from '../../accepted-translation/src';
 import { handleFinalize,handlePrepare, handleUnit, registerTranslateStages } from '../src';
 import type { TranslateDeps } from '../src';
 
@@ -27,7 +28,7 @@ export const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x
 export const IDENTITY = { engineId: 'libretranslate', imageDigest: DEFAULT_DIGEST, modelVersion: 'libretranslate 1.10.0' };
 
 export async function setupTranslateEnv(over: Partial<TranslateDeps> = {}, deadlineEnv: Record<string, string> = {}): Promise<TranslateEnv> {
-  // The thresholds of the accepted-translation check have no default and are never read lazily: a process starts them once.
+  // The real check reads its thresholds from the process, started once at start-up; these are the shipped values.
   startThresholds({ LENGTH_RATIO_MIN_INPUT_CHARS: '40', LENGTH_RATIO_FLOOR: '0.6', LENGTH_RATIO_CEILING: '1.6', LOW_CONFIDENCE_SHARE: '0.2' });
   const base = await setupQueueEnv({
     deadlineEnv: { MEMO_CLAIM_LEASE_S: '3', ENGINE_TIMEOUT_S: '1', ENGINE_RETRIES: '0', ENGINE_BACKOFF_S: '0.5', ...deadlineEnv },
@@ -59,12 +60,23 @@ export async function teardownTranslateEnv(env: TranslateEnv | undefined): Promi
   await teardownQueueEnv(env);
 }
 
-/** A queued job whose input file is in the store, and its prepare item. */
+/**
+ * What the intake leaves behind for a Markdown file: a `queued` job with its document and blocks, and the prepare
+ * item that names the job only. (The end-to-end test with the real intake lives in apps/worker.)
+ */
 export async function submitJob(env: TranslateEnv, markdown: string, over: Record<string, unknown> = {}): Promise<string> {
   const jobId = await insertJobAt(env.admin, 'queued', over);
-  const key = newStorageKey();
-  await env.store.put(key, Readable.from([Buffer.from(markdown, 'utf8')]));
-  await enqueueIn(env, { kind: 'prepare', data: { jobId, inputKey: key.value, fileName: 'README.md', bytes: markdown.length } });
+  const { document, blocks } = toRows(readDocument({ bytes: Buffer.from(markdown, 'utf8'), name: 'README.md' }));
+  const row = await env.admin.query('INSERT INTO documents (job_id, meta) VALUES ($1, $2::jsonb) RETURNING id', [jobId, JSON.stringify(document.meta)]);
+  for (const b of blocks) {
+    await env.admin.query(
+      `INSERT INTO blocks (document_id, position, block_key, kind, source_text, locator, timing, protected_spans, translations)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb)`,
+      [row.rows[0].id, b.position, b.blockKey, b.kind, b.sourceText, JSON.stringify(b.locator), b.timing === null ? null : JSON.stringify(b.timing),
+        JSON.stringify(b.protectedSpans), JSON.stringify(b.translations)],
+    );
+  }
+  await enqueueIn(env, { kind: 'prepare', data: { jobId } });
   return jobId;
 }
 

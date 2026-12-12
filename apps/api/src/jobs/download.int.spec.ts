@@ -4,8 +4,6 @@ import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from '../../
 import { startThresholds } from '../../../../packages/accepted-translation/src';
 import { createEngineAdapter } from '../../../../packages/engine/src';
 import { createMemo } from '../../../../packages/memo/src';
-import { createFileStore } from '../../../../packages/storage/src';
-import { makeRoot, roomyOptions } from '../../../../packages/storage/testing';
 import { handleFinalize, handlePrepare, handleUnit, registerTranslateStages } from '../../../../packages/translate/src';
 
 /** A Cyrillic word the stand-in puts in front of every answer, so the check sees a translated text. */
@@ -53,7 +51,7 @@ describe('the download route over the real intake and the real translation handl
       memo: createMemo({ db: s.env.app, leaseMs: 30_000, pollIntervalMs: 100 }),
       engine: createEngineAdapter({ baseUrl: engineStub.url, imageDigest: engineStub.digest, modelsChecksum: engineStub.modelsChecksum, timeoutMs: 5000, retries: 0 }),
       store: s.store,
-      resultStore: await createFileStore(roomyOptions(await makeRoot())),
+      resultStore: s.resultStore,
       deadlines: s.env.deadlines,
       identity: { engineId: 'libretranslate', imageDigest: engineStub.digest, modelVersion: 'libretranslate test' },
       capMicros: 1_000_000,
