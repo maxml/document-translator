@@ -110,11 +110,14 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     created.push(['container', container]);
     const ip = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', container);
     baseUrl = `http://${ip}:8090`;
-    for (let i = 0; i < 100; i++) {
-      try { if ((await fetch(`${baseUrl}/healthz`)).ok) break; } catch { /* not up yet */ }
-      await sleep(200);
+    // A loaded machine needs a while to start the container: wait for the service, and fail loudly if it never answers.
+    let healthy = false;
+    for (let i = 0; i < 600 && !healthy; i++) {
+      try { healthy = (await fetch(`${baseUrl}/healthz`)).ok; } catch { /* not up yet */ }
+      if (!healthy) await sleep(200);
     }
-  }, 120_000);
+    if (!healthy) throw new Error('the engine service did not answer /healthz within two minutes');
+  }, 360_000);
 
   afterAll(async () => {
     await new Promise<void>((resolve) => (bridge ? bridge.close(() => resolve()) : resolve()));
