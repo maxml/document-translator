@@ -11,8 +11,8 @@ import {
   cyrillicShare, languageNamesIn, missingEmails, missingNumbers, untranslatedLines,
 } from './support/pdf-checks';
 import {
-  fullStatus, outputBytes, pdfText, registerUser, startStack, stopStack, upload, useRealEngine, waitTerminal,
-  type User,
+  askTranslateEngine, fullStatus, outputBytes, pdfText, registerUser, sql, stackServices, startStack, stopStack, upload,
+  useRealEngine, waitTerminal, type User,
 } from './support/stack';
 
 useRealEngine();
@@ -38,6 +38,21 @@ beforeAll(async () => {
 afterAll(() => {
   stopStack();
 }, 400000);
+
+describe('the stack has the real translation engine, not the stand-in', () => {
+  it('defines the engine service and no stand-in', () => {
+    const services = stackServices();
+    expect(services).toContain('translate-engine');
+    expect(services).not.toContain('engine-stand-in');
+  });
+
+  it('the engine container answers a sentence with a real Ukrainian translation, not a marked copy', () => {
+    const answer = askTranslateEngine('The queue holds jobs until a worker is free.', 'en', 'uk');
+    expect(answer).not.toMatch(/stand-in/i);
+    expect(answer).not.toContain('The queue');
+    expect(cyrillicShare(answer)).toBeGreaterThan(0.9);
+  });
+});
 
 describe('a PDF through HTTP with the real translation engine', () => {
   it('reads the fixture: three pages, numbers and an address to keep', () => {
@@ -66,6 +81,13 @@ describe('a PDF through HTTP with the real translation engine', () => {
     expect(asMarkdown.status).toBeGreaterThanOrEqual(400);
     expect(asMarkdown.bytes.toString('utf8')).toContain('unsupported_rendition');
     result = pdfText(pdf.bytes);
+  });
+
+  it('the translations in the result came from calls to the engine that the ledger recorded, and no stand-in marker is in the text', () => {
+    // One engine call per string the PDF engine asked for: settled successes for this job, from the worker's ledger.
+    const settled = Number(sql(`SELECT count(*) FROM ledger_events WHERE job_id = '${jobId}' AND stage = 'engine' AND event = 'settled' AND status = 'success'`));
+    expect(settled).toBeGreaterThan(5);
+    expect(result.text).not.toMatch(/stand-in/i);
   });
 
   it('keeps the three pages', () => {

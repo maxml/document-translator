@@ -261,6 +261,24 @@ export async function output(user: User, id: string): Promise<string> {
   return body;
 }
 
+/** The services this stack defines (rendered by compose; starts nothing). */
+export function stackServices(): string[] {
+  return compose(['config', '--services']).split('\n').map((s) => s.trim()).filter((s) => s !== '');
+}
+
+/** What the translation engine container itself answers for one sentence, asked from inside that container. */
+export function askTranslateEngine(text: string, source: string, target: string): string {
+  const script = [
+    'import json, sys, urllib.request',
+    'body = json.dumps({"q": sys.argv[1], "source": sys.argv[2], "target": sys.argv[3], "format": "text"}).encode()',
+    'request = urllib.request.Request("http://127.0.0.1:5000/translate", body, {"Content-Type": "application/json"})',
+    'print(json.dumps(json.load(urllib.request.urlopen(request, timeout=60))))',
+  ].join('\n');
+  const out = compose(['exec', '-T', 'translate-engine', 'python3', '-c', script, text, source, target], 120000);
+  const answer = JSON.parse(out.trim().split('\n').pop() as string) as { translatedText?: string };
+  return answer.translatedText ?? '';
+}
+
 /** The whole status of a job as the API answers it (every field), for the checks that read more than the state. */
 export async function fullStatus(user: User, id: string): Promise<Record<string, unknown>> {
   const res = await raw(`/jobs/${id}`, {}, user);
