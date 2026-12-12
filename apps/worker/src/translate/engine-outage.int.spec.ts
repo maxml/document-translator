@@ -22,7 +22,7 @@ import { startRuntime } from '../runtime';
 import { setTranslateDeps } from './context';
 
 const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
-const OUTAGE_MS = 25_000;
+let OUTAGE_MS = 25_000;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 let env: QueueEnv;
@@ -54,7 +54,13 @@ afterAll(async () => {
   await removeRoots();
 });
 
-test('a job survives an engine that is away for 25 seconds', async () => {
+/** Runs one job through an engine that is away for `outageMs` after its second answer. */
+async function jobThroughOutage(outageMs: number, polls: number, oneUnitFromStart = false): Promise<void> {
+  await runtime?.stop();
+  runtime = undefined;
+  OUTAGE_MS = outageMs;
+  outageUntil = 0;
+  answered = 0;
   const store = await createFileStore(roomyOptions(await makeRoot()));
   const resultStore = await createFileStore(roomyOptions(await makeRoot()));
   setTranslateDeps(registerTranslateStages({
@@ -70,20 +76,28 @@ test('a job survives an engine that is away for 25 seconds', async () => {
   });
   const account = { accountId: randomUUID() };
   await ensureAccount(env.admin, account.accountId);
-  const words = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+  const words = oneUnitFromStart ? ['only'] : ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
   const { jobId } = await intake.intakeFile(account, {
-    stream: Readable.from([Buffer.from(words.map((w) => `This is the ${w} paragraph of the document.`).join('\n\n') + '\n')]),
+    stream: Readable.from([Buffer.from(words.map((w) => `This is the ${w} paragraph of the document number ${outageMs}.`).join('\n\n') + '\n')]),
     declaredName: 'a.md', declaredType: 'text/markdown', sourceLanguage: 'en', targetLanguage: 'uk', idempotencyKey: randomUUID(),
   });
+  // One unit meets the outage from its first request, so that this one item is asked again and again.
+  if (oneUnitFromStart) outageUntil = Date.now() + outageMs;
   // The shipped caps: an empty environment gives the defaults of caps.ts.
   runtime = startRuntime({ queue: env.queue, db: env.app, handlers: workerHandlers, deadlines: env.deadlines, env: {} });
   const read = async (): Promise<{ state: string; error_code: string | null }> =>
     (await env.admin.query('SELECT state, error_code FROM jobs WHERE id = $1', [jobId])).rows[0];
   let job = await read();
-  for (let i = 0; i < 180 && job.state !== 'succeeded' && job.state !== 'failed'; i++) { await sleep(500); job = await read(); }
+  for (let i = 0; i < polls && job.state !== 'succeeded' && job.state !== 'failed'; i++) { await sleep(500); job = await read(); }
   const ended = Date.now();
   // eslint-disable-next-line no-console
   console.log(`OUTAGE job=${JSON.stringify(job)} ended ${((ended - (outageUntil - OUTAGE_MS)) / 1000).toFixed(1)} s after the outage began; supervision=${env.deadlines.base.QUEUE_SUPERVISION_INTERVAL_S}`);
   expect(outageUntil).toBeGreaterThan(0);
   expect(job).toEqual({ state: 'succeeded', error_code: null });
-}, 120_000);
+}
+
+test('a job survives an engine that is away for 25 seconds', () => jobThroughOutage(25_000, 180), 120_000);
+
+// The waits between attempts grow (5, 10, 20, 30 s), so an outage of this length is met by at least five attempts. An
+// engine that was not reached must count as no loss however often it is asked: five losses would end the job.
+test('a unit survives an engine that is away for 80 seconds, more attempts than the loss bound', () => jobThroughOutage(80_000, 360, true), 240_000);
