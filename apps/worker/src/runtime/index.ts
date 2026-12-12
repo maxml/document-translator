@@ -106,9 +106,14 @@ export function startRuntime(options: RuntimeOptions): Runtime {
 
       // While an engine is away every item of the kind would meet the same outage, so the loop itself waits: one
       // attempt per wait, however many items are queued, and no rush when the engine returns.
-      if ((await runItem(deps, entry, held)) === 'outage') {
+      const result = await runItem(deps, entry, held);
+      if (result === 'outage') {
         outages += 1;
         await sleep(outageWaitS(outages, deadlines.base.QUEUE_SUPERVISION_INTERVAL_S) * 1000);
+      } else if (result === 'lost') {
+        // The engine was lost on this item, so it may still be working on it: one short wait, which does not grow with the
+        // item's own waits, or a document that breaks the engine would hold up every other document for minutes.
+        await sleep(deadlines.base.QUEUE_SUPERVISION_INTERVAL_S * 1000);
       } else {
         outages = 0;
       }

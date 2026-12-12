@@ -29,11 +29,14 @@ interface RunState {
   fired: boolean;
   recording: Promise<void> | null;
   failureCount: number;
-  outage: boolean;
+  outage: ItemResult;
 }
 
-/** `outage` when the attempt ended because an engine was away: the caller waits before it takes the next item. */
-export type ItemResult = 'outage' | 'ended';
+/**
+ * `outage` when the attempt ended because an engine was away, `lost` when the engine took the work of this item and
+ * was lost on it: the caller waits before it takes the next item, a long wait for an outage and one short wait for a loss.
+ */
+export type ItemResult = 'outage' | 'lost' | 'ended';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'cancelled']);
@@ -183,7 +186,7 @@ async function handleError(
   const outage = outageOf(error, item.controller.signal.aborted);
   if (outage !== null) {
     // Also when the engine was lost on this very item: an engine that did not answer in time may still be working on it.
-    state.outage = true;
+    state.outage = outage.lost ? 'lost' : 'outage';
     try {
       const { count, losses, waitS, dead } = await recordOutage(
         deps.queue, deps.claims, held, outage, deps.deadlines.base.QUEUE_SUPERVISION_INTERVAL_S,
@@ -221,7 +224,7 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
     abortReason: null,
   };
   deps.inflight.add(item);
-  const state: RunState = { fired: false, recording: null, failureCount: 0, outage: false };
+  const state: RunState = { fired: false, recording: null, failureCount: 0, outage: 'ended' };
   let finished = false;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -347,5 +350,5 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
     if (graceTimer !== undefined) clearTimeout(graceTimer);
     deps.inflight.delete(item);
   }
-  return state.outage ? 'outage' : 'ended';
+  return state.outage;
 }
