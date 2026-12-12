@@ -204,11 +204,12 @@ export interface ChildHandle {
 }
 
 export function spawnChild(env: MemoEnv, mode: 'burst' | 'hold' | 'write', params: Record<string, unknown>): ChildHandle {
-  const child = spawn(process.execPath, ['-r', '@swc-node/register', path.resolve(__dirname, 'memo-child.ts')], {
+  // child-resolve.js maps the workspace packages to their sources (the jest moduleNameMapper), so the child loads
+  // them without a build, as the jest run does.
+  const child = spawn(process.execPath, ['-r', '@swc-node/register', '-r', path.resolve(__dirname, 'child-resolve.js'), path.resolve(__dirname, 'memo-child.ts')], {
     cwd: path.resolve(__dirname, '../../..'),
     env: {
-      // The memo tsconfig maps the workspace packages to their sources, so the child loads them without a build.
-      ...process.env, NODE_OPTIONS: '', SWC_NODE_PROJECT: path.resolve(__dirname, '../tsconfig.json'), DATABASE_URL: env.db.appUrl, STUB_URL: env.stub.url,
+      ...process.env, NODE_OPTIONS: '', DATABASE_URL: env.db.appUrl, STUB_URL: env.stub.url,
       CALL_LOG: env.callLog, JOB_ID: env.jobId, LEASE_MS: String(env.leaseMs), POLL_MS: String(env.pollMs),
       TIMEOUT_MS: String(env.deadlines.base.ENGINE_TIMEOUT_S * 1000),
       RETRIES: String(env.deadlines.base.ENGINE_RETRIES), MODE: mode, PARAMS: JSON.stringify(params),
