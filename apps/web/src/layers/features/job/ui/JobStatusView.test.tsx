@@ -183,6 +183,8 @@ describe('a job that takes long', () => {
     renderWithClient(<JobStatusView id={ID} intervalMs={FAST} slowAfterMs={150} />);
     expect(await screen.findByRole('progressbar')).toBeInTheDocument();
     expect(await screen.findByText(/taking longer than usual/)).toBeInTheDocument();
+    // No cause is named: an engine restart looks the same as a long document.
+    expect(document.body.textContent ?? '').not.toMatch(/long document|normal for/i);
     expect(screen.getByText(/keeps running on the server/)).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
