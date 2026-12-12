@@ -29,13 +29,14 @@ export async function readStatus(db: DbClient, accountId: string, jobId: string)
 export async function listRecentJobs(db: DbClient, accountId: string, limit: number): Promise<RecentJob[]> {
   const bounded = Math.max(1, Math.min(50, Math.floor(limit)));
   const rows = (await db.$queryRaw`
-    SELECT id, state, target_language, source_language, error_code, created_at FROM jobs
+    SELECT id, state, target_language, source_language, error_code, low_confidence_count, created_at FROM jobs
      WHERE account_id = ${accountId}::uuid ORDER BY created_at DESC, id LIMIT ${bounded}`) as Array<{
     id: string;
     state: string;
     target_language: string;
     source_language: string | null;
     error_code: string | null;
+    low_confidence_count: number | null;
     created_at: Date;
   }>;
   return rows.map((row) => ({
@@ -44,6 +45,7 @@ export async function listRecentJobs(db: DbClient, accountId: string, limit: num
     targetLanguage: row.target_language,
     sourceLanguage: row.source_language,
     errorCode: row.error_code,
+    lowConfidenceCount: Number(row.low_confidence_count ?? 0),
     createdAt: row.created_at,
   }));
 }

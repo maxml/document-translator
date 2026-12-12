@@ -1,7 +1,8 @@
 {
   "ticket": "DT-039",
-  "description": "Sample text in Ukrainian: the checks of a translated PDF and their tests.",
+  "description": "Sample text in Ukrainian: the checks of a translated PDF and their tests, and the MCP test of a PDF result.",
   "paths": [
+    "apps/api/src/mcp/pdf-result.spec.ts",
     "e2e/pdf-checks.e2e.spec.ts",
     "e2e/support/pdf-checks.ts"
   ]
