@@ -4,6 +4,9 @@ import { ProblemError } from '../problem';
 import type { FileStore } from '@document-translator/storage';
 import type { IntakePort, IntakeStatus, RecentJob } from './intake.port';
 
+/** The renditions a job's output can have (its own file extension) and their content types. */
+const RENDITIONS: Readonly<Record<string, string>> = { md: 'text/markdown; charset=utf-8', pdf: 'application/pdf' };
+
 /** The status of the jobs table rows, plus the source language and who named it (user or detection). */
 export async function readStatus(db: DbClient, accountId: string, jobId: string): Promise<IntakeStatus | null> {
   const status = await getJobStatus(db, accountId, jobId);
@@ -68,13 +71,19 @@ export function createRealIntakePort(
     getStatus: (account, jobId) => readStatus(db, account.accountId, jobId),
     listRecent: (account, limit) => listRecentJobs(db, account.accountId, limit),
     async getOutput(account, jobId, as) {
-      if (as !== undefined && as !== 'md') {
+      if (as !== undefined && !(as in RENDITIONS)) {
         return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
       }
       // The intake throws its own refusals (`job_not_found`, `output_not_ready`); the problem filter renders them.
       // It streams the object the document names in `output_key` from the result store.
       const output = await intake.getOutput(account, jobId);
-      return { stream: output.stream, filename: output.name, contentType: 'text/markdown; charset=utf-8' };
+      // The one rendition of a job is its own translated file: `md` for a Markdown job, `pdf` for a PDF job.
+      const extension = output.name.split('.').pop() ?? '';
+      if (as !== undefined && as !== extension) {
+        output.stream.destroy();
+        return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
+      }
+      return { stream: output.stream, filename: output.name, contentType: RENDITIONS[extension] ?? 'application/octet-stream' };
     },
   };
 }

@@ -9,6 +9,11 @@ export interface EngineClientOptions {
 export interface RequestOptions {
   method: 'GET' | 'POST';
   path: string;
+  /**
+   * The time (`Date.now()`) after which the request is not sent any more, neither first nor again: the engine keeps
+   * working on a request its client gave up, so one that is sent too late would still run when the next call comes.
+   */
+  startBy?: number;
   body?: unknown;
   headers?: Record<string, string>;
   retries?: number;
@@ -155,6 +160,9 @@ export function createEngineClient(options: EngineClientOptions): EngineClient {
       const init = buildInit(request);
       let lastError: EngineError | undefined;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+        if (!signal.aborted && request.startBy !== undefined && Date.now() > request.startBy) {
+          throw lastError ?? new EngineError('engine_timeout', 'The engine was too slow to be given the request');
+        }
         if (signal.aborted) {
           throw new EngineError('aborted', 'The request was aborted');
         }

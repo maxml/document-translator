@@ -12,7 +12,7 @@ const BASE = {
   FENCED_TX_CONNECTION_WAIT_S: 4,
   STOP_GRACE_PERIOD_S: 30,
   RUN_REAPER_INTERVAL_S: 30,
-  ENGINE_TIMEOUT_S: 30,
+  ENGINE_TIMEOUT_S: 60,
   ENGINE_RETRIES: 1,
   ENGINE_BACKOFF_S: 5,
   MEMO_CLAIM_LEASE_S: 75,
@@ -190,6 +190,10 @@ describe('a derived value cannot be overridden', () => {
     expect(d.bridgeImprovementBudgetS).toBe(140);
     expect(d.base.QUEUE_EXPIRY_S).toBe(60);
     expect(d.fixedHandlerDeadlineS.finalize).toBe(120);
+  });
+
+  it('counts the timeout of an engine call once, whatever the number of retries', () => {
+    expect([0, 1, 3].map((n) => loadDeadlines({ ENGINE_RETRIES: String(n) }).engineCallS)).toEqual([65, 65, 65]);
   });
 
   it('derives the values from the base values it is given, so a base value moves its derived values', () => {

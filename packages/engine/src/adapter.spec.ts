@@ -94,9 +94,11 @@ describe('a translation returns the engine version', () => {
   );
 
   it('a new engine never serves under the old version', async () => {
-    const adapter = make();
-    const first = (await run(adapter)).engineVersion;
+    const first = (await run(make())).engineVersion;
     stub.setSpecVersion('1.11.0');
+    // The software version is read once per adapter (engine-load.spec.ts): the image is pinned by digest, so another
+    // version means another digest and a new adapter. The language list is read on every call.
+    const adapter = make();
     const bumped = (await run(adapter)).engineVersion;
     expect(bumped).toContain('1.11.0');
     expect(bumped).not.toContain(DEFAULT_SPEC_VERSION);

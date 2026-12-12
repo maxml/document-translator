@@ -19,6 +19,12 @@ export interface JobStatus {
   lowConfidence: boolean;
   lowConfidenceCount: number;
   units: UnitStatusGroup[];
+  /**
+   * Strings the translator of the job was asked for, and how many have an answer (a translation or the source text kept
+   * on purpose), counted from the ledger by distinct string. A PDF job has no units: this is its progress. The total is
+   * only what the engine has asked so far, so it is not a denominator until the job has ended.
+   */
+  strings: { asked: number; answered: number };
   lastEvent: { seq: number; kind: string; state: string | null } | null;
 }
 
@@ -104,6 +110,13 @@ export async function getJobStatus(
         };
       });
 
+      const counted = await tx.$queryRaw<Array<{ asked: number; answered: number }>>`
+        SELECT count(DISTINCT subject_id) FILTER (WHERE event = 'reserved')::int AS asked,
+               count(DISTINCT subject_id) FILTER (WHERE event = 'settled' AND status = 'success')::int AS answered
+          FROM ledger_events WHERE job_id = ${jobId}::uuid AND stage = 'engine'
+      `;
+      const strings = { asked: Number(counted[0]?.asked ?? 0), answered: Number(counted[0]?.answered ?? 0) };
+
       const event = await tx.jobEvent.findFirst({
         where: { jobId },
         orderBy: { seq: 'desc' },
@@ -121,6 +134,7 @@ export async function getJobStatus(
         lowConfidence: job.lowConfidence,
         lowConfidenceCount: job.lowConfidenceCount,
         units,
+        strings,
         lastEvent,
       };
     },

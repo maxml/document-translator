@@ -23,7 +23,12 @@
       "types": "./dist/errors/intake.d.ts",
       "default": "./dist/errors/intake.js"
     },
-    "./errors/intake.messages.json": "./dist/errors/intake.messages.json"
+    "./errors/intake.messages.json": "./dist/errors/intake.messages.json",
+    "./errors/pdf": {
+      "types": "./dist/errors/pdf.d.ts",
+      "default": "./dist/errors/pdf.js"
+    },
+    "./errors/pdf.messages.json": "./dist/errors/pdf.messages.json"
   },
   "files": [
     "dist"
