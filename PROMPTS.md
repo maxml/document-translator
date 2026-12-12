@@ -13,8 +13,8 @@ Models and what each does:
 | Conductor: briefs, rulings on review findings, final wording | Claude Fable 5.2 | Holds the whole project in context |
 | Research authors and executors | Claude Sonnet 5.5 | Collects sources and runs probes; cheap enough to run six in parallel |
 | Independent fact-check and hostile review | GPT-6.1 (a different model family) | A reviewer from the author's own family tends to agree with it |
-| Judge for the golden dataset | Claude Opus | Different family from the OpenAI model whose output it scores |
-| Final compliance audit | Claude Opus, fresh context | Has seen none of the build sessions |
+| Judge for the golden dataset (planned, not run: the quality number reported is chrF, which uses no judge) | Claude Opus | Different family from the OpenAI model whose output it scores |
+| Final compliance audit (planned for submission; not done at the time of this entry) | Claude Opus, fresh context | Has seen none of the build sessions |
 
 ## What I delegated
 
@@ -74,6 +74,14 @@ Carried over from earlier work: nothing. The code was written for this repositor
 
 Constrained in the briefs: a rejected answer is never stored as a translation; the check is deterministic and uses no model; fixtures are engine-like outputs written by hand from the research records, including the loss of a digit; and each check has a mutation that turns its test red.
 
+### Measurement harness and the golden set
+
+Delegated: the single measurement command (`tools/eval/measure.mjs`), the chrF implementation, the summary and its specs, and a first set of seven short English documents with Ukrainian reference translations, to one executor from the tickets DT-060 and DT-064 and a brief that said a number never gets written unless a command produced it.
+
+Constrained in the brief: the command prints which path it measured (through the public API, or the engine alone) and whether the improvement stage ran, read from the ledger; cost and anything else it cannot read is printed as not measured; failed documents are counted as failures and left out of quality and latency; a saved run can be recomputed from its raw rows with no stack.
+
+What the run does not establish: the Ukrainian references were written by the AI executor and have not been read by a fluent human reader, and seven documents is a sample size for a smoke number, not for a claim. The first run of the harness measured the engine alone, because no stack could be built on the machine at that time (disk space); the number says so in its own output.
+
 ### Engine stand-in container
 
 Delegated: the stand-in server, its Dockerfile, the compose override, the contract run, the stack script and the specs, from one brief that listed the routes the adapter calls, the behaviour of the stub engine to copy, the scripted failures and the rule that the stand-in publishes no port. Written by hand: this record.
@@ -92,7 +100,13 @@ The brief fixed the points the ticket left open: the request log is kept on a vo
 
 ## What I wrote myself
 
-TODO(placeholder): written at submission, from the record of the build: which text and code came from my own hands, and which corrections to AI output I made in review.
+Almost all code in this repository was drafted by AI executors from written briefs, and I read it against the tickets, the checkers and the raw outputs before it went in. The parts below are the ones I wrote or decided by hand, as the entries under "What I delegated" record them. Nothing here claims a line count: this file has no measurement of how much of the code is mine, and none was made.
+
+- The decision to run the PDF engine as an unmodified container through its command translator, the rule that a PDF is one unit of recovery, and the wording of what the PDF runs do not show (the telemetry host call, scanned input, other language pairs, no comparison of candidates on the same files).
+- The decision that a deterministic engine drafts and a model only improves, and the wording of what the engine comparison runs do not show.
+- The recorded model checksums of the translation engine, the contract fragment of its adapter, and the package index and lockfile entry of the memo package (the lockfile entry was produced by the package manager).
+- Who the product is for, the order of work, and the scope rulings listed under "What I decided myself".
+- The rulings on review findings. Corrections I made to AI output are in "Where I overruled the AI" (items 1 to 18) and in the entries for the record drafts under "Where the AI overruled itself or was corrected by evidence"; the checker, the raw output or a hostile reviewer is named in each.
 
 ## Where I overruled the AI
 

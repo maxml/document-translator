@@ -549,6 +549,24 @@ These come from probes run before the build and are the reasons for several deci
 
 None of the four was measured: how much faster a repeated or restarted job is than a first run, what dominates the cost of a document, what happens at the seams between blocks when a document is larger than a model's context window, and how long adding an input format takes. What the code gives for each: a repeated unit is served from the memo without an engine call; units are at most 150 characters and never overlap, and no model reads a whole document, so a context window does not apply; a new format is one directory under `packages/formats/src/adapters/` with the exported conformance suite, and nothing was timed.
 
+### Measurement harness: one command, one quality number
+
+`node tools/eval/measure.mjs` runs the golden set (`tools/eval/golden/`, seven short original English Markdown documents written for this repository, with a Ukrainian reference for each) and prints one quality measure, the cost per document, and p50 and p95 latency with the sample size. With `--target api` it goes through the stack's public API (register, upload, poll, download) and reads the cost per job from the ledger; with `--target engine` it calls the translation engine alone. It prints which path it measured and, from the ledger, whether the improvement stage ran (`--expect engine` or `--expect improved` fails the command when the observation differs). It never calls the OpenAI API itself. `--out <dir>` saves the raw rows, and `--from <dir>` recomputes every printed number from those rows with no stack.
+
+The quality measure is chrF (character n-grams of order 1 to 6, whitespace removed, beta 2) at corpus level against the reference. It is crude on purpose. It rewards overlap of characters, so it cannot tell a wrong word with the same letters from a right one, punishes a correct paraphrase, and says nothing about meaning, fluency or whether a number was kept (the acceptance check covers numbers). The references were written by an AI executor and not read by a fluent human reader, so the score measures closeness to one plausible translation. Seven documents is a smoke sample. The implementation is our own and has not been compared with sacrebleu.
+
+The cost reader repeats the SQL of the ledger's `readJobLedger` because the command has no Prisma client; it sums the costs the ledger stored and prices nothing. Latency is the client clock from the upload request to the first poll showing a terminal state, so it includes up to one poll interval. p95 on seven documents is the largest value, not a tail estimate.
+
+Cut: the judge score, the numbers-check pass rate column, the weak-pair slice, the before and after columns for the improvement stage in one report (two runs against two stacks give the two columns), and the two other language pairs. Not measured yet: cost per document and latency through the stack, and any run with the improvement stage. The first measurement could only be taken on the engine alone, because the stack could not be built on the machine at that time (free disk space under the 12 GB the build needs).
+
+First measured result, engine alone, no OpenAI call, real translation engine from the image `translate-engine-offline-test` (models baked in, English to Ukrainian), run on a busy laptop (load average about 20), command and raw rows in `docs/evidence/quality/engine-alone-20261212/` and a second run in `docs/evidence/quality/engine-alone-20261212-warm/`:
+
+```
+node tools/eval/measure.mjs --target engine --engine-url http://127.0.0.1:<published port> --out docs/evidence/quality/engine-alone-20261212
+```
+
+chrF 59.2 on n=7 in both runs (the engine is deterministic). Latency p50 1940 ms and p95 14085 ms in the first run, where the first document took 14085 ms against 1446 to 3290 ms for the others (the cause was not isolated; a cold engine is the likely one), and p50 1653 ms and p95 1854 ms in the second, warm run. These are the engine called block by block by a crude line splitter, not the product: no queue, no protected spans, no memo, no acceptance check. Cost per document: not measured.
+
 ### Deadlines, leases and ceilings
 
 Deadlines, leases and ceilings: every duration of the service is a typed base value in `packages/config/src/slices/deadlines.ts` (46 values, each with a shipped default and an environment variable that refuses a negative number, a zero where a duration or a count is needed, and text that is not a plain decimal number). The derived values (the fenced transaction timeout, the engine and model call, the bridge deadline and improvement budget, the handler deadlines of `unit`, `prepare` and `pdf-run`, the job deadlines) are computed from the base values in `packages/config/src/deadlines/derive.ts`, have no environment variable and no setter, and are never typed a second time.
