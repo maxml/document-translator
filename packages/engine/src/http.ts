@@ -90,7 +90,7 @@ function statusError(status: number): EngineError | undefined {
     return undefined;
   }
   if (status === 429 || (status >= 500 && status <= 599)) {
-    return new EngineError('engine_unavailable', `The engine answered with status ${status}`);
+    return new EngineError('engine_unavailable', `The engine answered with status ${status}`, undefined, status);
   }
   if (status === 400) {
     return new EngineError('engine_invalid_request', 'The engine rejected the request');

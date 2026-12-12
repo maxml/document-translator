@@ -2,8 +2,9 @@ import type { Deadlines } from '@document-translator/config';
 import type { DbClient } from '@document-translator/db';
 import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queue';
 import type { Claims } from '@document-translator/queue/liveness';
-import { countDelivery, recordFailure } from './counts';
+import { countDelivery, recordFailure, recordOutage } from './counts';
 import type { Caps } from './counts';
+import { outageCodeOf } from './outage';
 
 export interface InFlight {
   held: HeldAttempt;
@@ -28,7 +29,11 @@ interface RunState {
   fired: boolean;
   recording: Promise<void> | null;
   failureCount: number;
+  outage: boolean;
 }
+
+/** `outage` when the attempt ended because an engine was away: the caller waits before it takes the next item. */
+export type ItemResult = 'outage' | 'ended';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL_STATES = new Set(['succeeded', 'failed', 'cancelled']);
@@ -173,6 +178,23 @@ async function handleError(
     if (!item.ended) await releaseItem(deps, item, backoff());
     return;
   }
+  // An engine that is away is not a fault of the item: no failure is counted here, for any kind. The job deadline,
+  // enforced by the job reaper, is what ends the waiting.
+  const outage = outageCodeOf(error, item.controller.signal.aborted);
+  if (outage !== null) {
+    state.outage = true;
+    try {
+      const { count, waitS } = await recordOutage(
+        deps.queue, deps.claims, held, outage, deps.deadlines.base.QUEUE_SUPERVISION_INTERVAL_S,
+      );
+      item.ended = true;
+      deps.log({ event: 'engine_outage', code: outage, itemId: held.itemId, kind: held.kind, outages: count, waitS });
+    } catch (recordError) {
+      if (errorCode(recordError) === 'stale_attempt') return;
+      logNotRecorded(deps, held, recordError);
+    }
+    return;
+  }
   try {
     const outcome = await recordFailure(deps.queue, deps.claims, held, 'handler_failed', deps.caps);
     if (outcome.dead) {
@@ -190,7 +212,7 @@ async function handleError(
   }
 }
 
-export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAttempt): Promise<void> {
+export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAttempt): Promise<ItemResult> {
   const item: InFlight = {
     held,
     controller: new AbortController(),
@@ -198,7 +220,7 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
     abortReason: null,
   };
   deps.inflight.add(item);
-  const state: RunState = { fired: false, recording: null, failureCount: 0 };
+  const state: RunState = { fired: false, recording: null, failureCount: 0, outage: false };
   let finished = false;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -275,7 +297,7 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
 
     if (deps.isStopping()) {
       await releaseItem(deps, item, 0);
-      return;
+      return 'ended';
     }
 
     const signal = item.controller.signal;
@@ -283,13 +305,13 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
     if (isUuid(jobId) && (await endsWhenAborted(signal, jobIsTerminal(deps, jobId)))) {
       await completeWithoutWork(deps, held);
       item.ended = true;
-      return;
+      return 'ended';
     }
 
     const delivery = await endsWhenAborted(signal, countDelivery(deps.queue, deps.claims, held, deps.caps));
     if (delivery.dead) {
       item.ended = true;
-      return;
+      return 'ended';
     }
 
     await entry.module.handle(held, item.controller.signal);
@@ -324,4 +346,5 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
     if (graceTimer !== undefined) clearTimeout(graceTimer);
     deps.inflight.delete(item);
   }
+  return state.outage ? 'outage' : 'ended';
 }

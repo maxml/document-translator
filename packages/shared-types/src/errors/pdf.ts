@@ -8,4 +8,5 @@ export const pdfErrors = {
   pdf_engine_failed: { status: 502 },
   pdf_engine_timeout: { status: 504 },
   pdf_output_invalid: { status: 502 },
+  pdf_engine_unavailable: { status: 503 },
 };

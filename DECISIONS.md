@@ -428,6 +428,18 @@ The entry gate of DT-002 does not exist yet. Until it does, the files of this ti
 
 The lockfile gained the `packages/ui` importer, which the new workspace package needs. It is outside the paths this ticket owns and is its own commit.
 
+### An engine that is away is waited for, up to the job deadline
+
+An engine that is unreachable or times out is an outage, not a fault of the unit: it never uses up the unit's failure cap, and it is bounded by the job deadline, after which the job ends with a clear error that names the engine (`engine_unavailable` for the translation engine, `pdf_engine_unavailable` for the PDF engine). Before this, three refused calls within about 15 seconds ended the job with `unit_dead`, while the translation engine needs 12 to 17 seconds to become healthy after a restart.
+
+An outage is bounded by time and not by attempts because the number of attempts says nothing about the unit: it only measures how often the worker asked while nobody could answer. Any cap on attempts is a hidden time limit, the cap multiplied by the wait, and it would have to be tuned to the start time of an engine. The job already has a limit in time, stored when it is accepted, and it is the one a user can be told.
+
+The rule is applied at one place, where the worker runtime handles the error of an attempt, so it holds for every item kind. The outage is noted on the queue item in the transaction that gives the item back. A delivery that ended in an outage is also left out of the delivery cap; a delivery that was killed is not, because a killed worker records nothing. The waits are 5, 10 and 20 seconds, then 30 seconds each, and the whole loop of that item kind waits, so a document of a thousand units asks the engine once per wait and not a thousand times, and the units still go one at a time when the engine returns.
+
+A refused connection, a dropped connection, a timeout and the statuses 429, 502, 503 and 504 are outages. A 500 is not: the engine was up and failed on that text, so the failure cap applies, as it does to an answer that cannot be used and to a crash of the handler. For a PDF, a run that ended badly after one of its strings met an outage is an outage too, also when the PDF engine reports it as its own time limit; a PDF engine that restarted and does not know the run any more is an outage of the PDF engine.
+
+What this costs: a job now waits for an engine that never comes back until its deadline, which is about an hour for a small text file and 3 hours 39 minutes for any PDF, because the page count is not known when the job is accepted. The job stays `queued` or `running` during that time, which is what it is. A text that makes the engine time out every time, or a PDF that takes the PDF engine down every time, looks the same as an outage and also ends only at the deadline. After the engine returns, work resumes within 30 seconds.
+
 ### Accepted translation check
 
 The package `packages/accepted-translation` is the one door through which a translated text reaches a block. `acceptTranslation({ block, language, sourceLanguage, text })` returns an `AcceptedTranslation` or a rejection; the class constructor needs a module-private token, so the function is the only producer, and a rejection's `retry(text)` calls the same function against the same block. `attachAccepted(document, accepted)` is the only way a stage writes the text into the document model; it refuses a block whose source text differs from the one the check compared. The package imports only the document model and the config package (a spec reads its imports).

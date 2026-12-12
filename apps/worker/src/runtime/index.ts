@@ -5,6 +5,7 @@ import { createClaims } from '@document-translator/queue/liveness';
 import { loadCaps } from './caps';
 import { releaseItem, runItem } from './item';
 import type { InFlight, ItemDeps } from './item';
+import { outageWaitS } from './outage';
 import { startJobReaper } from './reaper/job-reaper';
 
 export interface RuntimeOptions {
@@ -51,7 +52,7 @@ export function startRuntime(options: RuntimeOptions): Runtime {
     log,
   });
 
-  const sleep = (): Promise<void> => {
+  const sleep = (ms = 250): Promise<void> => {
     if (stopping) {
       return Promise.resolve();
     }
@@ -65,13 +66,14 @@ export function startRuntime(options: RuntimeOptions): Runtime {
       const timer = setTimeout(() => {
         wakeCallbacks.delete(wake);
         resolve();
-      }, 250);
+      }, ms);
       wakeCallbacks.add(wake);
     });
   };
 
   const fetchLoop = async (entry: HandlerEntry): Promise<void> => {
     const kind = entry.module.kind;
+    let outages = 0;
     while (!stopping) {
       let held: HeldAttempt | null;
       try {
@@ -102,7 +104,14 @@ export function startRuntime(options: RuntimeOptions): Runtime {
         return;
       }
 
-      await runItem(deps, entry, held);
+      // While an engine is away every item of the kind would meet the same outage, so the loop itself waits: one
+      // attempt per wait, however many items are queued, and no rush when the engine returns.
+      if ((await runItem(deps, entry, held)) === 'outage') {
+        outages += 1;
+        await sleep(outageWaitS(outages, deadlines.base.QUEUE_SUPERVISION_INTERVAL_S) * 1000);
+      } else {
+        outages = 0;
+      }
     }
   };
 

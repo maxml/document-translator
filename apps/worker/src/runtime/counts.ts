@@ -1,6 +1,8 @@
 import { QueueError } from '@document-translator/queue';
 import type { HeldAttempt, Queue } from '@document-translator/queue';
 import type { Claims } from '@document-translator/queue/liveness';
+import { outagesOf, outageWaitS } from './outage';
+import type { OutageCode } from './outage';
 
 type Fenced = Parameters<Parameters<Queue['fencedWrite']>[1]>[0];
 
@@ -93,12 +95,43 @@ export async function countDelivery(
       n = held.retryCount + 1;
     }
 
+    // A delivery that ended in an engine outage is bounded by the job deadline, not by the cap. A delivery that was
+    // killed recorded no outage, so it still counts.
+    n -= outagesOf(held);
     if (n > caps.itemDeliveryCap) {
       await markDead(tx, claims, held, 'delivery_limit');
       return { count: n, dead: true };
     }
     return { count: n, dead: false };
   }, { rows: 4 });
+}
+
+/**
+ * An attempt that ended because an engine was away: noted on the item itself and given back with a wait, in one
+ * transaction. No failure is counted. The job reaper reads the note when the job reaches its deadline.
+ */
+export async function recordOutage(
+  queue: Queue,
+  claims: Claims,
+  held: HeldAttempt,
+  code: OutageCode,
+  baseWaitS: number,
+): Promise<{ count: number; waitS: number }> {
+  const count = outagesOf(held) + 1;
+  const waitS = outageWaitS(count, baseWaitS);
+  const note = JSON.stringify({ code, count, attempt: held.retryCount });
+  await queue.fencedWrite(held, async (tx) => {
+    await tx.$executeRaw`
+      UPDATE pgboss.job
+      SET data = jsonb_set(data, '{runtimeOutage}', ${note}::jsonb)
+      WHERE name = ${held.kind}
+        AND id = ${held.itemId}::uuid
+        AND state = 'active'
+        AND retry_count = ${held.retryCount}::int
+    `;
+    await claims.release(tx, held, waitS);
+  }, { rows: 2 });
+  return { count, waitS };
 }
 
 export async function recordFailure(
