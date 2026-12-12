@@ -46,6 +46,10 @@ export function createItemReader(options: {
     options.deadlines ??
     (require('@document-translator/config') as typeof import('@document-translator/config')).loadDeadlines(process.env);
   const expiryS = deadlines.base.QUEUE_EXPIRY_S;
+  // Judge liveness more strictly than the queue's own expiry, so the supervision
+  // tick has a window to observe the state 'active' with a holder that is not live.
+  const superviseS = deadlines.base.QUEUE_SUPERVISION_INTERVAL_S;
+  const liveS = Math.max(expiryS - superviseS, expiryS / 2);
   return {
     async read(itemId: string): Promise<ItemReading | null> {
       // Not a UUID: no such item, skip the query
@@ -61,7 +65,7 @@ export function createItemReader(options: {
           (
             state = 'active'
             AND heartbeat_on IS NOT NULL
-            AND heartbeat_on > pgboss.job_now() - make_interval(secs => ${expiryS}::double precision)
+            AND heartbeat_on > pgboss.job_now() - make_interval(secs => ${liveS}::double precision)
           ) AS live
         FROM pgboss.job
         WHERE id = ${itemId}::uuid
