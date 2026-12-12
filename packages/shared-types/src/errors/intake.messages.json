@@ -22,5 +22,13 @@
   "invalid_intake_request": {
     "message": "The request is missing a required field or a field has the wrong form.",
     "next_step": "Send the file, its name, the target language and the request key, then try again."
+  },
+  "job_not_found": {
+    "message": "There is no such translation job on this account.",
+    "next_step": "Check the job number, or start a new translation by uploading the file again."
+  },
+  "output_not_ready": {
+    "message": "The translated file is not ready: the job has not finished successfully.",
+    "next_step": "Wait until the job shows that it succeeded, then download the file again."
   }
 }

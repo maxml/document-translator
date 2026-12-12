@@ -9,6 +9,10 @@ import type { Readable } from 'node:stream';
 import { assertNotBlocked, submitTranslation } from './submit';
 import type { SubmitDeps, SubmittedJob, TranslationRequest } from './submit';
 import { releaseFile } from './release/gate';
+import { readOutput, readStatus } from './read';
+import type { JobOutput, JobStatus } from './read';
+
+export type { JobOutput, JobStatus } from './read';
 
 export { IntakeError } from './errors';
 export type { IntakeErrorCode } from './errors';
@@ -34,6 +38,10 @@ export interface IntakeDeps extends SubmitDeps {
 
 export interface Intake {
   intakeFile(account: Account, input: IntakeFileInput): Promise<SubmittedJob>;
+  /** The job of this account, or `job_not_found` (also for another account's job). */
+  getStatus(account: Account, jobId: string): Promise<JobStatus>;
+  /** The translated file of a succeeded job of this account: `job_not_found`, or `output_not_ready` before success. */
+  getOutput(account: Account, jobId: string): Promise<JobOutput>;
 }
 
 const DEFAULT_CEILING_BYTES = 26214400;
@@ -43,12 +51,14 @@ export function createIntake(deps: IntakeDeps): Intake {
   return {
     async intakeFile(account, input) {
       await assertNotBlocked(deps.db, account.accountId);
-      const released = await releaseFile({ plans: deps.plans, ceilingBytes }, account.accountId, {
+      const released = await releaseFile({ ceilingBytes }, account.accountId, {
         stream: input.stream,
         declaredName: input.declaredName,
         ...(input.declaredType ? { declaredType: input.declaredType } : {}),
       });
       return submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
     },
+    getStatus: (account, jobId) => readStatus(deps.db, account.accountId, jobId),
+    getOutput: (account, jobId) => readOutput(deps.db, account.accountId, jobId),
   };
 }

@@ -157,6 +157,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
+    "job_not_found": {
+      "message": "There is no such translation job on this account.",
+      "next_step": "Check the job number, or start a new translation by uploading the file again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "nesting_too_deep": {
       "message": "The file nests blocks deeper than the format reader allows.",
       "next_step": "Flatten the nesting of the file and upload it again.",
@@ -180,6 +186,12 @@
       "next_step": "Open the application from its official address and try again.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/auth.messages.json"
+    },
+    "output_not_ready": {
+      "message": "The translated file is not ready: the job has not finished successfully.",
+      "next_step": "Wait until the job shows that it succeeded, then download the file again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "parse_timeout": {
       "message": "Reading the file took longer than the time allowed.",
