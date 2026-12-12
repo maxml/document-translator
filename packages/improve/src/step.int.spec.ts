@@ -2,6 +2,7 @@ import { createGateway, MODEL_PRICES } from '@document-translator/llm';
 import { createFakeProvider } from '@document-translator/llm/testing';
 import type { FakeStep } from '@document-translator/llm/testing';
 import { handleUnit } from '@document-translator/translate';
+import { connect } from '../../db/test/helpers/database';
 import {
   setupTranslateEnv, teardownTranslateEnv, PREFIX, submitJob, drain, outputOf,
 } from '../../translate/test/env';
@@ -333,12 +334,18 @@ describe('an optional stage that cannot do its work', () => {
     const deps = depsFor({ provider, runTimeoutMs: 1500 });
     const jobId = await submitJob(env, FLAGGED + '\n');
     await drain(env, 'prepare', deps);
-    await env.admin.query('BEGIN');
+    // Its own connection: a hung run must not leave the shared admin connection inside this transaction.
+    const locker = await connect(env.db.migratorUrl);
+    // The lock lets go by itself after 15 s, so a step that does wait for it fails this test instead of stalling the rest.
+    const letGo = setTimeout(() => { void locker.query('ROLLBACK').catch(() => undefined); }, 15_000);
     try {
-      await env.admin.query('LOCK TABLE improve_turns IN ACCESS EXCLUSIVE MODE');
+      await locker.query('BEGIN');
+      await locker.query('LOCK TABLE improve_turns IN ACCESS EXCLUSIVE MODE');
       await drain(env, 'unit', deps);
     } finally {
-      await env.admin.query('COMMIT');
+      clearTimeout(letGo);
+      await locker.query('ROLLBACK').catch(() => undefined);
+      await locker.end().catch(() => undefined);
     }
     await drain(env, 'finalize', deps);
     expect(provider.requests).toHaveLength(0);
