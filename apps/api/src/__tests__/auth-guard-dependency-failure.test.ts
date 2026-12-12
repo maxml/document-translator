@@ -49,8 +49,23 @@ describe('the guard when the session lookup itself fails', () => {
     expect(JSON.parse(sent.body as string)).toMatchObject({ status: 503, code: 'intake_unavailable' });
   });
 
-  it('still answers unauthenticated for a session that is missing or expired', async () => {
+  // resolvePrincipal raises AuthError('unauthenticated') for an unknown token hash (never issued or revoked by sign-out),
+  // an expired session, a session of the other audience and a deleted account; 'account_blocked' for a blocked account.
+  it.each(['unauthenticated', 'account_blocked'] as const)('keeps the authentication failure %s as it is', async (code) => {
+    const guard = guardWith(() => Promise.reject(new AuthError(code)));
+    const error = await guard.canActivate(context()).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(AuthError);
+    expect(error).not.toBeInstanceOf(ProblemError);
+    expect((error as AuthError).code).toBe(code);
+  });
+
+  it('keeps unauthenticated for a request with no session cookie at all', async () => {
     const guard = guardWith(() => Promise.reject(new AuthError('unauthenticated')));
-    await expect(guard.canActivate(context())).rejects.toMatchObject({ code: 'unauthenticated' });
+    const noCookie = context();
+    (noCookie.switchToHttp().getRequest() as { headers: Record<string, string> }).headers = {};
+    await expect(guard.canActivate(noCookie)).rejects.toMatchObject({ code: 'unauthenticated' });
   });
 });
