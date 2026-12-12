@@ -99,6 +99,17 @@ describe('migrate compose fragment', () => {
       expect(decodeURIComponent(url.password)).toBe('p@ss/w:rd');
     });
 
+    it('an application DATABASE_URL in the shared .env never selects the role of the migration step', () => {
+      // What the container sees: the example file, then the operator's .env (here with the application URL the API
+      // and the worker accept), then the service's own `environment`, which Compose applies last.
+      const operator = { DATABASE_URL: 'postgresql://app:secret@postgres:5432/document_translator' };
+      const own = migrate().environment ?? {};
+      const seen = { ...shipped(), ...operator, ...Object.fromEntries(Object.entries(own).map(([k, v]) => [k, String(v ?? '')])) };
+      const url = new URL(urlFor(seen));
+      expect(url.username).toBe('migrator');
+      expect(url.hostname).toBe('postgres');
+    });
+
     it('an explicit DATABASE_URL still wins, and without components the URL is empty', () => {
       expect(urlFor({ ...shipped(), DATABASE_URL: 'postgres://x:y@h:1/d' })).toBe('postgres://x:y@h:1/d');
       expect(urlFor({})).toBe('');
