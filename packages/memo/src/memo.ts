@@ -1,14 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { reserve } from '@document-translator/ledger';
+import { assertFenced } from '@document-translator/ledger';
 import type { FencedTx, TxLike } from '@document-translator/ledger';
 import { MemoError } from './errors';
 import { readHit, releaseClaim, storeEntry, tryClaim } from './claims';
-import { memoKey, splitBoundary } from './key';
+import { assertWellFormedRequest, memoKey, splitBoundary } from './key';
 import type { MemoRequest } from './key';
 
 export interface Holder {
   itemId: string;
   retryCount: number;
+}
+
+export interface LookupOptions {
+  /** An aborted signal makes a waiting lookup reject with the signal's reason and write no claim. */
+  signal?: AbortSignal;
 }
 
 export interface Claim {
@@ -21,14 +26,12 @@ export type LookupResult =
   | { status: 'claimed'; claim: Claim; text: string };
 
 export interface Memo {
-  lookupOrClaim(request: MemoRequest, holder: Holder): Promise<LookupResult>;
+  lookupOrClaim(request: MemoRequest, holder: Holder, options?: LookupOptions): Promise<LookupResult>;
   store(tx: FencedTx, claim: Claim, text: string): Promise<{ text: string }>;
   release(claim: Claim): Promise<void>;
 }
 
-const REQUEST_FIELDS = [
-  'engineId', 'imageDigest', 'modelVersion', 'source', 'target', 'format', 'glossary', 'text',
-] as const;
+const MAX_RETRY_COUNT = 2 ** 31 - 1;
 
 function invalid(message: string): MemoError {
   return new MemoError('invalid_request', message);
@@ -42,16 +45,33 @@ function isPositiveInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 }
 
-function checkRequest(request: unknown, holder: unknown): void {
+function abortReason(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) return signal.reason;
+  const err = new Error('The operation was aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function checkRequest(request: unknown, holder: unknown, options: unknown): AbortSignal | undefined {
   if (!isRecord(request) || !isRecord(holder)) throw invalid('request and holder must be objects');
-  for (const field of REQUEST_FIELDS) {
-    if (typeof request[field] !== 'string') throw invalid(`request.${field} must be a string`);
-  }
+  assertWellFormedRequest(request);
   const { itemId, retryCount } = holder;
   if (typeof itemId !== 'string' || itemId === '') throw invalid('holder.itemId must be a non-empty string');
-  if (typeof retryCount !== 'number' || !Number.isSafeInteger(retryCount) || retryCount < 0) {
-    throw invalid('holder.retryCount must be a non-negative safe integer');
+  if (itemId.includes('\u0000')) throw invalid('holder.itemId must not contain a NUL character');
+  if (!(itemId as unknown as { isWellFormed(): boolean }).isWellFormed()) {
+    throw invalid('holder.itemId must be a well-formed string');
   }
+  if (typeof retryCount !== 'number' || !Number.isInteger(retryCount) || retryCount < 0 || retryCount > MAX_RETRY_COUNT) {
+    throw invalid('holder.retryCount must be an integer from 0 to 2147483647');
+  }
+  if (options === undefined) return undefined;
+  if (!isRecord(options)) throw invalid('options must be an object');
+  const { signal } = options;
+  if (signal === undefined) return undefined;
+  if (!isRecord(signal) || typeof signal.aborted !== 'boolean' || typeof signal.addEventListener !== 'function') {
+    throw invalid('options.signal must be an AbortSignal');
+  }
+  return signal as unknown as AbortSignal;
 }
 
 function checkClaim(claim: unknown): void {
@@ -84,18 +104,38 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
     return timer;
   }
 
-  async function lookupOrClaim(request: MemoRequest, holder: Holder): Promise<LookupResult> {
-    checkRequest(request, holder);
+  // The shared timer stays; only this waiter leaves it when its signal aborts.
+  function wait(key: string, signal: AbortSignal | undefined): Promise<void> {
+    if (signal === undefined) return tick(key);
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = (): void => reject(abortReason(signal));
+      signal.addEventListener('abort', onAbort, { once: true });
+      void tick(key).then(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      });
+    });
+  }
+
+  async function lookupOrClaim(request: MemoRequest, holder: Holder, options?: LookupOptions): Promise<LookupResult> {
+    const signal = checkRequest(request, holder, options);
     const { lead, core, trail } = splitBoundary(request.text);
     if (core === '') return { status: 'hit', text: request.text };
     const key = memoKey(request);
     for (;;) {
+      if (signal?.aborted) throw abortReason(signal);
       const stored = await readHit(db, key);
       if (stored !== null) return { status: 'hit', text: lead + stored + trail };
+      if (signal?.aborted) throw abortReason(signal);
       const claimId = randomUUID();
       const won = await tryClaim(db, {
         key, claimId, itemId: holder.itemId, retryCount: holder.retryCount, leaseMs, lead, trail,
       });
+      if (won && signal?.aborted) {
+        // Aborted while the claim statement ran: give the claim back, the caller no longer wants it.
+        await releaseClaim(db, key, claimId);
+        throw abortReason(signal);
+      }
       if (won) {
         // A holder may have stored its entry and dropped its claim between our read and our claim.
         const late = await readHit(db, key);
@@ -105,21 +145,19 @@ export function createMemo(options: { db: TxLike; leaseMs: number; pollIntervalM
         }
         return { status: 'claimed', claim: { id: claimId, key }, text: core };
       }
-      await tick(key);
+      await wait(key, signal);
     }
   }
 
   async function store(tx: FencedTx, claim: Claim, text: string): Promise<{ text: string }> {
+    try {
+      assertFenced(tx);
+    } catch {
+      // Whatever the check throws, an unproven fence is a refusal.
+      throw new MemoError('not_fenced', 'store requires a fenced transaction');
+    }
     checkClaim(claim);
     if (typeof text !== 'string') throw invalid('text must be a string');
-    try {
-      await reserve(tx, { jobId: '', subjectId: '', stage: '', estimatedCostMicros: 0, capMicros: 0 });
-    } catch (err) {
-      // The ledger does not export its fence check; reserve rejects an unfenced tx before any other work.
-      if (isRecord(err) && err.code === 'not_fenced') {
-        throw new MemoError('not_fenced', 'store requires a fenced transaction');
-      }
-    }
     const rows = (await tx.$queryRaw`SELECT current_setting('transaction_isolation') AS level`) as ReadonlyArray<{ level?: unknown }>;
     if (rows[0]?.level !== 'read committed') {
       throw new MemoError('isolation_not_supported', 'store requires READ COMMITTED isolation');

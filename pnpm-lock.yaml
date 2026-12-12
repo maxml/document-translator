@@ -729,6 +729,9 @@ importers:
 
   packages/memo:
     dependencies:
+      '@document-translator/db':
+        specifier: workspace:^1.0.0
+        version: link:../db
       '@document-translator/ledger':
         specifier: workspace:^1.0.0
         version: link:../ledger

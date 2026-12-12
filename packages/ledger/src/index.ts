@@ -6,4 +6,5 @@ export { reserve, settle } from './ledger';
 export type { ModelPrice, ReserveInput, SettleInput } from './ledger';
 export { findSettledSuccess, listOutcomeUnknown, readJobLedger } from './reader';
 export type { JobLedger, OutcomeUnknownEntry, SettledSuccess, Totals } from './reader';
+export { assertFenced } from './fenced';
 export type { FencedTx, LedgerError, LedgerErrorCode, TxLike } from './fenced';

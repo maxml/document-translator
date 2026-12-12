@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { MemoError } from './errors';
 
 export const MEMO_KEY_SCHEMA_VERSION = 1;
 
@@ -38,10 +39,31 @@ export function normalizeCore(core: string): string {
   return core.normalize('NFC').replace(/\r\n?/g, '\n');
 }
 
+export const REQUEST_FIELDS = [
+  'engineId', 'imageDigest', 'modelVersion', 'source', 'target', 'format', 'glossary', 'text',
+] as const;
+
+type WellFormedCheck = { isWellFormed(): boolean };
+
+/** Refuses a request whose field is not a well-formed string: an unpaired surrogate would collapse to U+FFFD in the key. */
+export function assertWellFormedRequest(request: unknown): asserts request is MemoRequest {
+  if (typeof request !== 'object' || request === null) {
+    throw new MemoError('invalid_request', 'request must be an object');
+  }
+  for (const field of REQUEST_FIELDS) {
+    const value = (request as Record<string, unknown>)[field];
+    if (typeof value !== 'string') throw new MemoError('invalid_request', `request.${field} must be a string`);
+    if (!(value as unknown as WellFormedCheck).isWellFormed()) {
+      throw new MemoError('invalid_request', `request.${field} must be a well-formed string (no unpaired surrogate)`);
+    }
+  }
+}
+
 export function memoKey(
   request: MemoRequest,
   schemaVersion: number = MEMO_KEY_SCHEMA_VERSION,
 ): string {
+  assertWellFormedRequest(request);
   const core = normalizeCore(splitBoundary(request.text).core);
   const coreHash = createHash('sha256').update(core, 'utf8').digest('hex');
   const fields = [
