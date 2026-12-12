@@ -11,7 +11,7 @@ import {
   errCode,
 } from '../test/ledger-helpers';
 
-const ALLOWED = ['defineStage', 'reserve', 'settle', 'findSettledSuccess', 'readJobLedger', 'listOutcomeUnknown'];
+const ALLOWED = ['defineStage', 'reserve', 'settle', 'findSettledSuccess', 'readJobLedger', 'listOutcomeUnknown', 'priceCost'];
 const PRIVS_DENIED = ['UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 
 let env: any;

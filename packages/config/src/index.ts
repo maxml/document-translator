@@ -4,3 +4,4 @@ export * from './deadlines';
 export { portsSlice } from './slices/ports';
 export { storageSlice } from './slices/storage';
 export { firstAdminSlice } from './slices/first-admin';
+export { llmSlice } from './slices/llm';

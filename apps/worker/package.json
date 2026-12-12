@@ -14,6 +14,8 @@
   "dependencies": {
     "@document-translator/config": "workspace:^1.0.0",
     "@document-translator/db": "workspace:^1.0.0",
+    "@document-translator/ledger": "workspace:^1.0.0",
+    "@document-translator/llm": "workspace:^1.0.0",
     "@document-translator/plans": "workspace:^1.0.0",
     "@document-translator/queue": "workspace:^1.0.0",
     "@nestjs/common": "^12.6.3",
