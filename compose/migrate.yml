@@ -9,6 +9,10 @@ services:
       - path: ../.env.example
       - path: ../.env
         required: false
+    environment:
+      # The shared .env may carry the URL of the application role for the API and the worker. The migration step
+      # must never take it: an empty value here wins over the env files, so the URL is built from the components.
+      DATABASE_URL: ''
     # The migrator builds its URL from MIGRATOR_DB_USER, MIGRATOR_DB_PASSWORD, DB_HOST, DB_PORT and POSTGRES_DB
     # (loaded above), encoding each part; a password with `@`, `/` or `:` reaches the server literally.
     command: ['node', 'bin/migrate.mjs']

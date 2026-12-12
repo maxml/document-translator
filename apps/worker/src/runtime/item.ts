@@ -74,6 +74,29 @@ async function waitAtMost(promise: Promise<unknown>, ms: number): Promise<void> 
   }
 }
 
+// A wait that ends when the signal aborts, whatever the awaited promise does (a database lock that is never given).
+// The abandoned promise is left to settle or hang on its own; its late outcome is ignored.
+function endsWhenAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new Error('aborted'));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function jobIsTerminal(deps: ItemDeps, jobId: string): Promise<boolean> {
   const rows = await deps.db.$queryRaw<unknown[]>`SELECT state FROM jobs WHERE id = ${jobId}::uuid`;
   const row: unknown = Array.isArray(rows) ? rows[0] : undefined;
@@ -212,24 +235,8 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
       void beat();
     }, deps.deadlines.base.QUEUE_HEARTBEAT_INTERVAL_S * 1000);
 
-    if (deps.isStopping()) {
-      await releaseItem(deps, item, 0);
-      return;
-    }
-
-    const jobId = held.data['jobId'];
-    if (isUuid(jobId) && (await jobIsTerminal(deps, jobId))) {
-      await completeWithoutWork(deps, held);
-      item.ended = true;
-      return;
-    }
-
-    const delivery = await countDelivery(deps.queue, deps.claims, held, deps.caps);
-    if (delivery.dead) {
-      item.ended = true;
-      return;
-    }
-
+    // Nothing is awaited before the deadline is armed: the deadline comes from the item's own data, and every wait
+    // below (the database included) ends by it, or by the process exit the grace timer brings.
     const seconds =
       typeof entry.module.deadline === 'function'
         ? entry.module.deadline(held.data)
@@ -265,6 +272,25 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
         }
       })();
     }, seconds * 1000);
+
+    if (deps.isStopping()) {
+      await releaseItem(deps, item, 0);
+      return;
+    }
+
+    const signal = item.controller.signal;
+    const jobId = held.data['jobId'];
+    if (isUuid(jobId) && (await endsWhenAborted(signal, jobIsTerminal(deps, jobId)))) {
+      await completeWithoutWork(deps, held);
+      item.ended = true;
+      return;
+    }
+
+    const delivery = await endsWhenAborted(signal, countDelivery(deps.queue, deps.claims, held, deps.caps));
+    if (delivery.dead) {
+      item.ended = true;
+      return;
+    }
 
     await entry.module.handle(held, item.controller.signal);
 

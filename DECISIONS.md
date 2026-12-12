@@ -353,7 +353,7 @@ Closing note: review stopped after round 4. Round 4 closed three defects at thei
 
 ### The REST API for jobs creates a job in one request
 
-`POST /jobs` takes the file as a multipart body and the languages as query parameters (`targetLanguage`, optional `sourceLanguage`), requires an `Idempotency-Key` header and answers 202 with a `Location` header that points to the status resource. The file is streamed through a counting stream into the intake function (`intakeFile`), which is the only place that reads it, checks it and writes the job. `GET /jobs/:id` reads the status through the port (`getStatus(account, jobId)`) and `GET /jobs/:id/output` streams the output stored for the job (`getOutput(account, jobId, as)`); the `as` value goes to the intake unchanged. Another account's job and a job that does not exist both answer 404.
+`POST /jobs` takes the file as a multipart body and the languages as query parameters (`targetLanguage`, and `sourceLanguage`, which the intake requires until detection is built: an omitted or empty one is `source_language_required`, 400), requires an `Idempotency-Key` header and answers 202 with a `Location` header that points to the status resource. The file is streamed through a counting stream into the intake function (`intakeFile`), which is the only place that reads it, checks it and writes the job. `GET /jobs/:id` reads the status through the port (`getStatus(account, jobId)`) and `GET /jobs/:id/output` streams the output stored for the job (`getOutput(account, jobId, as)`); the `as` value goes to the intake unchanged. Another account's job and a job that does not exist both answer 404.
 
 The idempotency key is not kept by the API. It is passed to the intake, whose transaction replays the same request under the same key and refuses a different one with `idempotency_conflict` (409), so two files of the same length under one key can never be taken for one request. A replay store in the API process would have been a second, weaker copy of that rule.
 
@@ -366,7 +366,7 @@ Operational refusals of the storage and engine packages keep their catalogue cod
 The accepted trade-offs are:
 - Listing jobs (`GET /jobs`) and cancelling a job (`DELETE /jobs/:id`) are not in this delivery.
 - The separate upload route (`POST /uploads`) is not in this delivery; the file travels with the create request.
-- The output route answers `intake_unavailable` until the intake package provides `getOutput`; the status route reads the rows directly through the port.
+- The output route streams the file that `getOutput` of the intake package builds (the only rendition is `md`; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
 - The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
 
 ### Accounts, sessions and the administrator role
