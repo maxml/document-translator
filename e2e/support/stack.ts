@@ -28,7 +28,7 @@ const env = (): NodeJS.ProcessEnv => ({
   ...process.env,
   DOCKER_CONFIG,
   ...hostPortEnv(),
-  OPENAI_API_KEY: 'sk-dummy-not-a-real-key',
+  OPENAI_API_KEY: 'dummy-key-for-tests',
 });
 
 export function compose(args: string[], timeoutMs = 900000): string {
