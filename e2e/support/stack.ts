@@ -110,6 +110,15 @@ export interface User {
   cookie: string;
 }
 
+/**
+ * fetch rejects with a TypeError of the realm that owns fetch, not of the jest test context, so `instanceof TypeError`
+ * is false for it (the cause of the "fetch failed: other side closed" failure of the whole-stack restart scenario).
+ * The name and the message are the stable part.
+ */
+export function isNetworkFailure(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TypeError' && /fetch failed/.test(error.message);
+}
+
 export async function raw(path: string, init: RequestInit = {}, user?: User): Promise<Response> {
   const headers = new Headers(init.headers);
   if (user) headers.set('cookie', user.cookie);
@@ -120,7 +129,7 @@ export async function raw(path: string, init: RequestInit = {}, user?: User): Pr
     try {
       return await fetch(`http://127.0.0.1:${apiPort}${path}`, { ...init, headers });
     } catch (error) {
-      if (attempt >= attempts || !(error instanceof TypeError)) throw error;
+      if (attempt >= attempts || !isNetworkFailure(error)) throw error;
       await sleep(300);
     }
   }
@@ -184,7 +193,7 @@ export async function status(user: User, id: string): Promise<Status | undefined
     if (res.status !== 200) throw new Error(`GET /jobs/${id} -> ${res.status} ${await res.text()}`);
     return (await res.json()) as Status;
   } catch (error) {
-    if (error instanceof TypeError) return undefined; // fetch failed: connection refused or reset
+    if (isNetworkFailure(error)) return undefined; // fetch failed: connection refused or reset
     throw error;
   }
 }
