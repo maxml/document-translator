@@ -25,6 +25,14 @@ describe('MCP review round 1', () => {
     await s.stop();
   });
 
+  // The free plan runs two jobs at once: every test ends its jobs so the next one is admitted.
+  async function settle(): Promise<void> {
+    for (const [id, job] of s.intake.jobs) {
+      if (job.outputKey === undefined) await s.intake.finish(id, Buffer.from('done\n'), 'translated-uk.md');
+    }
+  }
+  beforeEach(settle);
+
   async function connect(extraHeaders: Record<string, string> = {}): Promise<Client> {
     const client = new Client({ name: 'test-editor', version: '1.0.0' });
     await client.connect(
@@ -53,6 +61,7 @@ describe('MCP review round 1', () => {
     // A deliberate second translation of the same text names a new request_id.
     const again = data(await call(client, 'translate_document', { ...args, request_id: 'second-run' }));
     expect(again.job_id).not.toBe(first.job_id);
+    await settle();
     // The same text for another target is another request.
     const other = data(await call(client, 'translate_document', { ...args, target_language: 'de' }));
     expect(other.job_id).not.toBe(first.job_id);
@@ -62,6 +71,7 @@ describe('MCP review round 1', () => {
     const client = await connect();
     let release!: () => void;
     s.intake.gate = new Promise<void>((resolve) => (release = resolve));
+    const jobsBefore = s.intake.jobs.size;
     const saved = process.env.MCP_CALL_TIMEOUT_MS;
     process.env.MCP_CALL_TIMEOUT_MS = '300';
     try {
@@ -73,8 +83,10 @@ describe('MCP review round 1', () => {
       expect(data(reply).detail).toMatch(/list_translations/);
     } finally {
       if (saved === undefined) delete process.env.MCP_CALL_TIMEOUT_MS; else process.env.MCP_CALL_TIMEOUT_MS = saved;
-      release();
       s.intake.gate = undefined;
+      release();
+      // The stalled call may still complete after its deadline: let it, then end the job it made.
+      for (let waited = 0; s.intake.jobs.size === jobsBefore && waited < 50; waited += 1) await new Promise((r) => setTimeout(r, 100));
     }
   });
 
