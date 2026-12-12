@@ -6,9 +6,10 @@
 // READ COMMITTED transaction admits the job (plan limit on translations at once) and writes the upload, the job with its
 // limits and deadline, the document and the first queue item. Any refusal leaves no file, no job and no queue item.
 import type { Readable } from 'node:stream';
-import { assertNotBlocked, submitTranslation } from './submit';
+import { assertNotBlocked, replayOf, submitTranslation } from './submit';
 import type { SubmitDeps, SubmittedJob, TranslationRequest } from './submit';
-import { releaseFile } from './release/gate';
+import { contentSha256, readUpload, releaseBytes } from './release/gate';
+import type { ReleasedFile } from './release/gate';
 import { readOutput, readStatus } from './read';
 import type { JobOutput, JobStatus } from './read';
 
@@ -51,11 +52,26 @@ export function createIntake(deps: IntakeDeps): Intake {
   return {
     async intakeFile(account, input) {
       await assertNotBlocked(deps.db, account.accountId);
-      const released = await releaseFile({ ceilingBytes }, account.accountId, {
+      const gateInput = {
         stream: input.stream,
         declaredName: input.declaredName,
         ...(input.declaredType ? { declaredType: input.declaredType } : {}),
-      });
+      };
+      const bytes = await readUpload({ ceilingBytes }, gateInput);
+      let released: ReleasedFile;
+      try {
+        released = await releaseBytes({ plans: deps.plans }, account.accountId, gateInput, bytes);
+      } catch (error) {
+        // A refusal of a new file (the plan's size above all) must not hide a job this key already created.
+        let committed: SubmittedJob | undefined;
+        try {
+          committed = await replayOf(deps.db, account.accountId, { sha256: contentSha256(bytes) }, input, input.idempotencyKey);
+        } catch {
+          // no usable lookup: the refusal stands
+        }
+        if (committed !== undefined) return committed;
+        throw error;
+      }
       return submitTranslation(deps, account.accountId, released, input, input.idempotencyKey);
     },
     getStatus: (account, jobId) => readStatus(deps.db, account.accountId, jobId),

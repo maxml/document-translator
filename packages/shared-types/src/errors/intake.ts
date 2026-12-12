@@ -6,6 +6,7 @@ export const intakeErrors = {
   file_too_large: { status: 413 },
   unsupported_language: { status: 422 },
   same_language: { status: 422 },
+  source_language_required: { status: 400 },
   idempotency_conflict: { status: 409 },
   invalid_intake_request: { status: 400 },
   job_not_found: { status: 404 },

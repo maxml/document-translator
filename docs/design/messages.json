@@ -344,6 +344,7 @@
       "source": "packages/shared-types/src/errors/intake.messages.json"
     },
     "source_language_required": {
+<<<<<<< HEAD
       "message": "The language of this document could not be determined.",
       "next_step": "Choose the source language of the document and start the translation again.",
       "origin": "fragment",
@@ -354,6 +355,12 @@
       "next_step": "Use only the improve and chat stages.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/provider.messages.json"
+=======
+      "message": "The source language is missing, and this service does not detect it yet.",
+      "next_step": "Name the source language, e.g. sourceLanguage=en.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+>>>>>>> 1d260fa
     },
     "stale_attempt": {
       "message": "The worker no longer holds this item because another attempt took it or it already ended, so nothing was written.",
