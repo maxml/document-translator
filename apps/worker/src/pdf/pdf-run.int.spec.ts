@@ -76,6 +76,8 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
   let resultStore: Awaited<ReturnType<typeof createFileStore>>;
   let intake: ReturnType<typeof createIntake>;
   let engineCalls = 0;
+  // What the translation engine stub does: translate, fail with a 500, or answer with the source text (a refused answer).
+  let engineBehavior: 'prefix' | 'error' | 'echo' = 'prefix';
   const client = { current: createPdfEngineClient('http://127.0.0.1:1') };
 
   beforeAll(async () => {
@@ -83,6 +85,8 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     stub = await startStubEngine();
     stub.on('POST /translate', (request: any) => {
       engineCalls++;
+      if (engineBehavior === 'error') return { status: 500, json: { error: 'engine down' } };
+      if (engineBehavior === 'echo') return { status: 200, json: { translatedText: String((request.body as any).q) } };
       return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q) } };
     });
     plans = createPlans({ databaseUrl: env.db.appUrl });
@@ -275,6 +279,70 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     await client.current.end(b);
     await sleep(300);
     expect(alive(pidB as number)).toBe(false);
+  });
+
+  const outputText = async (jobId: string): Promise<string> => {
+    const key = (await env.admin.query('SELECT output_key FROM documents WHERE job_id = $1', [jobId])).rows[0].output_key as string;
+    return (await readAll(await resultStore.get(storageKey(key)))).toString('utf8');
+  };
+  const outputEvent = async (jobId: string) =>
+    (await env.admin.query("SELECT payload FROM job_events WHERE job_id = $1 AND kind = 'output_stored'", [jobId])).rows[0]?.payload;
+
+  test('a run in which the translation engine failed is not a result: no output, the job stays running, and the retry translates', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Failing one', 'Failing two']]));
+    const held = await env.queue.fetch('pdf-run');
+    engineBehavior = 'error';
+    try {
+      await expect(handlePdfRun(deps, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 })).rejects.toThrow(/without a translation/);
+    } finally {
+      engineBehavior = 'prefix';
+    }
+    expect((await stateOf(jobId)).state).toBe('running');
+    expect((await env.admin.query('SELECT output_key FROM documents WHERE job_id = $1', [jobId])).rows[0].output_key).toBeNull();
+    expect(runRegistry.size()).toBe(0);
+    await handlePdfRun(deps, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 });
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    const text = await outputText(jobId);
+    expect(text).toContain(PREFIX + 'Failing one');
+    expect(text).toContain(PREFIX + 'Failing two');
+  });
+
+  test('a string answered with its source text is asked of the engine once, also when it is asked at once and after a redelivery, and the job says so', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Echo string', 'Echo string', 'Echo string']]));
+    const held = await env.queue.fetch('pdf-run');
+    const before = engineCalls;
+    engineBehavior = 'echo';
+    try {
+      // First attempt: translated (refused), then the process hangs and the worker "dies".
+      writeFileSync(modeFile, 'hang_after');
+      const first = new AbortController();
+      const attempt = handlePdfRun(deps, client.current, held, first.signal, { pollMs: 100, busyWaitMs: 100 }).catch((e) => e);
+      for (let i = 0; i < 100 && engineCalls - before < 1; i++) await sleep(100);
+      await sleep(1000); // the other two asks of the same string are served
+      first.abort(new Error('worker killed'));
+      expect(await attempt).toBeInstanceOf(Error);
+      expect(engineCalls - before).toBe(1);
+      writeFileSync(modeFile, 'normal');
+      await handlePdfRun(deps, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 });
+    } finally {
+      engineBehavior = 'prefix';
+      writeFileSync(modeFile, 'normal');
+    }
+    expect(engineCalls - before).toBe(1);
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    expect(await outputText(jobId)).toContain('Echo string');
+    expect(await outputEvent(jobId)).toMatchObject({ format: 'pdf', kept_source: 1 });
+    expect((await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0]).toEqual({ low_confidence: true, low_confidence_count: 1 });
+  });
+
+  test('a PDF with more pages than the limit the job was accepted under ends the job with pdf_too_many_pages', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['One'], ['Two']]));
+    await env.admin.query('UPDATE job_limits SET max_pdf_pages = 1 WHERE job_id = $1', [jobId]);
+    await runItem();
+    expect(await stateOf(jobId)).toEqual({ state: 'failed', error_code: 'pdf_too_many_pages' });
   });
 
   test('the bridge refuses a call with no token and with an unknown token, and writes nothing', async () => {

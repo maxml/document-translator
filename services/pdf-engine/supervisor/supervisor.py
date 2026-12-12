@@ -179,7 +179,10 @@ def work(run, params):
         SLOTS.release()
 
 
-def reap_old(max_age=3600):
+REAP_AGE_S = float(os.environ.get("PDF_REAP_AGE_S", "3600"))
+
+
+def reap_old(max_age=REAP_AGE_S):
     """Runs nobody collected (a worker that died after the run finished) are removed after an hour."""
     with RUNS_LOCK:
         old = [run.token for run in RUNS.values() if run.state != "running" and time.time() - run.created > max_age]

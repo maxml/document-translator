@@ -20,6 +20,7 @@ STRING = re.compile(rb"\(((?:[^()\\]|\\.)*)\)\s*Tj")
 
 
 def inspect(path):
+    time.sleep(float(os.environ.get("STAND_IN_INSPECT_DELAY_S", "0")))  # a slow reader, for the tests of removal during it
     try:
         data = open(path, "rb").read()
     except OSError:
@@ -51,6 +52,7 @@ def engine(argv):
             pass
     if mode == "hang":
         time.sleep(86400)
+    time.sleep(float(os.environ.get("STAND_IN_DELAY_S", "0")))  # a slow run, for the tests of the retention rules
     command = options.get("--clitranslator-command", "")
     timeout = float(options.get("--clitranslator-timeout", "60"))
     data = open(source, "rb").read()
@@ -80,7 +82,10 @@ def engine(argv):
         time.sleep(86400)
     if mode == "no_output":
         return 0
-    out = STRING.sub(lambda m: b"(" + answers.get(m.group(1), m.group(1)) + b") Tj", data)
+    if mode == "blank_output":  # a readable PDF with every page and none of the text
+        out = STRING.sub(b"", data)
+    else:
+        out = STRING.sub(lambda m: b"(" + answers.get(m.group(1), m.group(1)) + b") Tj", data)
     name = os.path.splitext(os.path.basename(source))[0]
     os.makedirs(options.get("--output", "."), exist_ok=True)
     with open(os.path.join(options.get("--output", "."), "%s.%s.mono.pdf" % (name, options.get("--lang-out", "xx"))), "wb") as handle:
