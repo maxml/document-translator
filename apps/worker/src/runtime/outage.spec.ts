@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { HandlerEntry, HeldAttempt } from '@document-translator/queue';
 import { startRuntime } from './index';
-import { EngineOutageError, outageCodeOf, outageWaitS } from './outage';
+import { EngineOutageError, outageOf, outageWaitS } from './outage';
 
 // The packages are not built for a unit run; the runtime needs only these two names from the queue package.
 jest.mock('@document-translator/queue', () => ({
@@ -24,6 +24,7 @@ interface UnitRow { failures: number; deliveries: number; dead: string | null }
 let items: Item[] = [];
 let units: Map<string, UnitRow> = new Map();
 let jobState = 'running';
+let jobError: string | null = null;
 
 const find = (held: HeldAttempt): Item => {
   const item = items.find((i) => i.id === held.itemId);
@@ -51,7 +52,7 @@ function statement(held: HeldAttempt) {
     if (sql.includes('delivery_count = delivery_count + 1')) return [{ delivery_count: (unit!.deliveries += 1) }];
     if (sql.includes('failure_count = failure_count + 1')) return [{ failure_count: (unit!.failures += 1) }];
     if (sql.includes("SET state = 'dead'")) { unit!.dead = String(values[0]); return 1; }
-    if (sql.includes('transition_job')) { jobState = 'failed'; return 1; }
+    if (sql.includes('transition_job')) { jobState = 'failed'; jobError = String(values[1]); return 1; }
     if (sql.includes('{runtimeOutage}')) { find(held).data.runtimeOutage = JSON.parse(String(values[0])); return 1; }
     if (sql.includes('append_job_event')) return 1;
     throw new Error('statement not expected here: ' + sql);
@@ -95,6 +96,8 @@ function addUnits(count: number, retryCount = 0, outages = 0): void {
 const engineError = (code: string, httpStatus?: number): Error =>
   Object.assign(new Error(code), { name: 'EngineError', code, ...(httpStatus === undefined ? {} : { httpStatus }) });
 
+const lostError = (code: string): Error => Object.assign(engineError(code), { lostAtWork: true });
+
 let runtime: ReturnType<typeof startRuntime> | undefined;
 
 /** Starts the real runtime with a handler that runs `work` and then completes its item; returns the times it ran at. */
@@ -119,6 +122,7 @@ beforeEach(() => {
   items = [];
   units = new Map();
   jobState = 'running';
+  jobError = null;
   jest.useFakeTimers();
   jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
 });
@@ -145,11 +149,19 @@ describe('what counts as an outage', () => {
     ['a database error with a code', Object.assign(new Error('x'), { code: 'engine_unavailable' }), null],
     ['nothing at all', undefined, null],
   ])('%s', (_name, error, expected) => {
-    expect(outageCodeOf(error, false)).toBe(expected);
+    expect(outageOf(error, false)?.code ?? null).toBe(expected);
+  });
+
+  test('only an engine that says it was lost at work was lost at work', () => {
+    expect(outageOf(engineError('engine_timeout'), false)).toEqual({ code: 'engine_unavailable', lost: false });
+    expect(outageOf(lostError('engine_timeout'), false)).toEqual({ code: 'engine_unavailable', lost: true });
+    expect(outageOf(new EngineOutageError('pdf_engine_unavailable', 'x'), false)).toEqual({ code: 'pdf_engine_unavailable', lost: false });
+    expect(outageOf(new EngineOutageError('pdf_engine_unavailable', 'x', { lostAtWork: true }), false)).toEqual({ code: 'pdf_engine_unavailable', lost: true });
   });
 
   test('an attempt the runtime ended itself is not an outage', () => {
-    expect(outageCodeOf(engineError('aborted'), true)).toBeNull();
+    expect(outageOf(engineError('aborted'), true)).toBeNull();
+    expect(outageOf(lostError('aborted'), true)).toBeNull();
   });
 
   test('the waits double from the base wait and stay at the longest one', () => {
@@ -236,6 +248,55 @@ describe('the worker loop while an engine is away', () => {
     await jest.advanceTimersByTimeAsync(31_000);
     expect(calls.length).toBe(before);
     expect(items[0]!.state).toBe('completed');
+  });
+});
+
+// The property: a document that itself makes the engine fail ends within a small number of attempts with a clear error,
+// while an engine that is away for any other reason is waited for.
+describe('a document that makes the engine fail', () => {
+  test.each([
+    ['the translation engine drops the connection on it', () => lostError('engine_unavailable')],
+    ['the translation engine times out on it', () => lostError('engine_timeout')],
+    ['the PDF engine dies on it', () => new EngineOutageError('pdf_engine_unavailable', 'x', { lostAtWork: true })],
+  ])('%s: the job ends at the fifth loss and names the document', async (_name, error) => {
+    addUnits(1);
+    const calls = start(() => { throw error(); });
+    await jest.advanceTimersByTimeAsync(300_000);
+    expect(calls.length).toBe(5);
+    expect(items[0]!.state).toBe('failed');
+    expect([...units.values()][0]).toMatchObject({ failures: 0, dead: 'document_breaks_engine' });
+    expect([jobState, jobError]).toEqual(['failed', 'document_breaks_engine']);
+  });
+
+  test('attempts that found no engine between the losses count nothing', async () => {
+    addUnits(1);
+    let n = 0;
+    start(() => { n += 1; throw n % 4 === 0 ? lostError('engine_unavailable') : engineError('engine_unavailable'); });
+    await jest.advanceTimersByTimeAsync(3_600_000);
+    expect(n).toBe(20);
+    expect(jobError).toBe('document_breaks_engine');
+  });
+
+  test('a person who restarts the engine four times during one document still gets the translation', async () => {
+    addUnits(1);
+    let n = 0;
+    start(() => {
+      n += 1;
+      if (n > 12) return;
+      throw n % 3 === 1 ? lostError('engine_unavailable') : engineError('engine_unavailable');
+    });
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(items[0]!.state).toBe('completed');
+    expect(jobError).toBeNull();
+  });
+
+  test('the units of other documents do not wait for it', async () => {
+    addUnits(1);
+    const bad = items[0]!.id;
+    addUnits(200);
+    start((held) => { if (held.itemId === bad) throw lostError('engine_timeout'); });
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(items.filter((i) => i.state === 'completed').length).toBe(200);
   });
 });
 

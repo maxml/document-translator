@@ -1,8 +1,8 @@
 import { QueueError } from '@document-translator/queue';
 import type { HeldAttempt, Queue } from '@document-translator/queue';
 import type { Claims } from '@document-translator/queue/liveness';
-import { outagesOf, outageWaitS } from './outage';
-import type { OutageCode } from './outage';
+import { DOCUMENT_BREAKS_ENGINE, ENGINE_LOSS_MAX, outagesOf, outageWaitS } from './outage';
+import type { Outage } from './outage';
 
 type Fenced = Parameters<Parameters<Queue['fencedWrite']>[1]>[0];
 
@@ -34,6 +34,7 @@ async function markDead(
   claims: Claims,
   held: HeldAttempt,
   reason: string,
+  jobErrorCode = 'unit_dead',
 ): Promise<void> {
   const data = held.data as Record<string, unknown> | null | undefined;
   const jobId = asUuid(data?.jobId);
@@ -63,7 +64,7 @@ async function markDead(
 
   if (jobExists && !isTerminalJob(jobState)) {
     await tx.$executeRaw`
-      SELECT public.transition_job(${jobId}::uuid, 'failed', 'unit_dead')
+      SELECT public.transition_job(${jobId}::uuid, 'failed', ${jobErrorCode}::text)
     `;
   }
 }
@@ -97,7 +98,7 @@ export async function countDelivery(
 
     // A delivery that ended in an engine outage is bounded by the job deadline, not by the cap. A delivery that was
     // killed recorded no outage, so it still counts.
-    n -= outagesOf(held);
+    n -= outagesOf(held).count;
     if (n > caps.itemDeliveryCap) {
       await markDead(tx, claims, held, 'delivery_limit');
       return { count: n, dead: true };
@@ -108,19 +109,27 @@ export async function countDelivery(
 
 /**
  * An attempt that ended because an engine was away: noted on the item itself and given back with a wait, in one
- * transaction. No failure is counted. The job reaper reads the note when the job reaches its deadline.
+ * transaction. No failure is counted. The job reaper reads the note when the job reaches its deadline. An attempt on
+ * which the engine was lost at work is counted on its own, and the document is taken for the cause at the maximum.
  */
 export async function recordOutage(
   queue: Queue,
   claims: Claims,
   held: HeldAttempt,
-  code: OutageCode,
+  outage: Outage,
   baseWaitS: number,
-): Promise<{ count: number; waitS: number }> {
-  const count = outagesOf(held) + 1;
+): Promise<{ count: number; losses: number; waitS: number; dead: boolean }> {
+  const before = outagesOf(held);
+  const count = before.count + 1;
+  const losses = before.losses + (outage.lost ? 1 : 0);
   const waitS = outageWaitS(count, baseWaitS);
-  const note = JSON.stringify({ code, count, attempt: held.retryCount });
+  const dead = outage.lost && losses >= ENGINE_LOSS_MAX;
+  const note = JSON.stringify({ code: outage.code, count, losses, attempt: held.retryCount });
   await queue.fencedWrite(held, async (tx) => {
+    if (dead) {
+      await markDead(tx, claims, held, DOCUMENT_BREAKS_ENGINE, DOCUMENT_BREAKS_ENGINE);
+      return;
+    }
     await tx.$executeRaw`
       UPDATE pgboss.job
       SET data = jsonb_set(data, '{runtimeOutage}', ${note}::jsonb)
@@ -130,8 +139,8 @@ export async function recordOutage(
         AND retry_count = ${held.retryCount}::int
     `;
     await claims.release(tx, held, waitS);
-  }, { rows: 2 });
-  return { count, waitS };
+  }, { rows: 4 });
+  return { count, losses, waitS, dead };
 }
 
 export async function recordFailure(

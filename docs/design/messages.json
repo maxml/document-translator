@@ -37,6 +37,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
+    "document_breaks_engine": {
+      "message": "The document itself is the likely cause: the engine was running and failed again and again while it worked on this document.",
+      "next_step": "Save or export the document again, or split it into smaller parts, and upload it once more.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
+    },
     "duplicate_kind": {
       "message": "Two handlers export the same item kind, so the worker refuses to start.",
       "next_step": "Rename or remove one of the handlers so that each item kind is exported only once.",

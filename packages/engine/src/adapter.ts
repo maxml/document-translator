@@ -96,6 +96,7 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
             path: '/translate',
             body: { q: text, source, target, format },
             headers: { 'X-Request-Id': requestId },
+            carriesText: true,
           },
           callSignal,
         );

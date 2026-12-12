@@ -4,7 +4,7 @@ import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queu
 import type { Claims } from '@document-translator/queue/liveness';
 import { countDelivery, recordFailure, recordOutage } from './counts';
 import type { Caps } from './counts';
-import { outageCodeOf } from './outage';
+import { outageOf } from './outage';
 
 export interface InFlight {
   held: HeldAttempt;
@@ -180,15 +180,17 @@ async function handleError(
   }
   // An engine that is away is not a fault of the item: no failure is counted here, for any kind. The job deadline,
   // enforced by the job reaper, is what ends the waiting.
-  const outage = outageCodeOf(error, item.controller.signal.aborted);
+  const outage = outageOf(error, item.controller.signal.aborted);
   if (outage !== null) {
-    state.outage = true;
+    // An engine lost on this very item says nothing about the next one, so the other documents do not wait for it. If
+    // the engine is really gone, the next item finds that out and the loop waits then.
+    state.outage = !outage.lost;
     try {
-      const { count, waitS } = await recordOutage(
+      const { count, losses, waitS, dead } = await recordOutage(
         deps.queue, deps.claims, held, outage, deps.deadlines.base.QUEUE_SUPERVISION_INTERVAL_S,
       );
       item.ended = true;
-      deps.log({ event: 'engine_outage', code: outage, itemId: held.itemId, kind: held.kind, outages: count, waitS });
+      deps.log({ event: 'engine_outage', code: outage.code, itemId: held.itemId, kind: held.kind, outages: count, losses, waitS, dead });
     } catch (recordError) {
       if (errorCode(recordError) === 'stale_attempt') return;
       logNotRecorded(deps, held, recordError);
