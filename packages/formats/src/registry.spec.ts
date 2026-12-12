@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runConformanceSuite } from './conformance';
 import { FormatError } from './errors';
-import { acceptedFormats, readDocument, writeDocument } from './index';
+import { adapter as markdownAdapter } from './adapters/markdown';
+import { acceptedFormats, createRegistry, readDocument, writeDocument } from './index';
 import { adapter as fixtureAdapter } from './testing/fixture-adapter';
 
 const repo = resolve(__dirname, '../../..');
@@ -49,6 +50,51 @@ describe('format registry', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('the registry the package builds from the generated barrel offers, detects, reads and writes a format added as one directory', () => {
+    const root = mkdtempSync(join(tmpdir(), 'formats-runtime-'));
+    try {
+      // a copy of the package (without its specs) in a temporary tree, with one new adapter directory
+      cpSync(join(repo, 'packages/formats/src'), join(root, 'packages/formats/src'), {
+        recursive: true,
+        filter: (source) => !source.endsWith('.spec.ts') && !source.endsWith('/fixtures'),
+      });
+      cpSync(join(repo, 'packages/shared-types/src/errors'), join(root, 'packages/shared-types/src/errors'), { recursive: true });
+      mkdirSync(join(root, 'tools/gen'), { recursive: true });
+      cpSync(join(repo, 'tools/gen/barrels.config.formats.json'), join(root, 'tools/gen/barrels.config.formats.json'));
+      cpSync(join(repo, 'packages/formats/src/testing/fixture-adapter'), join(root, 'packages/formats/src/adapters/upper'), { recursive: true });
+      expect(run(root).status).toBe(0);
+
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const generated = require(join(root, 'packages/formats/src/index.ts')) as typeof import('./index');
+      expect(generated.acceptedFormats()).toEqual(['markdown', 'upper']);
+      const input = { name: 'a.upper', bytes: Buffer.from('HELLO\nWORLD\n') };
+      expect(generated.registry.detect(input)?.id).toBe('upper');
+      const document = generated.readDocument(input);
+      expect(document.meta.format).toBe('upper');
+      expect(Buffer.from(generated.writeDocument(document)).toString()).toBe('HELLO\nWORLD\n');
+      expect(generated.readDocument({ name: 'a.md', bytes: Buffer.from('# Hi\n') }).meta.format).toBe('markdown');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('the refusal of an unknown file lists the ids of the adapters the registry was built with', () => {
+    const registry = createRegistry([markdownAdapter, fixtureAdapter]);
+    const refused = (() => {
+      try {
+        registry.read({ name: 'photo.png', bytes: Buffer.from([0x89, 0x50]) });
+      } catch (caught) {
+        return caught as FormatError;
+      }
+      throw new Error('expected a refusal');
+    })();
+    expect(refused).toBeInstanceOf(FormatError);
+    expect(refused.code).toBe('unsupported_type');
+    expect(refused.message).toContain('Accepted types: markdown, upper.');
+    expect(createRegistry([fixtureAdapter]).ids()).toEqual(['upper']);
+    expect(() => createRegistry([fixtureAdapter]).read({ name: 'photo.png', bytes: Buffer.from([1]) })).toThrow(/Accepted types: upper\./);
   });
 
   it('the real barrel is current', () => {
