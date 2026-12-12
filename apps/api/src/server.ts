@@ -84,6 +84,9 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
   app.enableCors({
     origin: deps.origins ? [deps.origins.user, deps.origins.admin] : false,
     credentials: true,
+    // Sign out is a DELETE and the web app is another origin: without this a browser refuses it at the preflight,
+    // because the default list holds only GET, HEAD and POST.
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
     // The web app lives on another origin and names the downloaded file from this header; a browser hides it from
     // script across origins unless the API exposes it.
     exposedHeaders: ['Content-Disposition'],

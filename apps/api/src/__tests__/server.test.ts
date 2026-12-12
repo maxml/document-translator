@@ -51,6 +51,24 @@ describe('NestJS server', () => {
     await app.close();
   });
 
+  it('answers the preflight of a cross-origin sign out (DELETE), which the browser sends before it signs out', async () => {
+    const app = await buildServer({
+      database: fakeDatabase,
+      auth: fakeAuth,
+      origins,
+      corsOrigin: '*',
+      logLevel: 'silent',
+    });
+    const res = await app.getHttpAdapter().getInstance().inject({
+      method: 'OPTIONS',
+      url: '/auth/session',
+      headers: { origin: origins.user, 'access-control-request-method': 'DELETE' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(String(res.headers['access-control-allow-methods']).split(',')).toContain('DELETE');
+    await app.close();
+  });
+
   it('GET /healthz returns ok when DB ping succeeds', async () => {
     const app = await buildServer({
       database: fakeDatabase,

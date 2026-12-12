@@ -22,11 +22,15 @@ const shots = process.env.E2E_SHOTS ?? 'test-results/screens';
 test.skip(api === undefined || engine === undefined, 'needs a running stack: see the variables in this file');
 test.beforeAll(() => mkdirSync(shots, { recursive: true }));
 
-const MARKDOWN = '# Hello\n\nThis is a test document.\n\n- one\n- two\n';
 const password = 'correct horse battery';
 
 async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
+}
+
+/** The alert of the screen; the framework's own route announcer is a second element with the same role. */
+function alertOf(page: Page) {
+  return page.locator('[role="alert"]:not(#__next-route-announcer__)');
 }
 
 async function script(body: unknown): Promise<void> {
@@ -62,7 +66,8 @@ async function waitForApi(): Promise<void> {
 async function register(page: Page): Promise<string> {
   const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await page.goto('/en');
-  await expect(page).toHaveURL(/\/en\/sign-in/);
+  // The first ask of the API after a start can be slow on a busy machine.
+  await expect(page).toHaveURL(/\/en\/sign-in/, { timeout: 30_000 });
   await page.getByRole('link', { name: /Register/ }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
@@ -75,10 +80,19 @@ async function submit(page: Page, file: { name: string; mimeType: string; buffer
   await page.locator('input[type="file"]').setInputFiles(file);
   await page.getByLabel('Source language').selectOption(from);
   await page.getByLabel('Target language').selectOption(to);
-  await page.getByRole('button', { name: 'Translate' }).click();
+  await page.getByRole('button', { name: 'Translate', exact: true }).click();
 }
 
-const markdown = (name = 'hello.md') => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(MARKDOWN) });
+// Every document is new text: the service remembers the translation of a block it has seen, and a remembered block
+// never reaches the engine, so a repeated fixture would finish before a spec could interrupt it.
+const markdown = (name = 'hello.md') => {
+  const token = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+  return {
+    name,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(`# Hello ${token}\n\nThis is a test document ${token}.\n\n- one ${token}\n- two ${token}\n`),
+  };
+};
 
 test.afterEach(async () => {
   await clearScript();
@@ -99,7 +113,7 @@ test('a wrong password is refused with its own message and next step', async ({ 
   await page.getByLabel('Email').fill('nobody@example.com');
   await page.getByLabel('Password').fill('not the password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  const alert = page.getByRole('alert');
+  const alert = alertOf(page);
   await expect(alert).toBeVisible();
   await expect(alert).not.toContainText(/something went wrong/i);
   await shot(page, '03-wrong-password');
@@ -158,7 +172,7 @@ test('happy path: register, upload Markdown, watch progress, download the transl
 test('an unsupported file is refused with its own message and next step', async ({ page }) => {
   await register(page);
   await submit(page, { name: 'program.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ binary') });
-  const alert = page.getByRole('alert');
+  const alert = alertOf(page);
   await expect(alert).toContainText('unsupported_type');
   await expect(alert).toContainText('No supported file format matches this file.');
   await expect(alert).toContainText('Upload a file of one of the accepted types');
@@ -170,7 +184,7 @@ test('an unsupported file is refused with its own message and next step', async 
 test('an oversized file is refused with the limit and what to do', async ({ page }) => {
   await register(page);
   await submit(page, { name: 'big.md', mimeType: 'text/markdown', buffer: Buffer.alloc(200_000, 'a') });
-  const alert = page.getByRole('alert');
+  const alert = alertOf(page);
   await expect(alert).toContainText('text_size_limit');
   await expect(alert).toContainText('larger than your plan allows');
   await expect(alert).toContainText('170000');
@@ -180,7 +194,7 @@ test('an oversized file is refused with the limit and what to do', async ({ page
 test('a language pair the engine does not offer is refused with its own message', async ({ page }) => {
   await register(page);
   await submit(page, markdown(), 'uk', 'de');
-  const alert = page.getByRole('alert');
+  const alert = alertOf(page);
   await expect(alert).toContainText('unsupported_language');
   await expect(alert).not.toContainText(/something went wrong/i);
   await shot(page, '10-unsupported-pair');
@@ -188,7 +202,7 @@ test('a language pair the engine does not offer is refused with its own message'
 
 test('the form names what is missing before it calls the API', async ({ page }) => {
   await register(page);
-  await page.getByRole('button', { name: 'Translate' }).click();
+  await page.getByRole('button', { name: 'Translate', exact: true }).click();
   await expect(page.getByText('Choose a file to translate.')).toBeVisible();
   await expect(page.getByText('Choose the language the document is written in.')).toBeVisible();
   await expect(page.getByText('Choose the language to translate into.')).toBeVisible();
@@ -196,13 +210,13 @@ test('the form names what is missing before it calls the API', async ({ page }) 
 });
 
 test('a reload in the middle of a job brings the progress back and the job finishes', async ({ page }) => {
-  await slowEngine(2500);
+  await slowEngine(15_000);
   await register(page);
   await submit(page, markdown('reload.md'));
   await expect(page).toHaveURL(/\/en\/jobs\//);
   const url = page.url();
   await expect(page.getByRole('progressbar')).toBeVisible();
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(2000);
   await shot(page, '12-before-reload');
   await page.reload();
   await expect(page.getByRole('progressbar')).toBeVisible();
@@ -218,7 +232,7 @@ test('a reload in the middle of a job brings the progress back and the job finis
 });
 
 test('closing the page in the middle of a job and coming back through the list finds the job', async ({ page }) => {
-  await slowEngine(2500);
+  await slowEngine(15_000);
   await register(page);
   await submit(page, markdown('comeback.md'));
   await expect(page.getByRole('progressbar')).toBeVisible();
@@ -232,7 +246,7 @@ test('closing the page in the middle of a job and coming back through the list f
 
 test('the API down and back in the middle of a job: the page says so, keeps its progress and finishes', async ({ page }) => {
   test.skip(stopApi === undefined || startApi === undefined, 'needs E2E_API_STOP and E2E_API_START');
-  await slowEngine(3000);
+  await slowEngine(15_000);
   await register(page);
   await submit(page, markdown('restart.md'));
   await expect(page.getByRole('progressbar')).toBeVisible();
@@ -254,14 +268,14 @@ test('the API down and back in the middle of a job: the page says so, keeps its 
 
 test('a reload while the API is down shows the lost connection and recovers when it is back', async ({ page }) => {
   test.skip(stopApi === undefined || startApi === undefined, 'needs E2E_API_STOP and E2E_API_START');
-  await slowEngine(3000);
+  await slowEngine(15_000);
   await register(page);
   await submit(page, markdown('down-reload.md'));
   await expect(page.getByRole('progressbar')).toBeVisible();
   execSync(stopApi as string, { stdio: 'inherit' });
   await page.reload();
   // Without the API the page cannot even learn who is signed in: it says so and offers a retry, it does not spin.
-  await expect(page.getByRole('alert')).toBeVisible({ timeout: 30_000 });
+  await expect(alertOf(page)).toBeVisible({ timeout: 30_000 });
   await shot(page, '17-reload-while-down');
   execSync(startApi as string, { stdio: 'inherit' });
   await waitForApi();
