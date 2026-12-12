@@ -248,6 +248,7 @@ Package: @document-translator/memo
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/db | workspace:^1.0.0 | runtime |
 | @document-translator/ledger | workspace:^1.0.0 | runtime |
 
 ## packages/queue
