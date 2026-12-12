@@ -13,9 +13,11 @@ module.exports = {
     '^@document-translator/config$': src('config'), '^@document-translator/ledger$': src('ledger'),
     '^@document-translator/ledger/fencing$': src('ledger', 'fencing.ts'), '^@document-translator/queue$': src('queue'),
     '^@document-translator/llm$': src('llm'),
+    '^@document-translator/shared-types/errors/(.*)$': path.resolve(__dirname, '../shared-types/src/errors/$1'),
+    '^@document-translator/document-model/unchecked$': src('document-model', 'unchecked.ts'),
+    '^@document-translator/queue/liveness$': path.resolve(__dirname, '../queue/src/liveness/index.ts'),
     // The worker main file (loaded by the settings test) imports the translation stage and what it needs.
     '^@document-translator/accepted-translation$': src('accepted-translation'),
-    '^@document-translator/document-model/unchecked$': src('document-model', 'unchecked.ts'),
     '^@document-translator/document-model$': src('document-model'),
     '^@document-translator/engine$': src('engine'), '^@document-translator/formats$': src('formats'),
     '^@document-translator/memo$': src('memo'), '^@document-translator/plans$': src('plans'),

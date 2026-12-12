@@ -8,6 +8,7 @@
     "esModuleInterop": true,
     "types": ["node", "jest"],
     "paths": {
+      "@document-translator/shared-types/errors/*": ["../shared-types/src/errors/*"],
       "@document-translator/document-model": ["../document-model/src/index.ts"]
     }
   },

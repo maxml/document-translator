@@ -14,6 +14,7 @@ module.exports = {
   testMatch: ['**/*.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'mjs', 'json'],
   moduleNameMapper: {
+    '^@document-translator/shared-types/errors/(.*)$': path.join(src('shared-types'), 'errors/$1'),
     '^@document-translator/db$': path.join(src('db'), 'index.ts'),
     '^@document-translator/db/errors$': path.join(src('db'), 'errors.ts'),
     '^@document-translator/accepted-translation$': path.join(src('accepted-translation'), 'index.ts'),
