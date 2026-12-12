@@ -10,7 +10,7 @@ Sections marked "not measured yet" are filled from real runs before submission. 
 
 People who publish the same YouTube channel in several languages: one video, one channel per language. Their document is the transcript. They upload a file (or paste a video link, if that part ships; see the order of work below), and get the same document back in the target language, with timestamps kept so the text can go back onto the video.
 
-What a person gets from this delivery is narrower than that: they upload a transcript or script as a Markdown file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitle files and timestamps kept for a video are not built. PDF is in the design because the brief requires it and because the same people translate scripts and briefs; the README says what is built.
+What a person gets from this delivery is narrower than that: they upload a transcript or script as a Markdown or PDF file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitle files and timestamps kept for a video are not built. PDF is in because the brief requires it and because the same people translate scripts and briefs; the README says what is built.
 
 ## Trade-offs taken knowingly
 
