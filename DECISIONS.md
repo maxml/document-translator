@@ -366,7 +366,7 @@ Operational refusals of the storage and engine packages keep their catalogue cod
 The accepted trade-offs are:
 - Listing jobs (`GET /jobs`) and cancelling a job (`DELETE /jobs/:id`) are not in this delivery.
 - The separate upload route (`POST /uploads`) is not in this delivery; the file travels with the create request.
-- The output route streams the file that `getOutput` of the intake package builds (the only rendition is `md`; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
+- The output route streams the file that `getOutput` of the intake package builds (the one rendition of a job is its own translated file, `md` for a Markdown job and `pdf` for a PDF job, served with its own content type; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
 - The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
 
 ### The MCP door is three tools on the intake port, with personal access tokens and a command for files
@@ -434,7 +434,7 @@ The accepted trade-offs are:
 - Not in this delivery: upload history (a row written before the file, with rejected and receiving states). Acceptance criterion A5 stays open for it; a refused file leaves no row.
 - A3 deviates: an omitted source language is refused with source_language_required, because detection is not in this delivery.
 - Not in this delivery: detection of the source language. A request without one is refused before anything is stored with `source_language_required` (400), because the job would otherwise fail later in prepare.
-- Only the Markdown format and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
+- Only the Markdown and PDF formats and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
 
 ### Branding and the interface
 
@@ -563,6 +563,12 @@ entry gate: no findings
 - Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
 
 The list above was written for the full product, and several of its items describe a decision with no code behind it in this delivery: the rejection of scanned PDFs, the personal access token, the plan limits shown in an interface, the administrator screens. The part below, "Scope of this delivery", is the list of what is cut, and it takes precedence.
+
+### Markdown and PDF are the two formats, and the PDF network range is a setting
+
+Markdown and PDF are the two formats of the product. Plain text is not a format: a `.txt` file is refused with `unsupported_type`.
+
+The PDF engine's internal network has a fixed address range so that the worker can listen on a known address on that network alone and not on the default network. A fixed range means two stacks on one host clash. Letting the worker find its own address was looked at and not done: the container has an address on every network it joins and nothing in it says which of them is the internal one, so a guess could put the bridge on the default network. The range is therefore a setting with the old value as its default: `PDF_NETWORK_SUBNET` (`10.88.88.0/24`), `PDF_NETWORK_WORKER_ADDRESS` (`10.88.88.2`) and `PDF_NETWORK_AUTO_RANGE` (`10.88.88.128/25`, so that no container without a fixed address can be given the worker's), read by the compose files only and checked together by `tools/submodules/pdf-network.mjs`. They are not in `.env.example`, because compose reads a project `.env` for interpolation and a copy of the example would then pin every stack to one range. The end-to-end harness picks a range that no Docker network of the host holds and passes it for every compose call of its project.
 
 ### Scope of this delivery
 
