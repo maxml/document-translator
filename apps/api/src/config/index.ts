@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { databaseUrlFromParts } from '@document-translator/config';
 import { corsAllowsAnyOrigin } from './cors';
 
 const ConfigSchema = z
@@ -56,17 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return ConfigSchema.parse({ ...env, DATABASE_URL: env.DATABASE_URL || databaseUrlFromParts(env) });
 }
 
-export function databaseUrlFromParts(env: NodeJS.ProcessEnv): string | undefined {
-  const user = env.APP_DB_USER;
-  const password = env.APP_DB_PASSWORD;
-  const db = env.POSTGRES_DB;
-  if (!user || !password || !db) {
-    return undefined;
-  }
-  const host = env.DB_HOST || 'localhost';
-  const port = env.DB_PORT || '5432';
-  return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${encodeURIComponent(db)}`;
-}
+export { databaseUrlFromParts };
 
 function databaseUrlUsesTls(value: string): boolean {
   try {

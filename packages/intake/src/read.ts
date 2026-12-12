@@ -1,7 +1,7 @@
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 import type { DbClient } from '@document-translator/db';
-import { fromRows } from '@document-translator/document-model';
-import { registry } from '@document-translator/formats';
+import { storageKey } from '@document-translator/storage';
+import type { FileStore } from '@document-translator/storage';
 import { IntakeError } from './errors';
 
 export interface JobStatus {
@@ -17,11 +17,10 @@ export interface JobStatus {
 }
 
 export interface JobOutput {
-  /** The translated file, written in the format of the upload. */
+  /** The translated file: the object the document names in `output_key`, in the result store. */
   stream: Readable;
   /** A name for the download, built from the target language; the sender's file name is not kept. */
   name: string;
-  size: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,36 +67,23 @@ export async function readStatus(db: DbClient, accountId: string, jobId: string)
   };
 }
 
-export async function readOutput(db: DbClient, accountId: string, jobId: string): Promise<JobOutput> {
+/**
+ * The translated file of a succeeded job: exactly the object the document names in `output_key`, read from the
+ * result store. The output is never rebuilt from the stored blocks (finalize writes the translation into the stored
+ * object, not into the block rows).
+ */
+export async function readOutput(db: DbClient, resultStore: FileStore | undefined, accountId: string, jobId: string): Promise<JobOutput> {
   const job = await ownJob(db, accountId, jobId);
   if (job.state !== 'succeeded') throw new IntakeError('output_not_ready');
-  const documents = (await db.$queryRaw`SELECT id, meta FROM documents WHERE job_id = ${job.job_id}::uuid`) as Array<{
-    id: string;
-    meta: any;
+  const documents = (await db.$queryRaw`SELECT output_key FROM documents WHERE job_id = ${job.job_id}::uuid`) as Array<{
+    output_key: string | null;
   }>;
-  const document = documents[0];
-  if (document === undefined) throw new IntakeError('output_not_ready');
-  const blocks = (await db.$queryRaw`
-    SELECT position, block_key, kind, source_text, locator, timing, protected_spans, translations
-      FROM blocks WHERE document_id = ${document.id}::uuid ORDER BY position`) as any[];
-  const model = fromRows(
-    { meta: document.meta },
-    blocks.map((b) => ({
-      position: Number(b.position),
-      blockKey: b.block_key,
-      kind: b.kind,
-      sourceText: b.source_text,
-      locator: b.locator,
-      timing: b.timing,
-      protectedSpans: b.protected_spans,
-      translations: b.translations,
-    })),
-  );
-  const bytes = Buffer.from(registry.write(model, { language: job.target_language }));
+  const outputKey = documents[0]?.output_key;
+  if (outputKey === undefined || outputKey === null) throw new IntakeError('output_not_ready');
+  if (resultStore === undefined) throw new Error('the intake has no result store to read the output from');
   const extension = EXTENSIONS[job.detected_type ?? ''] ?? 'txt';
   return {
-    stream: Readable.from(bytes),
+    stream: await resultStore.get(storageKey(outputKey)),
     name: `translated-${job.target_language}.${extension}`,
-    size: bytes.length,
   };
 }

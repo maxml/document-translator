@@ -63,6 +63,8 @@ export interface RealFixture {
   uploadRoot: string;
   /** The store the intake writes the uploaded files to. */
   store: Awaited<ReturnType<typeof createFileStore>>;
+  /** The store the translated files are read from (the result root). */
+  resultStore: Awaited<ReturnType<typeof createFileStore>>;
   /** The files under the upload root, without the store's own bookkeeping directory. */
   storedFiles(): Promise<string[]>;
   counts(): Promise<{ jobs: number; uploads: number; documents: number; queue: number }>;
@@ -83,11 +85,13 @@ export async function startRealFixture(options: RealFixtureOptions = {}): Promis
   const uploadRoot = join(dir, 'uploads');
   const store = await createFileStore({ ...roomyOptions(uploadRoot), ...(options.storeOptions ?? {}) });
   const plans = createPlans({ databaseUrl: env.db.appUrl });
+  const resultStore = await createFileStore(roomyOptions(join(dir, 'results')));
   intakeHolder.use(
     createIntakePort({
       db: env.app,
       queue: env.queue,
       store,
+      resultStore,
       plans,
       deadlines: env.deadlines,
       languages: options.languages ?? LANGUAGES,
@@ -132,6 +136,7 @@ export async function startRealFixture(options: RealFixtureOptions = {}): Promis
     accountId,
     uploadRoot,
     store,
+    resultStore,
     async storedFiles() {
       const out: string[] = [];
       const walk = async (path: string): Promise<void> => {

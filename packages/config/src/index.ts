@@ -1,6 +1,7 @@
 export * from './slices/slice';
 export { databaseSlice } from './slices/database';
 export * from './deadlines';
+export { databaseUrlFromParts, resolveDatabaseUrl } from './database-url';
 export { portsSlice } from './slices/ports';
 export { engineSlice } from './slices/engine';
 export { storageSlice } from './slices/storage';

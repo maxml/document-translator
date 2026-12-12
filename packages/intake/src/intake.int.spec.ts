@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { Client } from 'pg';
-import { fromRows, translatableBlocks } from '../../document-model/src';
+import { fromRows } from '../../document-model/src';
 import { createDbClient } from '../../db/src';
 import { readDocument } from '../../formats/src';
 import { createPlans } from '../../plans/src';
-import { createFileStore, storageKey } from '../../storage/src';
+import { createFileStore, newStorageKey, storageKey } from '../../storage/src';
 import { makeRoot, removeRoots, roomyOptions, walkFiles } from '../../storage/testing';
 import { ensureAccount } from '../../db/test/helpers/rows';
 import { setupQueueEnv, teardownQueueEnv } from '../../queue/test/queue-helpers';
@@ -57,6 +57,7 @@ let env: QueueEnv;
 let root: string;
 let intake: Intake;
 let store: Awaited<ReturnType<typeof createFileStore>>;
+let resultStore: Awaited<ReturnType<typeof createFileStore>>;
 let plans: ReturnType<typeof createPlans>;
 
 function build(extra: { ceilingBytes?: number } = {}): Intake {
@@ -64,6 +65,7 @@ function build(extra: { ceilingBytes?: number } = {}): Intake {
     db: env.app,
     queue: env.queue,
     store,
+    resultStore,
     plans,
     deadlines: env.deadlines,
     languages: LANGUAGES,
@@ -75,6 +77,7 @@ beforeAll(async () => {
   env = await setupQueueEnv();
   root = await makeRoot();
   store = await createFileStore(roomyOptions(root));
+  resultStore = await createFileStore(roomyOptions(await makeRoot()));
   plans = createPlans({ databaseUrl: env.db.appUrl });
   intake = build();
   // a plan whose text limit the README exceeds
@@ -143,7 +146,7 @@ describe('intake of a Markdown file', () => {
     expect(job).toMatchObject({
       account_id: account.accountId,
       idempotency_key: key,
-      state: 'received',
+      state: 'queued',
       source_language: 'en',
       source_language_origin: 'user',
       target_language: 'uk',
@@ -684,7 +687,7 @@ describe('reading a job back', () => {
     const db = createDbClient({ url: env.db.appUrl, poolSize: 4 });
     const freshPlans = createPlans({ databaseUrl: env.db.appUrl });
     return {
-      intake: createIntake({ db, queue: env.queue, store, plans: freshPlans, deadlines: env.deadlines, languages: LANGUAGES }),
+      intake: createIntake({ db, queue: env.queue, store, resultStore, plans: freshPlans, deadlines: env.deadlines, languages: LANGUAGES }),
       close: async () => { await freshPlans.close(); await db.$disconnect(); },
     };
   }
@@ -699,7 +702,7 @@ describe('reading a job back', () => {
       expect(status).toMatchObject({
         jobId: submitted.jobId,
         uploadId: submitted.uploadId,
-        state: 'received',
+        state: 'queued',
         sourceLanguage: 'en',
         targetLanguage: 'uk',
         errorCode: null,
@@ -722,31 +725,21 @@ describe('reading a job back', () => {
       // not yet translated and finished
       expect(await refused(again.intake.getOutput(owner, submitted.jobId))).toBe('output_not_ready');
 
-      const [document] = await one(env.admin, 'SELECT * FROM documents WHERE job_id = $1', [submitted.jobId]);
-      const blockRows = await one(env.admin, 'SELECT * FROM blocks WHERE document_id = $1', [document.id]);
-      const parsed = fromRows(
-        { meta: document.meta },
-        blockRows.map((b) => ({
-          position: b.position, blockKey: b.block_key, kind: b.kind, sourceText: b.source_text, locator: b.locator,
-          timing: b.timing, protectedSpans: b.protected_spans, translations: b.translations,
-        })),
-      );
-      const translatable = translatableBlocks(parsed);
-      expect(translatable.length).toBeGreaterThan(3);
-      for (const block of translatable) {
-        await env.admin.query('UPDATE blocks SET translations = $1::jsonb WHERE document_id = $2 AND block_key = $3', [
-          JSON.stringify({ uk: `TR ${block.text}` }), document.id, block.id,
-        ]);
-      }
+      // A succeeded job whose document names no output is not ready either.
       await env.admin.query("UPDATE jobs SET state = 'succeeded' WHERE id = $1", [submitted.jobId]);
+      expect(await refused(again.intake.getOutput(owner, submitted.jobId))).toBe('output_not_ready');
+
+      // The output is the object the document names, whatever the block rows hold.
+      const key = newStorageKey();
+      await resultStore.put(key, Readable.from([Buffer.from('# TR title\n\n```sh\nnpm i\n```\n')]));
+      await env.admin.query('UPDATE documents SET output_key = $1 WHERE job_id = $2', [key.value, submitted.jobId]);
 
       const output = await again.intake.getOutput(owner, submitted.jobId);
       const chunks: Buffer[] = [];
       for await (const chunk of output.stream) chunks.push(Buffer.from(chunk as Buffer));
       const text = Buffer.concat(chunks).toString('utf8');
-      expect(text).toContain(`TR ${translatable[0]!.text}`);
-      expect(text).toContain('```sh');
-      expect(output.name).toMatch(/\.md$/);
+      expect(text).toBe('# TR title\n\n```sh\nnpm i\n```\n');
+      expect(output.name).toBe('translated-uk.md');
 
       expect(await refused(again.intake.getOutput(other, submitted.jobId))).toBe('job_not_found');
       expect(await refused(again.intake.getOutput(owner, randomUUID()))).toBe('job_not_found');

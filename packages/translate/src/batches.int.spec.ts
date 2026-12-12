@@ -37,7 +37,8 @@ describe('prepare in several batches with units running between them (A1)', () =
       },
     };
     await expect(handlePrepare(dying, held!)).rejects.toThrow('killed between batches');
-    expect(committedWrites).toBeGreaterThan(3);
+    // The move to running, then unit batches; the blocks are written by the intake, not by prepare.
+    expect(committedWrites).toBeGreaterThanOrEqual(3);
 
     const partial = (await q('SELECT count(*)::int AS n FROM units u JOIN documents d ON d.id=u.document_id WHERE d.job_id=$1', [jobId]))[0].n;
     expect(partial).toBeGreaterThanOrEqual(10);

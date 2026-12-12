@@ -1,6 +1,7 @@
 import { getJobStatus, type DbClient } from '@document-translator/db';
 import { createIntake, type Intake, type IntakeDeps } from '@document-translator/intake';
 import { ProblemError } from '../problem';
+import type { FileStore } from '@document-translator/storage';
 import type { IntakePort, IntakeStatus } from './intake.port';
 
 /** The status of the jobs table rows, plus the source language and who named it (user or detection). */
@@ -47,6 +48,7 @@ export function createRealIntakePort(
         return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
       }
       // The intake throws its own refusals (`job_not_found`, `output_not_ready`); the problem filter renders them.
+      // It streams the object the document names in `output_key` from the result store.
       const output = await intake.getOutput(account, jobId);
       return { stream: output.stream, filename: output.name, contentType: 'text/markdown; charset=utf-8' };
     },
@@ -54,6 +56,6 @@ export function createRealIntakePort(
 }
 
 /** Builds the port from the dependencies of the intake package. */
-export function createIntakePort(deps: IntakeDeps): IntakePort {
+export function createIntakePort(deps: IntakeDeps & { resultStore: FileStore }): IntakePort {
   return createRealIntakePort(createIntake(deps), deps.db);
 }

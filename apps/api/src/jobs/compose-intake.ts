@@ -39,7 +39,7 @@ export async function composeIntake(
     freeSpaceFloorPercent: storage.STORAGE_FREE_FLOOR_PERCENT,
   };
   const store = await createFileStore({ root: storage.STORAGE_UPLOAD_ROOT, ...floors });
-  await createFileStore({ root: storage.STORAGE_RESULT_ROOT, ...floors });
+  const resultStore = await createFileStore({ root: storage.STORAGE_RESULT_ROOT, ...floors });
 
   const db = createDbClient({ url: databaseUrl, poolSize: 5 });
   const plans = createPlans({ databaseUrl });
@@ -57,6 +57,7 @@ export async function composeIntake(
       db,
       queue,
       store,
+      resultStore,
       plans,
       deadlines,
       // The intake gets the language list and nothing else of the engine.

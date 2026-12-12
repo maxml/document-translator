@@ -17,7 +17,7 @@ export interface TranslateDeps {
   queue: Queue;
   memo: Memo;
   engine: EngineAdapter;
-  /** Where the input file is read from (the upload root). */
+  /** The upload root. The handlers do not read it: the document the intake persisted is the source of truth. */
   store: FileStore;
   /** Where the output file is written (the result root); the input store when absent. */
   resultStore?: FileStore;
