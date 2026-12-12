@@ -30,6 +30,35 @@ const SUPERVISOR_DIR = path.resolve(__dirname, '../../../../services/pdf-engine/
 const FIXTURES = path.resolve(__dirname, '../../../../tools/probes/pdf-engine/fixtures');
 const PREFIX = String.fromCodePoint(0x43f, 0x435, 0x440, 0x435, 0x43a, 0x43b, 0x430, 0x434) + ': ';
 
+/** A byte forwarder from 0.0.0.0:9000 to FORWARD_TO, run with the python of the engine image (standard library only). */
+const FORWARDER = [
+  'import os, socket, threading',
+  'host, port = os.environ["FORWARD_TO"].rsplit(":", 1)',
+  'def pipe(a, b):',
+  '    try:',
+  '        while True:',
+  '            data = a.recv(65536)',
+  '            if not data: break',
+  '            b.sendall(data)',
+  '    except OSError: pass',
+  '    finally:',
+  '        for s in (a, b):',
+  '            try: s.shutdown(socket.SHUT_RDWR)',
+  '            except OSError: pass',
+  'server = socket.socket()',
+  'server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)',
+  'server.bind(("0.0.0.0", 9000))',
+  'server.listen(64)',
+  'while True:',
+  '    client, _ = server.accept()',
+  '    try: upstream = socket.create_connection((host, int(port)))',
+  '    except OSError:',
+  '        client.close()',
+  '        continue',
+  '    threading.Thread(target=pipe, args=(client, upstream), daemon=True).start()',
+  '    threading.Thread(target=pipe, args=(upstream, client), daemon=True).start()',
+].join('\n');
+
 function docker(...args: string[]): string {
   const started = Date.now();
   const out = execFileSync('docker', args, { encoding: 'utf8', timeout: 90_000 }).trim();
@@ -109,14 +138,31 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     );
     created.push(['container', container]);
     const ip = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', container);
-    baseUrl = `http://${ip}:8090`;
+    // The engine stays on the internal network. The test reaches it through a helper container that sits on that network
+    // and on the default one, and publishes one port on 127.0.0.1 only (a sandboxed test run can reach 127.0.0.1 but not
+    // an address on a docker bridge). The helper forwards bytes to the engine and does nothing else.
+    const helper = docker(
+      'run', '-d', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--pids-limit', '64', '--memory', '128m',
+      '-p', '127.0.0.1::9000', '-e', `FORWARD_TO=${ip}:8090`, '--entrypoint', 'python', IMAGE, '-c', FORWARDER,
+    );
+    created.push(['container', helper]);
+    docker('network', 'connect', network, helper);
+    const published = docker('port', helper, '9000/tcp').split('\n')[0]!;
+    baseUrl = `http://${published.replace(/^0\.0\.0\.0/, '127.0.0.1')}`;
     // A loaded machine needs a while to start the container: wait for the service, and fail loudly if it never answers.
     let healthy = false;
-    for (let i = 0; i < 600 && !healthy; i++) {
-      try { healthy = (await fetch(`${baseUrl}/healthz`)).ok; } catch { /* not up yet */ }
-      if (!healthy) await sleep(200);
+    let lastError = '';
+    for (let i = 0; i < 100 && !healthy; i++) {
+      try { healthy = (await fetch(`${baseUrl}/healthz`, { signal: AbortSignal.timeout(2000) })).ok; } catch (error) { lastError = String(error); }
+      if (!healthy) await sleep(500);
     }
-    if (!healthy) throw new Error('the engine service did not answer /healthz within two minutes');
+    if (!healthy) {
+      let state = '';
+      let logs = '';
+      try { state = docker('inspect', '--format', '{{.State.Status}} exit={{.State.ExitCode}}', container); } catch { /* reported below */ }
+      try { logs = execFileSync('docker', ['logs', '--tail', '20', container], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { /* reported below */ }
+      throw new Error(`the engine service at ${baseUrl} did not answer /healthz: ${lastError}; container ${state}; logs: ${logs}`);
+    }
   }, 360_000);
 
   afterAll(async () => {
