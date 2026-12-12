@@ -2,11 +2,9 @@
 
 What was chosen, what was cut, and what it costs. This file gives the short version and the numbers.
 
-The decisions below were made for the full product, and a record in the trade-offs section describes a part of it that this delivery does not contain whenever the section "What was cut or left outside" lists that part. For what the code at this point does and does not do, the sections "What was cut or left outside", "Risks that remain", "Where the work stopped" and "With three more weeks" are the reference. The decision records under `docs/adr/` and the research under `docs/research/` are in the repository.
+The decisions below were made for the full product. A record in the trade-offs section describes design, and its present-tense sentences state that design, not what the code does today. Where a part of the design is listed under "What was cut or left outside", it is not built. For what the code at this point does and does not do, the sections "What was cut or left outside", "Risks that remain", "Where the work stopped" and "With three more weeks" are the reference. The decision records under `docs/adr/` and the research under `docs/research/` are in the repository.
 
-These records in the trade-offs section describe design that is not built in this delivery: "Machine translation does the translating, the LLM improves it" (the model stage), "YouTube's auto-translated captions are not used" and "A YouTube link may not work from a cloud machine" (no link input), "The user names the source language, detection is the fallback" (there is no detection; a missing source language is refused), "An existing project handles PDF, attached as a submodule" and "PDF engine choice and the page-range decision" (no PDF), "The Agents SDK in JavaScript" (no agents SDK), "A personal access token for MCP clients, no OAuth" (no MCP server), "The interface package, the administrator screen and account settings come before the YouTube link" and "Branding and the interface" (no web interface and no administrator screens). Present-tense sentences in them state the design.
-
-The next sentence, written before the build, does not hold: no section marked "not measured yet" was filled from a run. Those sections now say "Not measured".
+A number is written in the "Numbers" section only when a command that produced it and its raw output are in the repository. An entry that has no such run says "Not measured".
 
 Sections marked "not measured yet" are filled from real runs before submission. A number that was not measured is never written here as if it were.
 
@@ -14,7 +12,7 @@ Sections marked "not measured yet" are filled from real runs before submission. 
 
 People who publish the same YouTube channel in several languages: one video, one channel per language. Their document is the transcript. They upload a file (or paste a video link, if that part ships; see the order of work below), and get the same document back in the target language, with timestamps kept so the text can go back onto the video.
 
-PDF is supported because the brief requires it and because the same people translate scripts and briefs.
+What a person gets from this delivery is narrower than that: they upload a transcript or script as a Markdown file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitle files and timestamps kept for a video are not built. PDF is in the design because the brief requires it and because the same people translate scripts and briefs; the README says what is built.
 
 ## Trade-offs taken knowingly
 
@@ -496,7 +494,7 @@ entry gate: no findings
 
 ## What was cut or left outside
 
-- Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes what they need (structured logs with a trace id, health endpoints, metrics), and connecting them at production time is configuration.
+- Observability stack and deployment pipeline. I already operate an external read-only observability plane and a delivery pipeline with a health-gated blue-green cutover for my other services. Neither is shipped here. This repository exposes structured logs and health endpoints, and the runbook in `docs/runbook/README.md` lists the queries that answer what is stuck and what was spent. There is no metrics endpoint and no alert rule in the repository, and no test shows that one trace id links the log lines of a request across the API and the worker, although the log format has a `trace_id` field.
 - Scanned PDFs. A PDF with no text layer is rejected with a specific message. The PDF engine has no OCR, and the one project that visibly translated a scan was dropped to keep one engine and one licence story.
 - OAuth for MCP clients. A personal access token is used; see the section above.
 - Speech recognition for videos without captions. The service translates captions that exist.
@@ -514,7 +512,22 @@ The list above was written for the full product, and several of its items descri
 
 ### Scope of this delivery
 
-This delivery is the smallest product that works from end to end: a signed-in account uploads a Markdown file to `POST /jobs` with an idempotency key and a target language and a source language, a worker translates it unit by unit with the local engine through the memo, every answer passes the acceptance check or the block keeps its source text, and the account downloads Markdown that is byte-identical to the input outside the translated text. Everything else on the backlog was cut for the same reason, the deadline and the minimal end-to-end scope: the web interface, PDF, subtitle and video input, the MCP server and personal access tokens, the administrator application, paid plans, load tests, the language model stage that improves flagged blocks (the gateway of the model-gateway record exists and is not called), source language detection, steps after the engine, listing and cancelling jobs, the separate upload route, the OpenAPI file and its drift check, and the upload history states. Each cut is recorded where it was taken, in the records of the translation stage, the REST API and the one intake function.
+A signed-in account uploads a Markdown file to `POST /jobs` with an idempotency key, a source language and a target language, a worker translates it unit by unit with the local engine through the memo, every answer passes the acceptance check or the block keeps its source text, and the account downloads Markdown that is byte-identical to the input outside the translated text.
+
+These parts are cut and stay cut. Each was cut for time against the end-to-end path above:
+
+- Upload quarantine, the parser sandbox and the malware scan. A file is read and parsed in the API process under a size cap, a nesting cap and a time cap, and the writer refuses a translation that changes a protected span. A hostile file that gets past those caps is not contained by a separate process.
+- Edge limits beyond the current size check. What exists is the upload ceiling of the API (a declared length over it is refused before a byte is read), the plan limits on file size and jobs in flight, and the rate limit on sign-in. Nothing was added in front of the API, such as a proxy with connection, rate or time limits.
+- The load test. No run measures behaviour under many concurrent jobs, and every duration of the service is an assumption until one does.
+- Continuous integration. The checks are commands that run on a developer machine (`pnpm test`, `node tools/gen/all.mjs --check`, `pnpm check:product`); no pipeline runs them on a push.
+- Storybook as a deployed service.
+- YouTube links, subtitle files and speech recognition.
+- Glossaries beyond the one fixed system glossary: no glossary management and no terminology steps after the engine.
+- Chat about a translated document.
+- The administrator application and its screens.
+- Paid plans and payments.
+
+Also not built, and smaller: source language detection (a request without a source language is refused with `source_language_required`), listing and cancelling jobs, a separate upload route, a committed OpenAPI file with a drift check, and the upload history states `receiving` and `rejected`. Each cut is recorded where it was taken, in the records of the translation stage, the REST API and the one intake function.
 
 ## Numbers
 
@@ -522,15 +535,15 @@ The rule for this section: a number is written here only when the command that p
 
 ### Cost per document
 
-Not measured. No run of three reference documents was made, so there is no figure for model calls, tokens or the share of blocks served from the memo. In this delivery a job makes no model call, because the model stage is not wired; the engine runs locally, and each engine call is written to the ledger.
+Not measured. The measurement command reads the cost of each job from the ledger, but no run through the stack has been made, so there is no figure for model calls, tokens or the share of blocks served from the memo, and no figure for a reference document. The command, what it reads and what the one run so far covered are under "Measurement harness" below. Which stage dominates the cost is not known from a run: the engine runs locally and each engine call is written to the ledger, and the model stage, when it is part of a run, is the stage the cost report would show as paid.
 
 ### p95 latency
 
-Not measured. The load test was cut, so there is no p95 of the time from accepted upload to finished job and none for the API routes. The job deadlines in the section below are computed from assumed base values, not taken from a run.
+Not measured through the stack. The load test was cut, so there is no p95 of the time from accepted upload to finished job and none for the API routes. The only latency measured is the translation engine alone, called block by block on seven short documents, and it is given under "Measurement harness" below with its sample size. The job deadlines in the section below are computed from assumed base values, not taken from a run.
 
 ### Translation quality
 
-Not measured. No quality metric was chosen or run on a dataset. What exists is a per-answer acceptance check (numbers, units, identifiers, URLs, code spans, placeholders, Markdown structure, script and length ratio) and a job-level figure, the share of translatable blocks that failed the check and kept their source text. Neither says whether an accepted translation is good.
+One measure was chosen: chrF against a reference translation, on a golden set of seven short documents (English to Ukrainian). Its first value, for the engine alone, is under "Measurement harness" below, with what the measure misses. No value exists yet for the full pipeline through the stack. Besides it there is a per-answer acceptance check (numbers, units, identifiers, URLs, code spans, placeholders, Markdown structure, script and length ratio) and a job-level figure, the share of translatable blocks that failed the check and kept their source text. Neither says whether an accepted translation is good.
 
 ### What was measured before any product code
 
@@ -584,41 +597,41 @@ The base values are assumptions until a run measures them. The per-page allowanc
 The translation engine is a third-party project pinned by digest. Its model checksums were recorded from the first download, so they show that the files did not change since, not that they are the files the model authors published, and the engine reports no model version, so a changed model file under the same digest would not change the memo key. The engine returned a nonsense answer on 8 of 572 lines in the probe; the check catches such an answer when the source holds numbers, addresses or placeholders, and a plain sentence answered with garbage passes.
 - The acceptance check has known holes: a spurious word between kept digits and a word added next to a kept number pass, and a unit symbol outside the list, or a bare `K`, is not checked. The length ratio bounds (0.6 and 1.6) are working values that no quality run has tested.
 - A block that fails the check keeps its source text in the downloaded file. The job still succeeds. The status carries the count of such blocks and a low-confidence flag, and the blocks and their reasons are only in a job event, not in the API.
-- The model stage is not wired, so `improved_blocks` in the status is always 0, and the status links to an `improvements` route that does not exist.
 - The Markdown reader is a hand-written subset of CommonMark and has not been run against the CommonMark examples. Exotic nesting of quotes and lists may be classified differently, and the writer is what keeps the output safe: it refuses a translation that changes a code span, a link target or another protected span, and it never offers code, HTML, front matter or definitions for translation.
-- A file is read and parsed inside the API process under a size cap, a nesting cap and a time cap. There is no quarantine and no sandbox, and no inspection of the file beyond the type, size and format-reader checks.
+- A file is read and parsed inside the API process under a size cap, a nesting cap and a time cap. There is no quarantine, no sandbox and no malware scan (cut, see "Scope of this delivery"), and no inspection of the file beyond the type, size and format-reader checks. A parser flaw that the caps do not catch runs in the API process.
+- No edge limits sit in front of the API beyond the upload ceiling and the plan limits.
 - A process killed between writing the upload and committing the job leaves a file with no row and no owner. Nothing removes it; only temporary files are cleaned at start.
 - Files live on one host with no replication, no backup and no measured power-cut behaviour; losing the host loses them.
 - A second identical job can reuse a rejected unit answer from the memo before the first job removes it. The second job rejects the block the same way, so the output is not wrong, and it may cost one more engine call.
-- Only English, Ukrainian and German are installed in the engine, and only Markdown is read. A request without a source language is refused.
+- Only English, Ukrainian and German are installed in the engine. A request without a source language is refused.
 - Every duration is an assumption until a run measures it, and no load run exists, so the behaviour under many concurrent jobs is not known.
+- There is no continuous integration: a regression is caught only when someone runs the checks.
+- The golden set has seven documents and references written by an AI executor, not read by a fluent human reader, so the quality number is a smoke figure.
 
 ## Where the work stopped
 
-The last piece finished is the two-phase intake of a file, the one function behind `POST /jobs`. What exists and is wired from end to end: accounts with sessions, `POST /jobs`, `GET /jobs/:id` and `GET /jobs/:id/output`, the intake, the queue and worker with the prepare, unit and finalize stages, the memo, the ledger, the acceptance check, the Markdown adapter, the local translation engine and its stand-in for tests, and the health routes.
-- Not wired: the model gateway. The worker builds it at start-up and no code calls it, so no job spends model money, and no block is improved.
-- Not built, with nothing in the repository but a placeholder or nothing at all: the web application is a scaffold whose home page shows the API health and an example user list, the administrator application is one placeholder page, and there is no MCP server, no PDF, subtitle or video adapter, no paid plan beyond the limits a plan row holds, and no load test.
-- Not in the API: listing jobs, cancelling a job, a separate upload route, the improvements route the status points to, and a committed OpenAPI file with a drift check. The interactive API description is served at `/docs`, and it is generated from the running code.
+The last piece finished is the two-phase intake of a file, the one function behind `POST /jobs`. What exists and is wired from end to end: accounts with sessions, `POST /jobs`, `GET /jobs/:id` and `GET /jobs/:id/output`, the intake, the queue and worker with the prepare, unit and finalize stages, the memo, the ledger, the acceptance check, the Markdown adapter, the local translation engine and its stand-in for tests, the health routes, and a measurement command with a golden set.
+- Not built and staying cut: the upload quarantine, the parser sandbox and the malware scan, edge limits beyond the size check, the load test, continuous integration, Storybook as a service, YouTube links and subtitle files, glossaries beyond the fixed one, chat, the administrator application and paid plans. The reason for each is under "Scope of this delivery".
+- Not in the API: listing jobs, cancelling a job, a separate upload route and a committed OpenAPI file with a drift check. The interactive API description is served at `/docs`, and it is generated from the running code.
 - Not in the intake: source language detection (a request without a source language is refused with `source_language_required`), the upload history states `receiving` and `rejected` (they exist in the table and nothing writes them, and a refused file leaves no row), and steps after the engine (the memo key carries a fixed `no-hint` glossary).
 - The status shows the source language and who named it, the unit counts and the low-confidence figures; it does not list the flagged blocks.
+- Not measured: the cost per document and the latency through the stack. The measurement command exists and was run against the engine alone only.
 
 ## With three more weeks
 
 The cut list, in the order it would be taken up:
-1. Wire the model stage: call the gateway for the blocks the check flagged, keep the cap and the ledger entries, fill `improved_blocks` and add the improvements route the status already points to.
-2. Detect the source language, so a request may leave it out.
-3. Run a load test, and measure the cost per document and the latency, so that the three numbers above stop being empty and the deadlines rest on a run.
+1. Run a load test through the stack, and measure the cost per document and the latency, so that the numbers above stop being empty and the deadlines rest on a run.
+2. Contain the upload: quarantine, a parser sandbox and a malware scan, and edge limits in front of the API.
+3. Detect the source language, so a request may leave it out.
 4. List jobs and cancel a job.
 5. Write the upload history states (`receiving`, `rejected`) and recover the files a kill leaves behind.
 6. Add the separate upload route.
 7. Commit the OpenAPI file and add the check that fails when it drifts from the code.
-8. Add steps after the engine, such as repair of known engine faults and terminology.
-9. Build the web application: sign-in, upload, progress, download.
-10. Add the PDF adapter with the PDF engine.
-11. Add subtitle and video input.
-12. Build the MCP server and personal access tokens.
-13. Build the administrator application.
-14. Add paid plans and payments.
+8. Add steps after the engine, such as repair of known engine faults and terminology, and glossary management.
+9. Add continuous integration that runs the checks on every push.
+10. Add subtitle and video input.
+11. Build the administrator application.
+12. Add paid plans and payments.
 Further work that is not on the cut list, in no priority order:
 
 1. The OAuth flow of the MCP specification next to the personal token.

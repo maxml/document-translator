@@ -100,13 +100,7 @@ The brief fixed the points the ticket left open: the request log is kept on a vo
 
 ## What I wrote myself
 
-Almost all code in this repository was drafted by AI executors from written briefs, and I read it against the tickets, the checkers and the raw outputs before it went in. The parts below are the ones I wrote or decided by hand, as the entries under "What I delegated" record them. Nothing here claims a line count: this file has no measurement of how much of the code is mine, and none was made.
-
-- The decision to run the PDF engine as an unmodified container through its command translator, the rule that a PDF is one unit of recovery, and the wording of what the PDF runs do not show (the telemetry host call, scanned input, other language pairs, no comparison of candidates on the same files).
-- The decision that a deterministic engine drafts and a model only improves, and the wording of what the engine comparison runs do not show.
-- The recorded model checksums of the translation engine, the contract fragment of its adapter, and the package index and lockfile entry of the memo package (the lockfile entry was produced by the package manager).
-- Who the product is for, the order of work, and the scope rulings listed under "What I decided myself".
-- The rulings on review findings. Corrections I made to AI output are in "Where I overruled the AI" (items 1 to 18) and in the entries for the record drafts under "Where the AI overruled itself or was corrected by evidence"; the checker, the raw output or a hostile reviewer is named in each.
+TODO(placeholder): written at submission, from the record of the build: which text and code came from my own hands, and which corrections to AI output I made in review.
 
 ## Where I overruled the AI
 
