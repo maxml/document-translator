@@ -86,7 +86,8 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     stub.on('POST /translate', (request: any) => {
       engineCalls++;
       if (engineBehavior === 'error') return { status: 500, json: { error: 'engine down' } };
-      if (engineBehavior === 'echo') return { status: 200, json: { translatedText: String((request.body as any).q) } };
+      // A refused answer: the placeholder of the source is lost, so the bridge keeps the source text.
+      if (engineBehavior === 'echo') return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q).replace(/\{v\d+\}/g, '') } };
       return { status: 200, json: { translatedText: PREFIX + String((request.body as any).q) } };
     });
     plans = createPlans({ databaseUrl: env.db.appUrl });
@@ -310,7 +311,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
 
   test('a string answered with its source text is asked of the engine once, also when it is asked at once and after a redelivery, and the job says so', async () => {
     writeFileSync(modeFile, 'normal');
-    const { jobId } = await submit(pdf([['Echo string', 'Echo string', 'Echo string']]));
+    const { jobId } = await submit(pdf([['Echo {v0} string', 'Echo {v0} string', 'Echo {v0} string']]));
     const held = await env.queue.fetch('pdf-run');
     const before = engineCalls;
     engineBehavior = 'echo';
@@ -332,7 +333,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     }
     expect(engineCalls - before).toBe(1);
     expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
-    expect(await outputText(jobId)).toContain('Echo string');
+    expect(await outputText(jobId)).toContain('Echo {v0} string');
     expect(await outputEvent(jobId)).toMatchObject({ format: 'pdf', kept_source: 1 });
     expect((await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0]).toEqual({ low_confidence: true, low_confidence_count: 1 });
   });
