@@ -1,14 +1,15 @@
 #!/bin/sh
 # Run the packages/db tests against a throwaway PostgreSQL container (Docker).
-# Why: tests need the real roles/timezone; the image pin lives in compose/postgres.yml.
+# Why: tests need the real roles/timezone; the image is built from compose/postgres (the pin lives in its Dockerfile,
+# the role script is copied in, not mounted, so the modes of the clone's files do not matter).
 # Usage: sh packages/db/test/run-with-postgres.sh [jest args]
 # Exits with jest's exit code; the container is stopped using its recorded id only.
 set -eu
 ROOT=$(git rev-parse --show-toplevel)
 STATE_DIR=${DT_TEST_STATE_DIR:-$(mktemp -d)}
 mkdir -p "$STATE_DIR"
-IMAGE=$(grep -m1 'image:' "$ROOT/compose/postgres.yml" 2>/dev/null | sed 's/^.*image:[[:space:]]*//; s/[[:space:]]*$//' | tr -d '"\r') || IMAGE=
-[ -n "$IMAGE" ] || { echo "cannot read image from compose/postgres.yml" >&2; exit 2; }
+IMAGE=$(docker build -q "$ROOT/compose/postgres" | tail -n 1) || IMAGE=
+[ -n "$IMAGE" ] || { echo "cannot build the postgres image of compose/postgres" >&2; exit 2; }
 envval() {
   v=$(grep -m1 "^$1=" "$ROOT/.env.example" | cut -d= -f2-)
   [ -n "$v" ] || { echo "missing $1 in .env.example" >&2; exit 2; }
@@ -25,7 +26,6 @@ CID=$(docker run -d -p 127.0.0.1::5432 \
   -e POSTGRES_DB="$POSTGRES_DB" -e POSTGRES_USER="$POSTGRES_USER" -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
   -e MIGRATOR_DB_USER="$MIGRATOR_DB_USER" -e MIGRATOR_DB_PASSWORD="$MIGRATOR_DB_PASSWORD" \
   -e APP_DB_USER="$APP_DB_USER" -e APP_DB_PASSWORD="$APP_DB_PASSWORD" -e TZ=UTC \
-  -v "$ROOT/compose/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro" \
   "$IMAGE" postgres -c timezone=UTC -c max_connections=200)
 printf '%s\n' "$CID" > "$STATE_DIR/container.id"
 cleanup() {
