@@ -69,7 +69,7 @@ describe('an engine that is lost while it works on a PDF', () => {
     await expect(withOutages(ITEM, away, live(), async (c) => { await c.start(started, live()); })).rejects.toMatchObject({ lostAtWork: false });
   });
 
-  test('the translation engine lost on a string that was alone counts; one that was away does not', async () => {
+  test('the translation engine lost on a string counts; one that was away does not', async () => {
     const attempt = async (error: Error): Promise<unknown> =>
       withOutages(ITEM, clientWith({}), live(), async () => { await ask(engineThatFails(error)); throw new Error('strings left'); }).catch((e: unknown) => e);
     const lost = Object.assign(engineError('engine_unavailable'), { lostAtWork: true });
@@ -77,40 +77,14 @@ describe('an engine that is lost while it works on a PDF', () => {
     expect(await attempt(engineError('engine_unavailable'))).toMatchObject({ code: 'engine_unavailable', lostAtWork: false });
   });
 
-  test('a string that breaks the engine is found among innocent ones: only its own item is blamed, from the second attempt on', async () => {
-    let up = true;
-    const crash: Array<() => void> = [];
-    const engine = noteOutages({
-      translate: async ({ text }: { text: string }) => {
-        if (!up) throw engineError('engine_unavailable');
-        await new Promise<void>((resolve, reject) => {
-          const lost = (): void => reject(Object.assign(engineError('engine_unavailable'), { lostAtWork: true }));
-          crash.push(lost);
-          setTimeout(() => { if (text === 'bad') { up = false; crash.splice(0).forEach((end) => end()); } }, 10);
-          if (text !== 'bad') setTimeout(resolve, 20);
-        });
-        return { text: `ok ${text}` };
-      },
-    } as any);
-    const say = (itemId: string, text: string): Promise<unknown> =>
-      engine.translate({ text, format: 'text', source: 'en', target: 'uk', requestId: itemId }, live()).catch((e: unknown) => e);
-    const run = (itemId: string, texts: string[]): Promise<unknown> =>
-      withOutages(itemId, clientWith({}), live(), async () => {
-        const answers = await Promise.all(texts.map((text) => say(itemId, text)));
-        if (answers.some((answer) => answer instanceof Error)) throw new Error('strings left');
-      }).then(() => 'done', (error: unknown) => (error as EngineOutageError).lostAtWork);
-
-    const blamed: unknown[][] = [];
-    for (let attempt = 0; attempt < 4; attempt++) {
-      up = true;
-      crash.length = 0;
-      blamed.push(await Promise.all([run('innocent', ['a', 'b', 'c']), run('guilty', ['bad'])]));
-    }
-    expect(blamed[0]).toEqual([false, false]);
-    // From then on every text of the crash runs alone: the innocent ones pass, the bad one is lost alone every time.
-    expect(blamed.slice(1).every(([innocent]) => innocent !== true)).toBe(true);
-    expect(blamed.slice(1).map(([, guilty]) => guilty)).toEqual([true, true, true]);
-    expect(blamed.map(([innocent]) => innocent)).toContain('done');
+  test('a run stays one loss when the strings after the lost one find no engine', async () => {
+    const lost = Object.assign(engineError('engine_unavailable'), { lostAtWork: true });
+    const errors = [lost, engineError('engine_unavailable'), engineError('engine_unavailable')];
+    const engine = noteOutages({ translate: async () => { throw errors.shift(); } } as any);
+    await expect(withOutages(ITEM, clientWith({}), live(), async () => {
+      await ask(engine); await ask(engine); await ask(engine);
+      throw new Error('strings left');
+    })).rejects.toMatchObject({ code: 'engine_unavailable', lostAtWork: true });
   });
 });
 

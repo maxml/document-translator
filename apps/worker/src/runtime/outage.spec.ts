@@ -290,12 +290,14 @@ describe('a document that makes the engine fail', () => {
     expect(jobError).toBeNull();
   });
 
-  test('the units of other documents do not wait for it', async () => {
+  test('the units of other documents lose one short wait per loss, and the engine gets that wait after a timeout', async () => {
     addUnits(1);
     const bad = items[0]!.id;
     addUnits(200);
-    start((held) => { if (held.itemId === bad) throw lostError('engine_timeout'); });
-    await jest.advanceTimersByTimeAsync(1_000);
+    const calls = start((held) => { if (held.itemId === bad) throw lostError('engine_timeout'); });
+    await jest.advanceTimersByTimeAsync(4_900);
+    expect(calls.length).toBe(1);
+    await jest.advanceTimersByTimeAsync(6_000);
     expect(items.filter((i) => i.state === 'completed').length).toBe(200);
   });
 });

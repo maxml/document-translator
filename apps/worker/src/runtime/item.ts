@@ -182,9 +182,8 @@ async function handleError(
   // enforced by the job reaper, is what ends the waiting.
   const outage = outageOf(error, item.controller.signal.aborted);
   if (outage !== null) {
-    // An engine lost on this very item says nothing about the next one, so the other documents do not wait for it. If
-    // the engine is really gone, the next item finds that out and the loop waits then.
-    state.outage = !outage.lost;
+    // Also when the engine was lost on this very item: an engine that did not answer in time may still be working on it.
+    state.outage = true;
     try {
       const { count, losses, waitS, dead } = await recordOutage(
         deps.queue, deps.claims, held, outage, deps.deadlines.base.QUEUE_SUPERVISION_INTERVAL_S,

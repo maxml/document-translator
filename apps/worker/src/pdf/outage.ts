@@ -1,6 +1,5 @@
 import type { TranslateDeps } from '@document-translator/translate';
 import { EngineOutageError, outageOf } from '../runtime/outage';
-import { AloneGate } from '../translate/alone';
 import type { PdfEngineClient } from './client';
 
 // The translation engine is called for a PDF by the bridge, one string at a time, while the handler only sees the end
@@ -13,20 +12,13 @@ const watched = new Map<string, Watched>();
 const NOT_ABOUT_STRINGS = new Set(['pdf_corrupt', 'pdf_encrypted', 'pdf_scanned', 'pdf_too_many_pages', 'pdf_engine_aborted']);
 
 /**
- * The same engine, with every outage noted for the watched item a call was made for (the request id is the item id). An
- * engine that was lost on a text in company of other texts is not blamed on it: that text is asked for alone next time.
+ * The same engine, with every outage noted for the watched item a call was made for (the request id is the item id).
+ * However many strings of one run are lost with the engine, the run is one attempt and counts as one loss.
  */
 export function noteOutages(engine: TranslateDeps['engine']): TranslateDeps['engine'] {
-  const gate = new AloneGate();
   const translate: TranslateDeps['engine']['translate'] = async (input, signal) => {
     try {
-      return await gate.run(
-        JSON.stringify([input.source, input.target, input.text]),
-        signal,
-        () => engine.translate(input, signal),
-        (error) => outageOf(error, signal.aborted)?.lost === true,
-        (error, alone) => { (error as { lostAtWork?: boolean }).lostAtWork = alone; },
-      );
+      return await engine.translate(input, signal);
     } catch (error) {
       const entry = watched.get(input.requestId);
       const outage = outageOf(error, signal.aborted);
