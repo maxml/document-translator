@@ -232,7 +232,7 @@ export async function runItem(deps: ItemDeps, entry: HandlerEntry, held: HeldAtt
 
     const seconds =
       typeof entry.module.deadline === 'function'
-        ? await entry.module.deadline(held.data)
+        ? entry.module.deadline(held.data)
         : entry.module.deadline;
     if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) {
       throw new Error('invalid handler deadline for kind ' + held.kind);

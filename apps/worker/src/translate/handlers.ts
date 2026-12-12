@@ -1,5 +1,5 @@
 import { loadDeadlines } from '@document-translator/config';
-import { handleFinalize, handlePrepare, handleUnit, uploadBytesOf } from '@document-translator/translate';
+import { handleFinalize, handlePrepare, handleUnit } from '@document-translator/translate';
 import type { HandlerModule } from '@document-translator/queue';
 import { translateDeps } from './context';
 
@@ -13,15 +13,16 @@ export const unitHandler: HandlerModule = {
 };
 
 /**
- * One per job: split the stored document and enqueue the unit items in batches. The item names the job only; the
- * deadline grows with the size of the file the job was admitted with, read from its upload row (the largest
- * admissible text file when the job has no upload row).
+ * One per job: split the stored document and enqueue the unit items in batches. The deadline grows with the size of
+ * the file the job was admitted with; the intake puts that size in the item (`bytes`), so the deadline never waits
+ * for the database. An item without a valid size gets the deadline of the largest admissible text file.
  */
 export const prepareHandler: HandlerModule = {
   kind: 'prepare',
-  deadline: async (data) => {
-    const bytes = await uploadBytesOf(translateDeps().db, String(data.jobId));
-    return deadlines.prepareHandlerDeadlineTextS(bytes ?? deadlines.base.TEXT_FILE_CEILING_BYTES);
+  deadline: (data) => {
+    const bytes = data?.bytes;
+    const valid = typeof bytes === 'number' && Number.isInteger(bytes) && bytes >= 0 && bytes <= deadlines.base.TEXT_FILE_CEILING_BYTES;
+    return deadlines.prepareHandlerDeadlineTextS(valid ? bytes : deadlines.base.TEXT_FILE_CEILING_BYTES);
   },
   handle: (held) => handlePrepare(translateDeps(), held),
 };

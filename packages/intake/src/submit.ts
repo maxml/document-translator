@@ -215,7 +215,8 @@ export async function submitTranslation(
         // the job only; the worker reads everything else from the rows written here.
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'checking', NULL::text)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'queued', NULL::text)`;
-        await deps.queue.enqueue(tx, { kind: 'prepare', data: { jobId } });
+        // `bytes` is the admitted size: the worker sizes the prepare deadline from it without any lookup.
+        await deps.queue.enqueue(tx, { kind: 'prepare', data: { jobId, bytes: released.size } });
         return { jobId, uploadId: uploadRows[0]!.id, created: true };
       },
       { isolationLevel: 'ReadCommitted' },

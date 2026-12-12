@@ -5,10 +5,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { unsafeDrops } from './drop-check.mjs';
+import { migratorUrl } from './migrator-url.mjs';
 
 const packageDir = path.resolve(import.meta.dirname, '..');
-const databaseUrl = process.env.DATABASE_URL || '';
-const secrets = [databaseUrl];
+const databaseUrl = migratorUrl(process.env);
+const secrets = [databaseUrl, process.env.MIGRATOR_DB_PASSWORD];
 let client = null;
 
 try {

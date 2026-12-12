@@ -96,17 +96,15 @@ describe('one Markdown file, from the real intake to the downloaded translation'
       }),
     );
 
-    // The deadline of the prepare item grows with the admitted size, which the handler reads from the upload row: the
-    // item carries nothing but the job id.
-    const prepareModule = workerHandlers.find((e) => e.module.kind === 'prepare')!.module as { deadline: (data: unknown) => Promise<number> };
-    const admitted = Buffer.byteLength('# Hello world\n\nThe value is 42.\n');
-    expect(await prepareModule.deadline({ jobId })).toBe(env.deadlines.prepareHandlerDeadlineTextS(admitted));
-    expect(env.deadlines.prepareHandlerDeadlineTextS(admitted)).toBeLessThan(env.deadlines.prepareHandlerDeadlineTextS(env.deadlines.base.TEXT_FILE_CEILING_BYTES));
-
     // The prepare item is exactly what the intake enqueued; the handler of the worker's registry runs it unchanged.
     const prepare = await env.queue.fetch('prepare');
     expect(prepare).not.toBeNull();
-    expect(prepare.data.jobId).toBe(jobId);
+    const admitted = Buffer.byteLength('# Hello world\n\nThe value is 42.\n');
+    expect(prepare.data).toEqual({ jobId, bytes: admitted });
+    // The deadline of that item grows with the admitted size, read from the item itself (no lookup).
+    const prepareModule = workerHandlers.find((e) => e.module.kind === 'prepare')!.module as { deadline: (data: unknown) => number };
+    expect(prepareModule.deadline(prepare.data)).toBe(env.deadlines.prepareHandlerDeadlineTextS(admitted));
+    expect(env.deadlines.prepareHandlerDeadlineTextS(admitted)).toBeLessThan(env.deadlines.prepareHandlerDeadlineTextS(env.deadlines.base.TEXT_FILE_CEILING_BYTES));
     await handlerOf('prepare').handle(prepare, new AbortController().signal);
     expect(await stateOf(jobId)).toBe('running');
 
