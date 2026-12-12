@@ -143,9 +143,9 @@ describe('the MCP door, over HTTP, with the official client', () => {
     const carolToken = (await s.auth.createToken(carol.accountId, { name: 'editor' })).token;
     const carolClient = await connect(carolToken);
     for (let i = 0; i < 2; i += 1) {
-      expect((await call(carolClient, 'translate_document', { target_language: 'uk', text: MARKDOWN })).isError).toBeUndefined();
+      expect((await call(carolClient, 'translate_document', { target_language: 'uk', text: MARKDOWN, request_id: `run-${i}` })).isError).toBeUndefined();
     }
-    const refused = await call(carolClient, 'translate_document', { target_language: 'uk', text: MARKDOWN });
+    const refused = await call(carolClient, 'translate_document', { target_language: 'uk', text: MARKDOWN, request_id: 'run-2' });
     const rest = await s.submit(carol.cookie, { name: 'a.md', content: MARKDOWN });
     expect(refused.isError).toBe(true);
     expect(rest.status).toBe(429);
@@ -167,7 +167,7 @@ describe('the MCP door, over HTTP, with the official client', () => {
   test('another account cannot read, list or learn of a job: the answer is the same as for a missing job', async () => {
     const aliceClient = await connect(aliceToken);
     const bobClient = await connect(bobToken);
-    const jobId = data(await call(aliceClient, 'translate_document', { target_language: 'uk', text: MARKDOWN })).job_id as string;
+    const jobId = data(await call(aliceClient, 'translate_document', { target_language: 'uk', text: MARKDOWN, request_id: 'isolation' })).job_id as string;
     await s.intake.finish(jobId, Buffer.from(TRANSLATED), 'translated-uk.md');
 
     const foreign = await call(bobClient, 'get_translation', { job_id: jobId });
@@ -196,7 +196,7 @@ describe('the MCP door, over HTTP, with the official client', () => {
     const bobClient = await connect(bobToken);
     const mineA = (await s.http('GET', '/jobs/' + randomUUID(), { cookie: alice.cookie })).status; // warm-up, 404
     expect(mineA).toBe(404);
-    const calls = Array.from({ length: 40 }, (_, i) => {
+    const calls = Array.from({ length: 50 }, (_, i) => {
       const client = i % 2 === 0 ? aliceClient : bobClient;
       return call(client, 'list_translations', { limit: 50 }).then((reply) => ({ who: i % 2 === 0 ? alice.accountId : bob.accountId, reply }));
     });

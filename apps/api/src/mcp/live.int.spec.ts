@@ -225,9 +225,9 @@ describe('the MCP door against a running API process, a worker and the engine st
     const client = await connect(alice);
     const start = data(await call(client, 'translate_document', { target_language: 'uk', source_language: 'en' }));
     expect(start.state).toBe('upload_required');
-    const file = join(dir, 'from-disk.md');
+    const file = join(dir, 'from disk.md');
     await writeFile(file, SOURCE);
-    const command = (start.command as string).replace('<PATH_TO_FILE>', `'${file}'`);
+    const command = (start.command as string).replace('<PATH_TO_FILE>', file);
     const run = spawnSync('sh', ['-c', command], { env: { PATH: process.env.PATH ?? '', DOCUMENT_TRANSLATOR_TOKEN: alice }, encoding: 'utf8' });
     expect(run.status).toBe(0);
     const jobId = (JSON.parse(run.stdout) as { id: string }).id;
@@ -264,7 +264,7 @@ describe('the MCP door against a running API process, a worker and the engine st
     const start = data(await call(client, 'translate_document', { target_language: 'uk', source_language: 'en' }));
     const file = join(dir, 'tool.exe');
     await writeFile(file, 'MZ binary');
-    const command = (start.command as string).replace('<PATH_TO_FILE>', `'${file}'`).replace('curl -sS', 'curl -sS -w "\\n%{http_code}"');
+    const command = (start.command as string).replace('<PATH_TO_FILE>', file).replace('curl -sS', 'curl -sS -w "\\n%{http_code}"');
     const run = spawnSync('sh', ['-c', command], { env: { PATH: process.env.PATH ?? '', DOCUMENT_TRANSLATOR_TOKEN: alice }, encoding: 'utf8' });
     const [body, status] = [run.stdout.slice(0, run.stdout.lastIndexOf('\n')), run.stdout.slice(run.stdout.lastIndexOf('\n') + 1)];
     expect(Number(status)).toBe(415);

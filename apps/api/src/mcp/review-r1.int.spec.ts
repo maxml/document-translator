@@ -150,4 +150,40 @@ describe('MCP review round 1', () => {
       if (saved === undefined) delete process.env.MCP_INLINE_RESULT_BYTES; else process.env.MCP_INLINE_RESULT_BYTES = saved;
     }
   });
+  test('a download command never replaces a file and writes nothing on an HTTP refusal; an upload path is one literal argument', async () => {
+    const client = await connect();
+    const upload = data(await call(client, 'translate_document', { target_language: 'de', source_language: 'en' }));
+    expect(upload.command).toContain(`-F 'file=@"<PATH_TO_FILE>"'`);
+    const started = data(await call(client, 'translate_document', { target_language: 'uk', source_language: 'en', text: 'Over.\n', file_name: 'over.md' }));
+    await s.intake.finish(started.job_id, Buffer.from('x'.repeat(100)), 'translated-uk.md');
+    const saved = process.env.MCP_INLINE_RESULT_BYTES;
+    process.env.MCP_INLINE_RESULT_BYTES = '10';
+    try {
+      const view = data(await call(client, 'get_translation', { job_id: started.job_id }));
+      expect(view.command).toContain(' --fail ');
+      expect(view.command).toContain(' --no-clobber ');
+      expect(view.note).toMatch(/already exists/);
+    } finally {
+      if (saved === undefined) delete process.env.MCP_INLINE_RESULT_BYTES; else process.env.MCP_INLINE_RESULT_BYTES = saved;
+    }
+  });
+
+  test('the configured output limit bounds the whole answer, and a reflected argument cannot exceed it', async () => {
+    const client = await connect();
+    const started = data(await call(client, 'translate_document', { target_language: 'uk', source_language: 'en', text: 'Bound.\n', file_name: 'bound.md' }));
+    await s.intake.finish(started.job_id, Buffer.from('y'.repeat(1000)), 'translated-uk.md');
+    const saved = process.env.MCP_INLINE_RESULT_BYTES;
+    process.env.MCP_INLINE_RESULT_BYTES = '1000';
+    try {
+      const reply = await call(client, 'get_translation', { job_id: started.job_id });
+      expect(data(reply).result).toBe('download');
+      expect(reply.content.reduce((sum, block) => sum + Buffer.byteLength(block.text, 'utf8'), 0)).toBeLessThanOrEqual(1000 + 1500);
+    } finally {
+      if (saved === undefined) delete process.env.MCP_INLINE_RESULT_BYTES; else process.env.MCP_INLINE_RESULT_BYTES = saved;
+    }
+    // A language code of 60000 characters is refused by the input schema, not echoed into a command.
+    const refused = await call(client, 'translate_document', { target_language: 'a'.repeat(60000) }).catch((error: unknown) => ({ thrown: String(error) }));
+    expect('thrown' in refused || (refused as ToolReply).isError === true).toBe(true);
+    expect(JSON.stringify(refused).length).toBeLessThan(5000);
+  });
 });
