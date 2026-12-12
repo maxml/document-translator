@@ -18,6 +18,7 @@ const delegating: IntakePort = {
   submit: (...args) => current().submit(...args),
   getStatus: (...args) => current().getStatus(...args),
   getOutput: (...args) => current().getOutput(...args),
+  listRecent: (...args) => current().listRecent(...args),
 };
 
 @Module({

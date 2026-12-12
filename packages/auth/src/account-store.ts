@@ -32,7 +32,28 @@ export interface AccountStore {
   }): Promise<void>;
   findSession(tokenHash: string): Promise<SessionRow | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  insertToken(input: { tokenHash: string; accountId: string; prefix: string; name: string; expiresAt: Date }): Promise<string>;
+  findToken(tokenHash: string): Promise<TokenRow | null>;
+  listTokens(accountId: string): Promise<TokenSummary[]>;
+  /** True when a token of this account was revoked by the call; false for a missing, foreign or already revoked one. */
+  revokeToken(accountId: string, tokenId: string): Promise<boolean>;
   close(): Promise<void>;
+}
+
+export interface TokenRow {
+  id: string;
+  accountId: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+}
+
+export interface TokenSummary {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: Date;
+  expiresAt: Date;
+  revokedAt: Date | null;
 }
 
 interface AccountDbRow {
@@ -153,6 +174,43 @@ export function createAccountStore(databaseUrl: string): AccountStore {
     },
     async deleteSession(tokenHash) {
       await pool.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
+    },
+    async insertToken(input) {
+      const result = await pool.query<{ id: string }>(
+        'INSERT INTO access_tokens (token_hash, account_id, prefix, name, expires_at) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [input.tokenHash, input.accountId, input.prefix, input.name, input.expiresAt],
+      );
+      return result.rows[0]!.id;
+    },
+    async findToken(tokenHash) {
+      const result = await pool.query<{ id: string; account_id: string; expires_at: Date; revoked_at: Date | null }>(
+        'SELECT id, account_id, expires_at, revoked_at FROM access_tokens WHERE token_hash = $1',
+        [tokenHash],
+      );
+      const row = result.rows[0];
+      return row ? { id: row.id, accountId: row.account_id, expiresAt: row.expires_at, revokedAt: row.revoked_at } : null;
+    },
+    async listTokens(accountId) {
+      const result = await pool.query<{ id: string; name: string; prefix: string; created_at: Date; expires_at: Date; revoked_at: Date | null }>(
+        'SELECT id, name, prefix, created_at, expires_at, revoked_at FROM access_tokens WHERE account_id = $1 ORDER BY created_at DESC, id',
+        [accountId],
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        prefix: row.prefix,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        revokedAt: row.revoked_at,
+      }));
+    },
+    async revokeToken(accountId, tokenId) {
+      if (!UUID_PATTERN.test(tokenId)) return false;
+      const result = await pool.query(
+        'UPDATE access_tokens SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL',
+        [tokenId, accountId],
+      );
+      return (result.rowCount ?? 0) > 0;
     },
     async close() {
       await pool.end();

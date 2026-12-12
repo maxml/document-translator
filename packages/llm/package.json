@@ -24,12 +24,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.js --maxWorkers=2"
   },
   "dependencies": {
     "@document-translator/ledger": "workspace:^1.0.0",
-    "openai": "7.72.0"
+    "@openai/agents": "0.23.2",
+    "openai": "7.72.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@document-translator/config": "workspace:^1.0.0",

@@ -5,7 +5,7 @@ import type { PasswordHasher } from './password-hasher';
 import { LoginRateLimiter } from './login-rate';
 import type { LoginRateOptions } from './login-rate';
 import { createAccountStore } from './account-store';
-import type { AccountRole, AccountStore, Audience } from './account-store';
+import type { AccountRole, AccountStore, Audience, TokenSummary } from './account-store';
 import { assertAdministratorRole, bindPrincipal } from './principal';
 import type { Principal } from './principal';
 
@@ -16,6 +16,7 @@ export interface CreateAuthOptions {
   sessionTtlMs?: number;
   loginRate?: LoginRateOptions;
   passwordHasher?: PasswordHasher;
+  tokenTtlMs?: number;
 }
 
 export interface Auth {
@@ -25,8 +26,21 @@ export interface Auth {
   resolvePrincipal(token: string | null | undefined, audience: Audience): Promise<Principal>;
   readAccountState(accountId: string): Promise<{ blocked: boolean; blockedAt: Date | null; role: AccountRole } | null>;
   ensureFirstAdmin(input: { email: string; password: string }): Promise<{ created: boolean }>;
+  /** Creates a personal access token for the account. The plaintext is in the result and nowhere else: only its hash is stored. */
+  createToken(accountId: string, input: { name: string }): Promise<{ id: string; token: string; prefix: string; expiresAt: Date }>;
+  /** The account of a bearer token; refuses an unknown, revoked or expired token and a blocked account on every call. */
+  resolveToken(token: string | null | undefined): Promise<Principal>;
+  listTokens(accountId: string): Promise<TokenSummary[]>;
+  /** Revokes a token of this account; a token of another account (or a missing one) changes nothing and returns false. */
+  revokeToken(accountId: string, tokenId: string): Promise<boolean>;
   close(): Promise<void>;
 }
+
+export type { TokenSummary } from './account-store';
+
+/** The fixed start of every personal access token, so a person and a secret scanner can recognise one. */
+export const TOKEN_PREFIX = 'dtp_';
+const DEFAULT_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/;
 
@@ -160,6 +174,41 @@ export function createAuth(options: CreateAuthOptions): Auth {
       const accountId = await store.createFirstAdmin(credentials.email, passwordHash);
       return { created: accountId !== null };
     },
+    async createToken(accountId, input) {
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      if (name.length === 0 || name.length > 80) {
+        throw new AuthError('invalid_input');
+      }
+      // 256 bits from the system source, after a fixed recognisable prefix.
+      const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
+      const expiresAt = new Date(now().getTime() + (options.tokenTtlMs ?? DEFAULT_TOKEN_TTL_MS));
+      const prefix = token.slice(0, TOKEN_PREFIX.length + 4);
+      const id = await store.insertToken({ tokenHash: hashToken(token), accountId, prefix, name, expiresAt });
+      return { id, token, prefix, expiresAt };
+    },
+    async resolveToken(token) {
+      if (typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX)) {
+        throw new AuthError('unauthenticated');
+      }
+      const row = await store.findToken(hashToken(token));
+      if (row === null || row.revokedAt !== null || now().getTime() >= row.expiresAt.getTime()) {
+        throw new AuthError('unauthenticated');
+      }
+      // A token never outlives the block of its account: the state is read on every call, without the session cache.
+      const account = await store.findById(row.accountId);
+      if (account === null) {
+        throw new AuthError('unauthenticated');
+      }
+      if (account.blockedAt !== null) {
+        throw new AuthError('account_blocked');
+      }
+      return bindPrincipal({ accountId: row.accountId, audience: 'user' }, async (accountId) => {
+        const current = await store.findById(accountId);
+        return current?.role ?? null;
+      });
+    },
+    listTokens: (accountId) => store.listTokens(accountId),
+    revokeToken: (accountId, tokenId) => store.revokeToken(accountId, tokenId),
     async close() {
       await store.close();
     },

@@ -5,10 +5,10 @@ import type { HeldAttempt } from '@document-translator/queue';
 import type { QueueFencedTx } from './types';
 import type { Claim } from '@document-translator/memo';
 import { acceptUnit } from './accept';
-import { loadDocument, loadJob } from './data';
+import { loadDocument, loadJob, loadUnits } from './data';
 import { memoRequestOf } from './request';
 import { UNIT_STAGE } from './stages';
-import type { TextSource, TranslateDeps } from './types';
+import type { PostEngineResult, TextSource, TranslateDeps } from './types';
 
 interface UnitCtx {
   jobId: string;
@@ -16,6 +16,8 @@ interface UnitCtx {
   documentId: string;
   position: number;
   unit: Unit;
+  /** Every unit of the document, in order. */
+  all: Unit[];
   source: string;
   target: string;
 }
@@ -40,6 +42,40 @@ function assembleOrNull(unit: Unit, answer: string): string | null {
   } catch (error) {
     if (error instanceof UnitsError && error.code === 'placeholder_mismatch') return null;
     throw error;
+  }
+}
+
+/** Runs both fenced-write hooks in order; either may be absent. */
+function chain(...hooks: Array<Outcome['inTx'] | undefined>): Outcome['inTx'] | undefined {
+  const present = hooks.filter((hook): hook is NonNullable<Outcome['inTx']> => hook !== undefined);
+  if (present.length === 0) return undefined;
+  return async (tx) => {
+    for (const hook of present) await hook(tx);
+  };
+}
+
+/**
+ * The step after the engine, when one is registered. A step that cannot do its work keeps the candidate and says so
+ * through its own record; a step that throws anyway never fails the unit, unless the item itself was stopped.
+ */
+async function runPostEngine(
+  deps: TranslateDeps, held: HeldAttempt, signal: AbortSignal, ctx: UnitCtx, candidate: string, failure: string | null,
+): Promise<PostEngineResult | null> {
+  if (deps.postEngine === undefined) return null;
+  const languages = { source: ctx.source, target: ctx.target };
+  try {
+    return await deps.postEngine({
+      held, signal, jobId: ctx.jobId, unitId: ctx.unitId, position: ctx.position,
+      sourceLanguage: ctx.source, targetLanguage: ctx.target, sourceText: ctx.unit.text, candidate, failure,
+      check: (text) => (deps.check ?? acceptUnit)(ctx.unit, text, languages),
+      units: async () => {
+        const rows = await loadUnits(deps.db, ctx.documentId);
+        return ctx.all.map((u, position) => ({ position, sourceText: u.text, resultText: rows[position]?.resultText ?? null }));
+      },
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return null;
   }
 }
 
@@ -81,10 +117,11 @@ export async function handleUnit(deps: TranslateDeps, held: HeldAttempt, signal:
     return;
   }
 
-  const unit = splitDocument(stored.document)[row.position];
+  const all = splitDocument(stored.document);
+  const unit = all[row.position];
   if (unit === undefined) throw new Error(`unit ${unitId} has no place in the document`);
   const ctx: UnitCtx = {
-    jobId, unitId, documentId: stored.documentId, position: row.position, unit,
+    jobId, unitId, documentId: stored.documentId, position: row.position, unit, all,
     source: job.sourceLanguage, target: job.targetLanguage,
   };
 
@@ -99,9 +136,18 @@ export async function handleUnit(deps: TranslateDeps, held: HeldAttempt, signal:
 
   if (found.status === 'hit') {
     const text = assembleOrNull(unit, found.text);
-    await writeOutcome(deps, held, ctx, text === null
-      ? keptSource(unit)
-      : { text, textSource: found.waited === true ? 'shared_call' : 'memo', flag: null });
+    if (text === null) {
+      await writeOutcome(deps, held, ctx, keptSource(unit));
+      return;
+    }
+    const step = await runPostEngine(deps, held, signal, ctx, text, null);
+    const inTx = chain(step?.inTx);
+    await writeOutcome(deps, held, ctx, {
+      text: step?.text ?? text,
+      textSource: step?.text != null ? 'improved' : found.waited === true ? 'shared_call' : 'memo',
+      flag: null,
+      ...(inTx ? { inTx } : {}),
+    });
     return;
   }
 
@@ -138,16 +184,19 @@ export async function handleUnit(deps: TranslateDeps, held: HeldAttempt, signal:
     const settled = (tx: QueueFencedTx) =>
       settle(tx, { ...settleInput, status: 'success', model: deps.identity.modelVersion }, { prices });
     if (assembled === null || !verdict.ok) {
-      // The call was made and paid for, but the answer is never stored in the memo.
-      await writeOutcome(deps, held, ctx, keptSource(unit, settled));
+      // The call was made and paid for, but the answer is never stored in the memo. A step may still repair the unit.
+      const step = await runPostEngine(deps, held, signal, ctx, assembled ?? answer.text, verdict.ok ? 'rejected' : verdict.reason);
+      if (step?.text != null) {
+        await writeOutcome(deps, held, ctx, { text: step.text, textSource: 'improved', flag: null, inTx: chain(settled, step.inTx) });
+        return;
+      }
+      await writeOutcome(deps, held, ctx, keptSource(unit, chain(settled, step?.inTx)));
       return;
     }
+    const step = await runPostEngine(deps, held, signal, ctx, assembled, null);
     await writeOutcome(deps, held, ctx, {
-      text: assembled, textSource: 'engine', flag: null,
-      inTx: async (tx) => {
-        await settled(tx);
-        await deps.memo.store(tx, claim, answer.text);
-      },
+      text: step?.text ?? assembled, textSource: step?.text != null ? 'improved' : 'engine', flag: null,
+      inTx: chain(settled, async (tx) => { await deps.memo.store(tx, claim, answer.text); }, step?.inTx),
     });
     memoStored = true;
   } finally {

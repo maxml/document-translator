@@ -94,9 +94,11 @@ describe('a translation returns the engine version', () => {
   );
 
   it('a new engine never serves under the old version', async () => {
-    const adapter = make();
-    const first = (await run(adapter)).engineVersion;
+    const first = (await run(make())).engineVersion;
     stub.setSpecVersion('1.11.0');
+    // The software version is read once per adapter (engine-load.spec.ts): the image is pinned by digest, so another
+    // version means another digest and a new adapter. The language list is read on every call.
+    const adapter = make();
     const bumped = (await run(adapter)).engineVersion;
     expect(bumped).toContain('1.11.0');
     expect(bumped).not.toContain(DEFAULT_SPEC_VERSION);
@@ -169,6 +171,29 @@ describe('a translation returns the engine version', () => {
       expect(['/languages', '/translate', '/spec']).toContain(request.path);
       expect(request.headers['host']).toBe(host);
     }
+  });
+
+  // Two different outcomes the README and the runbook describe, pinned apart (D-9): an answer that breaks the protocol
+  // is an error that the unit stage retries and, after the failure maximum, marks the unit dead; an answer that
+  // arrives but fails the response check is a result with a reason, which the translation stage keeps as source.
+  it.each<[string, Reply]>([
+    ['no translatedText', { status: 200, json: {} }],
+    ['an empty translatedText', { status: 200, json: { translatedText: '' } }],
+    ['a blank translatedText', { status: 200, json: { translatedText: '  ' } }],
+    ['a translatedText that is not a string', { status: 200, json: { translatedText: 5 } }],
+  ])('throws engine_bad_output (it is not an answer_refused result) for %s', async (_name, reply) => {
+    stub.on('POST /translate', reply);
+    const error = await failure(run(make()));
+    expect(error).toBeInstanceOf(EngineError);
+    expect((error as EngineError).code).toBe('engine_bad_output');
+  });
+
+  it('returns answer_refused with a reason, and does not throw, for an answer that fails the response check', async () => {
+    stub.on('POST /translate', { status: 200, json: { translatedText: 'Hello there' } });
+    const result = (await run(make(), 'Hello 2')) as unknown as { status?: string; reason?: string; text?: string };
+    expect(result.status).toBe('answer_refused');
+    expect(typeof result.reason).toBe('string');
+    expect(result.text).toBeUndefined();
   });
 
   it('refuses an empty text before a request is made', async () => {

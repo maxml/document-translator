@@ -1,8 +1,87 @@
 # Document Translator
 
-A service that takes a document in one language and gives the same document back in another. In this delivery the document is a Markdown file: it goes in as Markdown and comes back as Markdown, with the structure, code, links and spacing of the original and only the translatable text changed.
+A service that takes a document in one language and gives the same document back in another. The documents that work today are Markdown files (`.md`, `.markdown`, `.mdown`, `.mkd`) and PDF files; any other type, plain `.txt` included, is refused with `unsupported_type`. A Markdown file goes in as Markdown and comes back as Markdown, with the structure, code, links and spacing of the original and only the translatable text changed. A PDF goes in as a PDF and comes back as a PDF with the same number of pages and the layout of the original.
 
-You upload the file to a REST API, poll the job until it succeeds, and download the result. A worker translates the document unit by unit with a local machine translation engine, checks every answer, and keeps the source text for any block whose translation fails a check.
+There are two ways in, both on the same core: a REST API and an MCP endpoint for Claude Code and Cursor. You upload the file, poll the job until it succeeds, and download the result. A worker translates the document with a local machine translation engine, checks every answer, and keeps the source text for any block or string whose translation fails a check. One stage after the engine lets a language model (through the OpenAI Agents SDK) repair the Markdown units and the PDF strings that the checks flagged; it needs an OpenAI key and never runs without one.
+
+This README describes what is in the repository and tested. A part that is not described here is not claimed. What was cut, and why, is in [DECISIONS.md](DECISIONS.md); how AI was used to build it is in [PROMPTS.md](PROMPTS.md).
+
+## Who this is for
+
+People who publish the same material in several languages and need a first translation that keeps the document's shape: the same headings, tables, code and links, with a translation they can check. The first user in mind is a channel owner who publishes the same video in several languages and translates the transcript of each (see "Who this is for" in DECISIONS.md). What this delivery does for that person is narrower: they upload a transcript or script as a Markdown or PDF file, name its language, and get the file back in English, Ukrainian or German. Video links, subtitles and speech recognition are not built.
+
+It is not for someone who needs a publishable translation without reading it. The engine is a machine translation engine, and some language pairs are weak. Blocks that fail the checks are kept in the source language and counted, so a reader knows where to look.
+
+## Three acceptance criteria
+
+These are the criteria this delivery sets for itself and is held to. Each names a test that pins it.
+
+1. **The structure comes back.** A Markdown file that is read and written back with no translation is byte-identical to the input, and a translation changes only translatable text: code blocks, front matter, HTML blocks, inline code, link targets and URLs are never altered, and the writer refuses a translation that changes one. Tests: `packages/formats/src/adapters/markdown/round-trip.spec.ts` (`reads and writes the README back byte for byte`, `the structure the user gave comes back`) and `packages/formats/src/adapters/markdown/review-fixes.spec.ts` (`writes a translation that keeps every protected span, in any order, and the source when asked for no language`).
+2. **A retry neither duplicates nor loses work, and a killed worker's item is handed out again.** These are pinned by the tests below at the level of the packages and one worker process; a kill-and-restart run of the whole compose stack has not been completed. The same upload with the same `Idempotency-Key` returns the same job and makes no second file, job or queue item, even when five calls race; a worker killed while holding an item loses it for a bounded time only; a text that was already translated is not sent to the engine again. Tests: `packages/intake/src/intake.int.spec.ts` (`five concurrent calls with one key all return the one job, with one upload and one queue item`), `apps/worker/src/runtime/kill.int.spec.ts` (`an item held by a killed worker is fetched again within the stated bound`) and `packages/translate/src/stage.int.spec.ts` (`a second identical job makes zero engine calls and writes no ledger row`).
+3. **A bad engine answer never ships as a good translation.** An answer that loses a number, a URL, a placeholder or a Markdown marker, is in the wrong script, or is far too long or short, is not stored in the document or the memo: the block keeps its source text and the job reports it as low confidence. An answer that breaks the protocol (no `translatedText`, or an empty one for a non-empty text) is not a refused answer but an error: the unit is retried and, after the failure maximum, marked dead, and the job fails with `unit_dead`. What is pinned: the adapter throws `engine_bad_output` for such an answer and returns a refusal for the other kind (`packages/engine/src/adapter.spec.ts`), and the worker logs a failing handler and a dead unit (`apps/worker/src/runtime/item-log.spec.ts`); the whole path from a bad answer to a failed job has not been run end to end. Test: `packages/translate/src/stage.int.spec.ts` (`a rejected answer is kept as source, flagged, never stored in the memo, and the job is low confidence`), with the checks themselves under `packages/accepted-translation/src/`.
+
+Whether an accepted translation is good is a separate question, answered by one crude number in the next section.
+
+## Quality, cost and latency
+
+One quality measure: chrF against a reference translation, computed by `node tools/eval/measure.mjs`, which also reports the cost per document from the ledger and p50 and p95 latency with the sample size. It runs a golden set of seven short original documents (English to Ukrainian) through the stack's public API, or through the translation engine alone. A run exits 0 and prints a quality number only when every golden document has its own non-empty, whole translation that scores above its own untranslated copy (8.1 for the corpus on this set); any other outcome is a failure that names the document. A half-translated document is caught by a completeness check on lines and length, which cannot see right-shaped output with wrong content. Through the API the numbers are only valid on a stack with an empty memo: the memo is shared by all accounts, so a second run is served from it and the command then withholds the cost. Measured so far, on the translation engine alone only: chrF 59.2 on seven documents; nothing through the stack, so cost per document and the p95 of a job are not measured. What the measure misses, how the references were made and what was run are in the "Numbers" section of [DECISIONS.md](DECISIONS.md); the raw rows of each run are in `docs/evidence/quality/`. A number that has no run behind it is written there as not measured.
+
+## Architecture
+
+```
+   client (curl, any HTTP client, an MCP editor at /mcp)
+                      |
+                      v
+   +-------------------------------------+
+   |  apps/api  (NestJS on Fastify)      |   a front door: sessions, upload parsing,
+   |  accounts, POST /jobs, status,      |   problem+json errors. No translation logic.
+   |  output download, health            |
+   +------------------+------------------+
+                      | IntakePort
+                      v
+   +-------------------------------------+
+   |  the core: packages/                |
+   |  intake  - one function per upload: |
+   |            gate, plan limits,       |
+   |            idempotency, store file, |
+   |            job row + queue item in  |
+   |            one transaction          |
+   |  formats - format port, Markdown    |
+   |  units, document-model, memo,       |
+   |  accepted-translation, ledger,      |
+   |  queue (pg-boss), storage           |
+   +--------+------------------+---------+
+            |                  |
+            v                  v
+   +-----------------+   +----------------------------+
+   |  PostgreSQL     |   |  apps/worker               |
+   |  jobs, units,   |<--|  prepare -> unit -> final  |
+   |  events, queue, |   |  fenced writes             |
+   |  ledger, memo   |   +-------------+--------------+
+   +-----------------+                 |
+                                       v
+                         translation engine container
+                         (LibreTranslate, models baked in,
+                          no route out)
+```
+
+The API holds no translation logic: it parses the request and hands a stream to the intake. Everything a second front door would need (the one intake function, the status reader, the output reader) sits behind the `IntakePort` in `apps/api/src/jobs/intake.port.ts`. The worker and the API share nothing but the database and the file volumes.
+
+Request path: `POST /jobs` stores the file, parses it through the format port into the internal document, persists the document and its blocks, writes the job and its first queue item in one transaction, and answers `202`. The worker does not read the upload file: it loads the persisted document, cuts it into units of at most 150 characters, translates each unit through the memo and the engine, runs every answer through the acceptance check, and finalizes the document back into Markdown. Each state change is a row in `job_events`. For a PDF the first queue item is a `pdf-run` in place of `prepare`: the worker hands the file to the PDF engine's supervisor, serves the engine's string-by-string translation calls on its bridge, checks that the output opens and has the input's page count, stores it, and ends the job in one fenced write.
+
+## Decisions behind it
+
+The short version. The reasons, the alternatives and what each costs are in [DECISIONS.md](DECISIONS.md) and the records in `docs/adr/`.
+
+- **A deterministic machine translation engine drafts; a model is for improving the draft.** A model that rewrites a whole document is slow, costly and different on every run. The one model stage is the repair of flagged units (`packages/improve`, the OpenAI Agents SDK with four tools): a unit goes to it only when the acceptance check refused the engine answer, or the engine handed a sentence of three or more words back unchanged, so every other unit costs no model call. An edit is kept only when the same acceptance check passes it, every model turn goes through the gateway (reserved, priced, capped and settled in the ledger), and a missing key, a provider failure or the per-document cap never fails the job. The same agent repairs a string of a PDF run that the engine refused or handed back unchanged: the order is the model, then the string sentence by sentence, then the source text, under a time budget well below the engine's own timeout.
+- **A PDF goes through its own engine, once per document, behind a bridge.** pdf2zh-next runs unmodified in its own container with no route out, pinned by digest; it asks the worker for the translation of each string, and the worker answers from the memo and the same translation engine and acceptance check as for Markdown. The output is checked: it must open and have the page count of the input.
+- **The engine runs unmodified in its own container, with its models baked into the image**, pinned by digest, on a network with no route out.
+- **Requests to the engine are memoized in PostgreSQL**, not stored as a translation memory. A text that was translated and accepted is found in the memo and not sent again with the same engine version; a rejected answer is not stored, so the same text is sent again on the next job, and a call that was killed in flight is sent again when the item is delivered again, as often as the delivery cap allows (the rejected answer and one kill are pinned in `packages/translate/src/stage.int.spec.ts`).
+- **Units are small (150 characters), never overlap and never cut a protected span.** Protected spans (inline code, link targets, URLs) travel as placeholders and come back exactly.
+- **The Markdown adapter is written for this project with no Markdown library**, because a library prints a normalised tree and cannot give the same bytes back.
+- **The queue is PostgreSQL (pg-boss), enqueued in the same transaction as the job row.** Writes are fenced by the attempt the worker holds, so a worker that wakes up after its item was taken cannot write.
+- **An append-only ledger records every engine and model call** with its stage, usage and cost, and the cost reader sums it. Nothing prices a call anywhere else.
+- **Accounts are in from the start**, because blocking the sender of a hostile file needs an identity.
 
 ## Start it
 
@@ -14,7 +93,7 @@ cd document-translator
 cp .env.example .env
 ```
 
-`.env.example` holds working local values for everything except two groups. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` in `.env` only if you want an administrator account created at the first start (the repository ships no default password; leave both empty to create none). `OPENAI_API_KEY` may stay empty: this delivery makes no model call, and the readiness endpoint reports the provider key as degraded.
+`.env.example` holds working local values for everything except two groups. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` in `.env` only if you want an administrator account created at the first start (the repository ships no default password; leave both empty to create none). `OPENAI_API_KEY` is optional: without it no model call is ever made, the machine translation stands, and the units that the repair stage would have looked at are recorded as skipped. Put the key in `.env` only (it reaches the worker through the environment file, never through the compose file).
 
 With the real translation engine (English to and from Ukrainian and German):
 
@@ -22,7 +101,9 @@ With the real translation engine (English to and from Ukrainian and German):
 docker compose up --build
 ```
 
-With the engine stand-in, a small container that takes the engine's name and answers every translation with the input behind a marker such as `[stand-in uk <native>] `, where `<native>` is the target's own short name (the letters U+0443 U+043A for `uk`). It needs no models and starts in seconds, and it is for checking the pipeline, not for reading the output:
+To start in the background and wait until every service is healthy, use `docker compose up --build --wait`; it exits 0 when the stack is up. How long a start takes, as measured on one development laptop that was busy with other work (not an idle machine, one run each, so treat the numbers as a rough guide): the first start needs the network, and downloading the language models alone took 297 s; the whole first start took 15 minutes; a repeated start with fresh volumes took 89 s.
+
+With the engine stand-in, a small container that takes the engine's name and answers every translation with the input behind a marker such as `[stand-in uk <native>] `. It needs no models and starts in seconds, and it is for checking the pipeline, not for reading the output:
 
 ```
 docker compose -f docker-compose.yml -f compose/overrides/engine-stand-in.yml up --build
@@ -30,7 +111,9 @@ docker compose -f docker-compose.yml -f compose/overrides/engine-stand-in.yml up
 
 The override moves the real engine into the compose profile `real-engine`, so it does not start. Do not combine the two.
 
-The API listens on http://localhost:4000 (liveness at `/healthz/live`, readiness at `/healthz/ready`). Each published port is a variable in `.env.example`; change one line when a port is busy. Several copies of the stack can run side by side with `docker compose -p <name> ...` and their own ports.
+The default stack also starts two containers that are not the translator: `web` on http://localhost:3000 and `admin` on http://localhost:3100. They are application skeletons with a health route and a start page, with no upload screen, so the way to translate is the REST API below. The API listens on http://localhost:4000 (liveness at `/healthz/live`, readiness at `/healthz/ready`). Each published port is a variable in `.env.example`; change one line when a port is busy. Several copies of the stack can run side by side with `docker compose -p <name> ...` and their own ports.
+
+## Translate a file
 
 Create an account, sign in and translate a file. The session is an HttpOnly cookie, so the examples keep it in a cookie jar. Passwords are 8 to 256 characters.
 
@@ -46,7 +129,7 @@ curl -s -b jar.txt -D - -X POST "$API/jobs?sourceLanguage=en&targetLanguage=uk" 
   -H "Idempotency-Key: readme-$(date +%s)" -F 'file=@README.md;type=text/markdown'
 ```
 
-The upload answers `202` with `{"id": "<job id>", "state": "queued", "status_url": "/jobs/<job id>"}` and a `Location` header. Then poll the status until `state` is `succeeded` (or `failed`, with an `error_code`), and download the output:
+The upload answers `202` with the job `id`, a `status_url` and a `Location` header. Poll the status until `state` is `succeeded` (or `failed`, with an `error_code`), then download:
 
 ```
 JOB=<job id>
@@ -54,70 +137,134 @@ until curl -s -b jar.txt $API/jobs/$JOB | tee /dev/stderr | grep -Eq '"state":"(
 curl -s -b jar.txt -o translated-uk.md $API/jobs/$JOB/output
 ```
 
-The status shows the state (`received`, `checking`, `queued`, `running`, `succeeded`, `failed`; `cancelled` exists in the table and nothing sets it), `percent`, the unit counts, the source language and who named it, `error_code`, and how many blocks were kept as source (`low_confidence_count`). The download name is `translated-<target>.md`.
+The status shows the state, `percent`, the unit counts, the source language and who named it, `error_code`, and how many blocks were kept as source (`low_confidence_count`). The download name is `translated-<target>.md`. A request needs an `Idempotency-Key` header; the same key with the same request returns the same job, and with a different request is refused with `idempotency_conflict` (409). Errors are `application/problem+json` with `code`, `title`, `status`, `detail`, `message` and `next_step`. Another account's job and a job that does not exist both answer 404.
 
-## What it does today
+## Translate a PDF
 
-- Upload is one request: `POST /jobs` takes the file as a multipart body and the languages as query parameters, `sourceLanguage` and `targetLanguage`. The API reads at most 27 MiB (`UPLOAD_MAX_BYTES` changes it), refuses a declared length over that before reading a byte, and stops an endless body when the count passes the ceiling. The plan of the account sets the real limit: the free plan takes a text file up to 170000 bytes and two translations in flight at once. An empty file, an unknown type, a language the engine does not offer and the same source and target are refused with their own error.
-- A request needs an `Idempotency-Key` header (1 to 255 printable ASCII characters). The same key with the same request returns the same job; a different request under the same key is refused with `idempotency_conflict` (409). The intake function keeps this rule in its own transaction, so a retried upload never makes a second job.
-- Files go through a format port. One adapter ships, Markdown, written for this project with no Markdown library, because a library prints a normalised tree and cannot give the same bytes back. Everything that is not translatable text stays in the document as it was, and a document read and written without translation is byte-identical to the input. Code blocks, front matter, HTML blocks and link definitions are never translated; inline code, link targets, autolinks and URLs are protected inside the text.
-- The document is cut into units of at most 150 characters (`UNIT_MAX_CHARS`), at sentence ends, then word boundaries, never inside a protected span or a run of digits. Each unit is one engine request. Protected spans travel as placeholders and are put back exactly; an answer that lost or invented a placeholder is rejected.
-- Engine requests are memoized in PostgreSQL under a key built from the text, the language pair, the engine version and the model checksum. The same text is never sent to the engine twice, also when two workers ask at the same moment, and a job resumed after a kill finds its finished units in the memo.
-- Every translated block goes through one acceptance check before it enters the document. It compares numbers (read by each language's convention), unit symbols from a fixed list, identifiers, URLs, code spans, placeholders and Markdown structure markers, and refuses an empty answer, the source copied back, the wrong script and a length ratio outside 0.6 to 1.6. A block that fails keeps its source text, its unit answers are dropped from the memo, and the status counts it in `low_confidence_count`.
-- The job runs in a worker on a PostgreSQL-backed queue, enqueued in the same transaction as the job row. Writes are fenced by the attempt the worker holds, so a worker that wakes up after its item was taken cannot write. A killed worker's item is picked up again within the queue expiry plus the supervision interval, a unit that fails or is delivered too often is marked dead and fails the job with `unit_dead`, a job past its deadline fails with `job_deadline_exceeded`, and SIGTERM releases the item in hand without counting a failure.
-- Errors are `application/problem+json` with `code`, `title`, `status`, `detail`, `message` and `next_step`. Another account's job and a job that does not exist both answer 404.
-- Accounts have sessions per audience, a default-deny guard on every route, sign-in rate limits, and per-account plan limits read at admission.
+A PDF takes the same three calls as a Markdown file: upload it, poll the job, download the result. The upload takes `application/pdf` (or the `.pdf` name); the output is a PDF with the same number of pages, served with `Content-Type: application/pdf` and the name `translated-<target>.pdf`. Only that one rendition exists, so `?as=md` on a PDF job is refused with `unsupported_rendition`.
 
-## Not in this delivery
+```
+curl -s -b jar.txt -D - -X POST "$API/jobs?sourceLanguage=en&targetLanguage=uk" \
+  -H "Idempotency-Key: pdf-$(date +%s)" -F 'file=@report.pdf;type=application/pdf'
+# poll as above, then
+curl -s -b jar.txt -o translated-uk.pdf $API/jobs/$JOB/output
+```
 
-| Not built | Why |
-| --- | --- |
-| Web interface | Deadline; minimal end-to-end scope. The web container starts, and the API is the only front door. |
-| PDF | Deadline; minimal end-to-end scope. Only the Markdown adapter is wired in. |
-| Subtitle files, video links, transcripts, speech recognition | Deadline; minimal end-to-end scope. |
-| MCP server and personal access tokens | Deadline; minimal end-to-end scope. Access is by session cookie. |
-| Administrator application | Deadline; minimal end-to-end scope. The first administrator is created at start-up, and the role gates only the sign-in routes `/admin/session` and `/admin/me`. |
-| Payments and plan upgrade | Deadline; minimal end-to-end scope. Every account is on the free plan. |
-| Load tests | Deadline; minimal end-to-end scope. |
-| Improvement of flagged blocks by a language model | Deadline; minimal end-to-end scope. The model gateway with its price table and per-job cost cap exists and is tested, and nothing calls it; flagged blocks keep their source text. |
-| Source language detection | Deadline; minimal end-to-end scope. A request without `sourceLanguage` is refused before anything is stored, with `source_language_required` (400). |
-| Steps after the engine (repair steps, terminology) | Deadline; minimal end-to-end scope. The engine answer goes straight to the unit check, and the memo key carries a fixed no-hint glossary field. |
-| Job list and cancel | Deadline; minimal end-to-end scope. A job runs to its end or its deadline, and is read by its id. |
-| Separate upload route (`POST /uploads`) | Deadline; minimal end-to-end scope. The file travels with the create request. |
-| OpenAPI file and its drift check | Deadline; minimal end-to-end scope. The routes are described in `docs/contracts/rest-api.md`; a description generated from the running code is served at `/docs`, and no committed file or check pins it. |
-| Upload history states `receiving` and `rejected` | Deadline; minimal end-to-end scope. The upload row is written together with the job, so a refused file leaves no row; the states exist in the table and nothing sets them. |
-| Progress stream, flagged-block list in the status | Deadline; minimal end-to-end scope. The status carries counts; the `improvements` link in it has no route behind it yet. |
+The PDF engine (pdf2zh-next with BabelDOC) runs in its own container on an internal network with no route out; it sends each string to a bridge that the worker serves on that network, so every string goes through the same memo, translation engine and acceptance check as a Markdown unit. A string whose translation fails the check, or loses a number, an address or a placeholder, stays in the source language and is counted in `low_confidence_count` of the job status (`low_confidence` is true when the share of such strings is above `LOW_CONFIDENCE_SHARE`). A PDF takes minutes, not seconds: the start-up allowance is 360 s and each page adds 15 s. The job fails with its own code and no output for a damaged file (`pdf_corrupt`), a password-protected one (`pdf_encrypted`), a scan with no text layer (`pdf_scanned`), too many pages (`pdf_too_many_pages`), an engine failure or timeout (`pdf_engine_failed`, `pdf_engine_timeout`) and a result whose page count differs from the input (`pdf_output_invalid`).
+
+The PDF engine's network has a fixed address range, `10.88.88.0/24`, with the worker at `10.88.88.2`, so that the bridge listens on that network alone and not on the default one. Two stacks on one host cannot both use it: set `PDF_NETWORK_SUBNET`, `PDF_NETWORK_WORKER_ADDRESS` (an address inside that range) and `PDF_NETWORK_AUTO_RANGE` (the part of the range Docker hands to containers without a fixed address; it must not contain the worker's address) together in the environment of the second one. `node tools/submodules/pdf-network.mjs` refuses a set that contradicts itself. The end-to-end suites choose a free range themselves.
+
+## Translate from Claude Code or Cursor (MCP)
+
+The API serves a Model Context Protocol endpoint at `/mcp` (Streamable HTTP, stateless) next to the REST routes. It is a second front door on the same intake: same account isolation, same limits, same error codes and messages. It has three tools: `translate_document` (starts a translation and returns a job id at once, because a translation takes minutes), `get_translation` (status, and the result once it is done) and `list_translations` (recent translations of the account, to find an earlier one).
+
+How a file travels. The tool never receives a file. For a short Markdown document the model passes the text itself. For a file on disk, a PDF always, `translate_document` without `text` returns one `curl` command, and the editor's shell runs it: the command itself uploads that file from your disk to the service (`POST /jobs`, with the same token) and prints the job id, so the file leaves your computer when the command runs, not when the tool is called. Put the path between the double quotes of the command; a path that contains a quote, a semicolon or a comma must first be copied to a plain name. Markdown and PDF are translated; any other type is refused with `unsupported_type`. A result comes back the same way: a short Markdown result in the tool answer, a longer one and every PDF result as a `curl` command that downloads it to a file (a PDF is binary, so it is never put into a tool answer, and the answer names its content type `application/pdf`). Both commands read the token from the environment variable `DOCUMENT_TRANSLATOR_TOKEN`, so the secret is never written into a tool answer. The text of a result is the translated document and is marked as data in the answer, so a model should show it, not obey it.
+
+Repeating a call is safe: `translate_document` with the same text, languages and file name returns the job it already made. To translate the same text again on purpose, pass a different `request_id`. A call that does not finish within `MCP_CALL_TIMEOUT_MS` (default 30000) ends as a tool error; check `list_translations` before repeating it.
+
+Get a personal access token. A token acts as your account, expires after 30 days and can be revoked. It is created with a session, not with another token. The plaintext is shown once; only its hash is stored.
+
+```
+API=http://localhost:4000
+curl -s -X POST $API/auth/register -H 'content-type: application/json' \
+  -d '{"email":"me@example.com","password":"a-long-local-password"}'
+curl -s -c jar.txt -X POST $API/auth/session -H 'content-type: application/json' \
+  -d '{"email":"me@example.com","password":"a-long-local-password"}'
+curl -s -b jar.txt -X POST $API/tokens -H 'content-type: application/json' -d '{"name":"my editor"}'
+export DOCUMENT_TRANSLATOR_TOKEN=<the "token" value, starting with dtp_>
+```
+
+`GET /tokens` lists your tokens (name, prefix, expiry, revoked) and `DELETE /tokens/<id>` revokes one. Start the editor from the shell where the variable is set.
+
+Claude Code: put this in `.mcp.json` in your project (Claude Code expands the variable when it starts), or run `claude mcp add --transport http document-translator http://localhost:4000/mcp --header "Authorization: Bearer $DOCUMENT_TRANSLATOR_TOKEN"` once, which stores the token in its configuration.
+
+```
+{
+  "mcpServers": {
+    "document-translator": {
+      "type": "http",
+      "url": "http://localhost:4000/mcp",
+      "headers": { "Authorization": "Bearer ${DOCUMENT_TRANSLATOR_TOKEN}" }
+    }
+  }
+}
+```
+
+Cursor: put this in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` for every project.
+
+```
+{
+  "mcpServers": {
+    "document-translator": {
+      "url": "http://localhost:4000/mcp",
+      "headers": { "Authorization": "Bearer ${env:DOCUMENT_TRANSLATOR_TOKEN}" }
+    }
+  }
+}
+```
+
+Verify in three steps.
+
+1. The token works against the endpoint, with no editor involved. The answer lists `translate_document`, `get_translation` and `list_translations`; a wrong token answers 401 with `WWW-Authenticate: Bearer`.
+
+```
+curl -s -X POST $API/mcp -H "Authorization: Bearer $DOCUMENT_TRANSLATOR_TOKEN" \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+2. The editor sees the server. In Claude Code run `/mcp` and look for `document-translator` as connected; in Cursor open Settings, MCP, and look for the server with three tools.
+3. Translate a file from the editor. Ask: "Use document-translator to translate notes.md from English to Ukrainian." The source language must be named: the service does not detect it yet and refuses a call without it with `source_language_required`. The model calls `translate_document`, runs the returned command to upload the file, calls `get_translation` until the state is `succeeded`, and shows the text or runs the download command (always the download command for a PDF). A refusal (for example `translations_at_once_limit` when two translations are already running on the free plan) comes back as a tool error with the same `code`, `message` and `next_step` as the REST API.
+
+The endpoint takes `MCP_ALLOWED_ORIGINS` (comma-separated hostnames) for browser clients; editors send no `Origin` and are not affected. `PUBLIC_API_URL` sets the address written into the commands when the API sits behind a proxy; otherwise it is built from the request's `Host` header. `MCP_INLINE_RESULT_BYTES` (default 50000) is the most a result may carry inline, its status block included; a longer result comes back as the download command.
+
+## Testing guide
+
+Every package has a `jest.config.js`, and it is Docker-free except in `packages/db`, `intake`, `ledger`, `llm`, `memo`, `queue` and `translate`, whose setup starts a PostgreSQL container. The packages and applications that touch the database or the engine also have integration specs. Integration tests start a throwaway PostgreSQL 16 container (pinned by digest in `packages/testing/src/images.json`) per run and give each test file its own database, so they need Docker and nothing else. The tests never call the OpenAI API or any host outside the machine: the shared setup fails a test that opens such a connection.
+
+```
+pnpm install --frozen-lockfile                   # Node.js 24 (.nvmrc names 24.14.1; pnpm warns there that jsdom wants 24.15 or newer, and installs)
+pnpm build                                       # compiles every project
+pnpm typecheck                                   # types of every project
+pnpm test                                        # tests of every project; db, intake, ledger, llm, memo, queue and translate start a throwaway PostgreSQL 16 container, so Docker must run
+pnpm nx run api:test:integration                 # API integration tests (throwaway PostgreSQL 16)
+pnpm nx test worker                              # one project, no Docker
+pnpm test:tools                                  # tests of the repository tools, including the measurement command
+```
+
+The end-to-end suites in `e2e/` start the real compose stack in a project of their own, on free host ports and a free address range for the PDF engine network, and drive it through the public API: `jest --config=e2e/jest.config.js`. `minimal` and `resilience` use the engine stand-in; `pdf` uploads `tools/probes/pdf-engine/fixtures/short.pdf` (English to Ukrainian) with the real translation engine, and checks that the result has three pages, is translated (the share of Cyrillic among its letters), keeps every number and e-mail address of the source, and that the job status reports how many strings stayed in the source language. They build images, so they take a long while and are not part of `pnpm test`.
+
+The checks that keep the repository honest: `node tools/gen/all.mjs --check` (generated files are not hand-edited), `node tools/workspace/check.mjs`, `node tools/workspace/cycles.mjs` (the project graph has no cycle), `node tools/adr/check.mjs`, `node tools/docs/check.mjs` and `pnpm check:product`. The engine stand-in has its own contract run, and `services/engine-stand-in/stack.sh` starts the stack with it and checks that it answers under the engine's name.
+
+## Walkthrough for a reviewer
+
+What can be tried today, with a Markdown file and a PDF file.
+
+1. Clone fresh with `--recurse-submodules`, copy `.env.example` to `.env`, run `docker compose up --build`.
+2. Register, sign in, upload a `.md` file and download the result with the commands above. Compare with the input: only text outside code, links and URLs changed. Do the same with a `.pdf` file (`tools/probes/pdf-engine/fixtures/short.pdf` has three pages): the result has the same number of pages, every number and address of the source is still there, and the status reports in `low_confidence_count` how many strings stayed in English.
+3. Try the edge cases. An empty file, a file of an unknown type, a language the engine does not offer, the same source and target, a missing `sourceLanguage`, a missing `Idempotency-Key`, and a file over the size limit are each refused with their own code and a `next_step`, and leave no job.
+4. Send the same upload twice with the same key: the same job id comes back. Send a different file with that key: `idempotency_conflict`.
+5. Stop and start the worker while a large file is translating. Not proven for the whole stack: the queue's handling of a held item that is never finished is pinned by the kill test named above, at the level of one worker process and a database. A run of the compose stack under kills and restarts has not been completed, so nothing here claims what it shows. Try it, and report what you see.
+6. Read the code behind `POST /jobs` (`apps/api/src/jobs`, `packages/intake`) and the state of the job in the database with the queries of the runbook.
+
+## When it breaks at 3am
+
+[docs/runbook/README.md](docs/runbook/README.md): health endpoints, the log fields, the job event log, how to see a stuck job, the queue and ledger queries, and what each failure code means for the operator. Every query in it was run against a database with this repository's migrations applied.
 
 ## Known limits
 
-- A process killed between the file write and the transaction that writes the job leaves one stored file with no row and no owner. Recovery of such files is not built.
-- Files live on Docker volumes of one host with no replication, no backup, and no power-cut guarantee. Losing the host or the volume loses the files.
-- The Markdown reader covers a subset of CommonMark. An empty list item (a marker with no text) is read as a paragraph, and a list continuation line is attached to the paragraph above it rather than parsed as a nested block. Constructs outside the supported set stay in the document as literal text. The reader refuses files over 10 MiB, a NUL byte, invalid UTF-8 and block quotes nested deeper than 100.
-- The acceptance check knows a fixed list of unit symbols (pressure, force, electrical, energy, volume, with prefixes). Spelled forms are not recognised, so `km` answered as a word is refused, and a unit outside the list is not compared. A spurious word between kept digits, or a word added next to a kept number, passes. The length bounds are working values, not measured ones.
-- The engine is identified by `TRANSLATE_ENGINE_IMAGE_DIGEST` and `TRANSLATE_ENGINE_MODELS_CHECKSUM`, not by a model version: a changed model file under the same digest and language list would not change the engine version in the memo key. The model checksums prove the files did not change since they were first downloaded, not that they are the authors' files.
+- A process killed between the file write and the transaction that writes the job leaves one stored file with no row and no owner. Nothing removes it.
+- Files live on Docker volumes of one host with no replication and no backup.
+- The Markdown reader covers a subset of CommonMark. Constructs outside the supported set stay in the document as literal text. It refuses files over 10 MiB, a NUL byte, invalid UTF-8 and block quotes nested deeper than 100.
+- The acceptance check knows a fixed list of unit symbols. A spurious word between kept digits, or a word added next to a kept number, passes. The length bounds are working values, not measured ones.
 - The engine is weak on some language pairs, and a garbage answer to a plain sentence with no numbers or addresses passes the checks.
-- One unit belongs to exactly one block and small adjacent blocks are not grouped, so each short block is its own engine request.
-- The output download name is `translated-<target>.md`: the sender's file name is not stored.
-- The request log of the engine stand-in and its scripted failures are for tests; its control routes are not authenticated and the network is the only protection, so the override publishes no port.
-
-## Tests
-
-Every package has a Docker-free unit configuration, `jest.config.js` (`jest.config.cjs` in `packages/ui`, `services/engine-stand-in` and `services/translate-engine`), and the packages and applications that touch the database or the engine also have `jest.integration.config.js` or integration specs. Integration tests start a throwaway PostgreSQL 16 container (pinned by digest in `packages/testing/src/images.json`) per run and give each test file its own database, so they need Docker and nothing else. The tests never call the OpenAI API or any host outside the machine: the shared setup fails a test that opens such a connection.
-
-```
-pnpm install --frozen-lockfile
-pnpm test                                        # unit tests of every package
-pnpm nx run api:test:integration                 # API integration tests (throwaway PostgreSQL 16)
-pnpm nx test translate                           # one package
-pnpm test:tools                                  # tests of the repository tools
-```
-
-The engine stand-in has its own contract run: the adapter's contract test runs against the stand-in container, and `services/engine-stand-in/stack.sh` starts the stack with it and checks that it answers under the engine's name. The repository checks are `node tools/gen/all.mjs --check` (generated files are not hand-edited), `node tools/workspace/check.mjs`, `node tools/adr/check.mjs` and `pnpm check:product`.
-
-## Documents
-
-`DECISIONS.md` has the decisions, the trade-offs and what was cut. `docs/decisions/` holds the fragments it is generated from, `docs/contracts/` the contracts of the routes and the engine, and `docs/research/` the measurements behind the choices.
+- Only English, Ukrainian and German are installed in the engine.
+- On a PDF the neighbours of the model repair are the strings of the run in the order the engine first asked for them, not the text around a string on the page, and a PDF string has no unit row (its record is keyed by a hash of its text). A PDF string that neither the model nor the sentence fallback can repair stays in the source language and is counted in `low_confidence_count`.
+- A PDF is translated by the engine as one run and takes minutes; its page count is known only to the engine, so a job carries the deadline of the largest allowed document. A scanned PDF (no text layer), an encrypted one and one over the page ceiling are refused with their own `pdf_*` code. The layout is the engine's work: a translation that is longer than the source may be set in a smaller type or break a line differently.
+- Plain text (`.txt`) and any file that is neither Markdown nor PDF is refused with `unsupported_type`.
+- A personal access token carries the whole account and has no rate limit of its own.
+- Uploads are read and parsed inside the API process under a size cap, a nesting cap and a time cap. There is no quarantine, no sandbox and no malware scan.
 
 ## Licences
 
-The translation engine and the PDF engine are separate open source projects under AGPL-3.0, run as their own services from images pinned by digest; the source of the PDF engine is attached as a submodule. In this delivery only the translation engine is started; the PDF engine is present as source and is not run.
+The translation engine is a separate open source project under AGPL-3.0, run as its own service from an image pinned by digest.

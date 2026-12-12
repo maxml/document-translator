@@ -30,7 +30,8 @@ export interface SubmitDeps {
   queue: Pick<Queue, 'enqueue'>;
   store: FileStore;
   plans: Pick<Plans, 'limitsFor'>;
-  deadlines: Pick<Deadlines, 'textJobDeadlineS'>;
+  /** `pdfJobDeadlineS` and the page ceiling are read for a PDF only. */
+  deadlines: Pick<Deadlines, 'textJobDeadlineS'> & Partial<Pick<Deadlines, 'pdfJobDeadlineS'>> & { base?: Pick<Deadlines['base'], 'PAGE_CEILING'> };
   languages(): Promise<readonly LanguageEntry[]>;
 }
 
@@ -163,7 +164,13 @@ export async function submitTranslation(
         const limits = await admitJob(asQueryable(tx), accountId);
         // The size is checked against the same limits snapshot that storeLimits writes for this job.
         assertWithinPlan(released, limits);
-        const deadlineAt = new Date(Date.now() + deps.deadlines.textJobDeadlineS(released.size) * 1000);
+        // A PDF's page count is known only to the engine service, so its job deadline is the one of the largest
+        // admissible document; the run itself is bounded by the deadline of its real page count.
+        const isPdf = released.formatId === 'pdf';
+        const jobSeconds = isPdf
+          ? deps.deadlines.pdfJobDeadlineS!(deps.deadlines.base!.PAGE_CEILING)
+          : deps.deadlines.textJobDeadlineS(released.size);
+        const deadlineAt = new Date(Date.now() + jobSeconds * 1000);
         const sourceLanguage = request.sourceLanguage ?? null;
         const jobRows = (await tx.$queryRaw`
           INSERT INTO jobs (account_id, idempotency_key, upload_content_hash, source_language,
@@ -202,7 +209,9 @@ export async function submitTranslation(
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'checking', NULL::text)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'queued', NULL::text)`;
         // `bytes` is the admitted size: the worker sizes the prepare deadline from it without any lookup.
-        await deps.queue.enqueue(tx, { kind: 'prepare', data: { jobId, bytes: released.size } });
+        // A PDF has no blocks to split: its first item is the one run of the engine (`pdf-run`), which ends in the job's
+        // output; every other format starts with `prepare`.
+        await deps.queue.enqueue(tx, isPdf ? { kind: 'pdf-run', data: { jobId, bytes: released.size } } : { kind: 'prepare', data: { jobId, bytes: released.size } });
         return { jobId, uploadId: uploadRows[0]!.id, created: true };
       },
       { isolationLevel: 'ReadCommitted' },

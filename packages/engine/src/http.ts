@@ -9,9 +9,16 @@ export interface EngineClientOptions {
 export interface RequestOptions {
   method: 'GET' | 'POST';
   path: string;
+  /**
+   * The time (`Date.now()`) after which the request is not sent any more, neither first nor again: the engine keeps
+   * working on a request its client gave up, so one that is sent too late would still run when the next call comes.
+   */
+  startBy?: number;
   body?: unknown;
   headers?: Record<string, string>;
   retries?: number;
+  /** The request carries the text of a document: losing the engine on it is reported as `lostAtWork`. */
+  carriesText?: boolean;
 }
 
 export interface EngineClient {
@@ -90,12 +97,28 @@ function statusError(status: number): EngineError | undefined {
     return undefined;
   }
   if (status === 429 || (status >= 500 && status <= 599)) {
-    return new EngineError('engine_unavailable', `The engine answered with status ${status}`);
+    return new EngineError('engine_unavailable', `The engine answered with status ${status}`, undefined, status);
   }
   if (status === 400) {
     return new EngineError('engine_invalid_request', 'The engine rejected the request');
   }
   return new EngineError('engine_bad_output', `Unexpected engine status ${status}`);
+}
+
+// The connection was never made, so the engine did not see the request.
+const NOT_CONNECTED = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+function connected(error: unknown): boolean {
+  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return !(typeof code === 'string' && NOT_CONNECTED.has(code));
 }
 
 function transportError(error: unknown, signal: AbortSignal, timeout: AbortSignal): EngineError {
@@ -124,6 +147,7 @@ async function runAttempt(
   init: AttemptInit,
   signal: AbortSignal,
   timeoutMs: number,
+  carriesText: boolean,
 ): Promise<unknown> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = AbortSignal.any([signal, timeout]);
@@ -136,7 +160,10 @@ async function runAttempt(
     }
     text = await response.text();
   } catch (error) {
-    throw transportError(error, signal, timeout);
+    const failure = transportError(error, signal, timeout);
+    // An error made above from a status is an answer; anything else ended a request the engine may have taken.
+    if (carriesText && failure !== error && connected(error)) failure.lostAtWork = true;
+    throw failure;
   }
   if (signal.aborted) {
     throw new EngineError('aborted', 'The request was aborted');
@@ -155,12 +182,19 @@ export function createEngineClient(options: EngineClientOptions): EngineClient {
       const init = buildInit(request);
       let lastError: EngineError | undefined;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+        if (!signal.aborted && request.startBy !== undefined && Date.now() > request.startBy) {
+          throw lastError ?? new EngineError('engine_timeout', 'The engine was too slow to be given the request');
+        }
         if (signal.aborted) {
-          throw new EngineError('aborted', 'The request was aborted');
+          const aborted = new EngineError('aborted', 'The request was aborted');
+          if (lastError?.lostAtWork) aborted.lostAtWork = true;
+          throw aborted;
         }
         try {
-          return await runAttempt(base + request.path, init, signal, timeoutMs);
+          return await runAttempt(base + request.path, init, signal, timeoutMs, request.carriesText === true);
         } catch (error) {
+          // The engine that died on the text refuses the next attempt: what is reported is that it was lost.
+          if (error instanceof EngineError && lastError?.lostAtWork) error.lostAtWork = true;
           if (!(error instanceof EngineError) || error.code !== 'engine_unavailable') {
             throw error;
           }

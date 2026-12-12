@@ -6,13 +6,7 @@
     "lib": ["ES2022"],
     "noEmit": true,
     "esModuleInterop": true,
-    "types": ["node"],
-    "paths": {
-      "@document-translator/db": ["../db/src/index.ts"],
-      "@document-translator/config": ["../config/src/index.ts"],
-      "@document-translator/ledger": ["../ledger/src/index.ts"],
-      "@document-translator/ledger/fencing": ["../ledger/src/fencing.ts"]
-    }
+    "types": ["node"]
   },
   "include": ["src/**/*", "testing.ts"],
   "exclude": ["dist", "node_modules", "**/*.spec.ts"]

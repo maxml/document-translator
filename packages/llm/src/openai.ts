@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { APIError, APIUserAbortError, APIConnectionTimeoutError } from 'openai';
 
-import type { ModelProvider, ProviderRequest, ProviderOptions, ProviderAnswer, TokenUsage } from './types';
+import type { ModelProvider, ProviderRequest, ProviderOptions, ProviderAnswer, TokenUsage, ToolCall } from './types';
 
 export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string }): ModelProvider {
   const client = new OpenAI({
@@ -22,8 +22,16 @@ export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string
           return await client.chat.completions.create(
             {
               model: request.model,
-              messages: [{ role: 'user', content: request.prompt }],
+              messages: chatMessages(request),
               max_completion_tokens: request.maxOutputTokens,
+              ...(request.tools === undefined || request.tools.length === 0
+                ? {}
+                : {
+                    tools: request.tools.map((tool) => ({
+                      type: 'function' as const,
+                      function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+                    })),
+                  }),
             },
             {
               signal,
@@ -43,6 +51,45 @@ export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string
   };
 }
 
+type ChatParam = Parameters<OpenAI['chat']['completions']['create']>[0]['messages'][number];
+
+function chatMessages(request: ProviderRequest): ChatParam[] {
+  if (request.messages === undefined) return [{ role: 'user', content: request.prompt }];
+  return request.messages.map((message): ChatParam => {
+    if (message.role === 'tool') return { role: 'tool', content: message.content, tool_call_id: message.toolCallId };
+    if (message.role === 'assistant') {
+      const calls = message.toolCalls ?? [];
+      return {
+        role: 'assistant',
+        content: message.content,
+        ...(calls.length === 0
+          ? {}
+          : {
+              tool_calls: calls.map((call) => ({
+                id: call.id,
+                type: 'function' as const,
+                function: { name: call.name, arguments: call.arguments },
+              })),
+            }),
+      };
+    }
+    return { role: message.role, content: message.content };
+  });
+}
+
+function toolCallsOf(value: unknown): ToolCall[] {
+  if (!Array.isArray(value)) return [];
+  const calls: ToolCall[] = [];
+  for (const raw of value) {
+    const call = asRecord(raw);
+    const fn = asRecord(call?.function);
+    if (typeof call?.id === 'string' && typeof fn?.name === 'string' && typeof fn.arguments === 'string') {
+      calls.push({ id: call.id, name: fn.name, arguments: fn.arguments });
+    }
+  }
+  return calls;
+}
+
 // Choke point for every 200: the result is an answer (completed, refused, unusable); it is never a thrown error.
 function mapResponse(response: unknown): ProviderAnswer {
   const body = asRecord(response);
@@ -59,10 +106,16 @@ function mapResponse(response: unknown): ProviderAnswer {
     choice.finish_reason === 'content_filter';
   if (isRefused) return usage === undefined ? { kind: 'refused' } : { kind: 'refused', usage };
 
-  if (typeof message.content !== 'string') return unusable;
-  return usage === undefined
-    ? { kind: 'completed', text: message.content }
-    : { kind: 'completed', text: message.content, usage };
+  const toolCalls = toolCallsOf(message.tool_calls);
+  // An answer that only calls functions has no text; anything else without text is unusable.
+  if (typeof message.content !== 'string' && toolCalls.length === 0) return unusable;
+  const text = typeof message.content === 'string' ? message.content : '';
+  return {
+    kind: 'completed',
+    text,
+    ...(usage === undefined ? {} : { usage }),
+    ...(toolCalls.length === 0 ? {} : { toolCalls }),
+  };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
