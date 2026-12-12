@@ -162,6 +162,9 @@ maybe('a text PDF through the real engine image on an internal network', () => {
     const cyrillic = [...text].filter((ch) => ch.codePointAt(0)! >= 0x400 && ch.codePointAt(0)! <= 0x4ff).length;
     // eslint-disable-next-line no-console
     console.log(`REAL-RUN job=${jobId} state=${row.state} seconds=${seconds} in_pages=${inPages} out_pages=${pages} engine_calls=${engineCalls} cyrillic_letters=${cyrillic} bytes=${output.length}`);
+    // The translated file, so that a person can open it: the log is the only thing a test run leaves behind.
+    // eslint-disable-next-line no-console
+    console.log(`REAL-PDF-B64-BEGIN\n${output.toString('base64')}\nREAL-PDF-B64-END`);
     expect(row).toEqual({ state: 'succeeded', error_code: null });
     expect(pages).toBe(inPages);
     expect(cyrillic).toBeGreaterThan(20);
