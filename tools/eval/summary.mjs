@@ -28,9 +28,19 @@ export function incompleteReason(hypothesis, source, reference) {
   if (out.length !== ref.length) return `${out.length} non-blank lines, the reference has ${ref.length}`;
   const ratio = [...squash(hypothesis)].length / [...squash(reference)].length;
   if (ratio < MIN_LENGTH_RATIO) return `${Math.round(ratio * 100)} percent of the reference length (minimum ${MIN_LENGTH_RATIO * 100})`;
-  const sourceLines = new Set(nonBlankLines(source));
-  const refLines = new Set(ref);
-  const left = out.filter((l) => sourceLines.has(l) && !refLines.has(l)).length;
+  // A line is left in the source language when it is closer to the source line than to the reference line, in a place
+  // where the reference differs from the source. Comparing closeness rather than equality means that a source line with
+  // a character added or changed is still caught. The lines are aligned because their number is the reference's; when the
+  // source has another number of lines, only equal lines can be compared.
+  const src = nonBlankLines(source);
+  let left;
+  if (src.length === ref.length) {
+    left = out.filter((l, i) => src[i] !== ref[i] && chrf(l, src[i]) > chrf(l, ref[i])).length;
+  } else {
+    const sourceLines = new Set(src);
+    const refLines = new Set(ref);
+    left = out.filter((l) => sourceLines.has(l) && !refLines.has(l)).length;
+  }
   if (left > 0) return `${left} line(s) left in the source language that the reference translates`;
   return null;
 }
@@ -65,7 +75,24 @@ function judge(row, gold) {
  * document is a problem that names it, and while one exists no quality number is produced. `ok` is true only when
  * there is no problem of any kind.
  */
-export function summarize(rows, meta) {
+const STAGE_NUMBERS = ['attempts', 'costMicros', 'unknownCostAttempts', 'possiblyPaidAttempts', 'possiblyPaidMicros'];
+
+/** Why a ledger object (a saved one is not trusted) is not a list of stages with whole non-negative numbers, or null. */
+export function ledgerFault(ledger) {
+  if (!Array.isArray(ledger?.stages)) return 'ledger has no stages array';
+  for (const s of ledger.stages) {
+    if (typeof s?.stage !== 'string' || s.stage === '') return 'a ledger stage has no name';
+    for (const k of STAGE_NUMBERS) if (!Number.isSafeInteger(s[k]) || s[k] < 0) return `ledger stage ${s.stage}: ${k} is not a whole non-negative number`;
+  }
+  return null;
+}
+
+export function summarize(inputRows, meta) {
+  // A ledger that is not well formed is unread, however it got into the row (a live read, a saved file, a hand-made one).
+  const rows = inputRows.map((r) => {
+    const fault = r.ledger === null || r.ledger === undefined ? null : ledgerFault(r.ledger);
+    return fault === null ? r : { ...r, ledger: null, ledgerInvalid: fault };
+  });
   const golden = meta.golden;
   if (!(golden instanceof Map) || golden.size === 0) throw new Error('summarize needs the golden set (a non-empty Map of name to source and reference)');
   for (const [name, g] of golden) {
@@ -97,6 +124,7 @@ export function summarize(rows, meta) {
   const withheld = problems.length > 0;
   for (const r of rows) {
     if (typeof r.ledgerError === 'string') problems.push({ document: r.name, reason: 'ledger_read_failed', detail: r.ledgerError });
+    if (typeof r.ledgerInvalid === 'string') problems.push({ document: r.name, reason: 'ledger_invalid', detail: r.ledgerInvalid });
   }
   let total = emptyStats();
   let copy = emptyStats();
@@ -113,7 +141,7 @@ export function summarize(rows, meta) {
     ok: problems.length === 0,
     problems: problems.map((p) => ({ ...p, kind: QUALITY_REASONS.has(p.reason) ? 'quality' : 'run' })),
     measured_path: meta.path,
-    improvement_stage: improvementStage(rows, golden.size),
+    improvement_stage: improvementStage(rows, [...golden.keys()]),
     documents: golden.size,
     succeeded: good.length,
     failed: golden.size - good.length,
@@ -136,7 +164,7 @@ export function summarize(rows, meta) {
       sample_size: latencies.length,
       definition: meta.latencyDefinition,
     },
-    cost: costOf(rows, good.length, golden.size),
+    cost: costOf(rows, good.length, [...golden.keys()]),
     per_document: withheld ? [] : perDoc,
   };
 }
@@ -149,7 +177,11 @@ function stagesOf(row) {
   return row.ledger?.stages ?? [];
 }
 
-const unread = (rows, expected) => rows.length === 0 || rows.length < expected || rows.some((r) => r.ledger === null || r.ledger === undefined);
+// The ledger counts as read only when every golden document has a row of its own with a well-formed ledger.
+const unread = (rows, names) =>
+  rows.length === 0 ||
+  rows.some((r) => r.ledger === null || r.ledger === undefined) ||
+  names.some((n) => !rows.some((r) => r.name === n));
 
 /**
  * Which stages besides the engine made calls, read from the ledger rows. 'ran' needs a call of another stage. 'did not
@@ -169,7 +201,7 @@ function improvementStage(rows, expected) {
 }
 
 function costOf(rows, succeeded, expected) {
-  if (unread(rows, expected)) return { status: 'not measured', reason: 'no ledger was read' };
+  if (unread(rows, expected)) return { status: 'not measured', reason: 'the ledger was not read, or not for every golden document' };
   // A job with no ledger row at all made no engine call and no model call: every block came from the memo (the memo
   // is shared by all accounts, so a second run on the same stack is served from it), or this is not the database
   // the stack writes to. Either way its cost is not the cost of translating the document, so it is not averaged.

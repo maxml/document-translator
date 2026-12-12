@@ -156,6 +156,16 @@ describe('summarize', () => {
       expect(problemOf(s, 'b')?.detail).toMatch(/line/);
     });
 
+    it('fails a document whose untranslated lines were changed a little so they no longer equal the source lines (round 2)', () => {
+      const ref = REF.split('\n');
+      const src = SRC.split('\n');
+      const altered = [ref[0], `${src[1]}!`, `${src[2]}.`, ref[3]].join('\n');
+      const s = summarize(three(altered));
+      expect(problemOf(s, 'b')?.reason).toBe('incomplete');
+      expect(problemOf(s, 'b')?.detail).toMatch(/2 line/);
+      expect(s.quality.score).toBeNull();
+    });
+
     it('does not call a line left as in the source untranslated when the reference leaves it as it is', () => {
       const src = 'Install\nRun `npm install`.\n```\nnpm install\n```';
       const ref = 'Встановлення\nВиконайте `npm install`.\n```\nnpm install\n```';
@@ -256,6 +266,28 @@ describe('summarize', () => {
       expect(all.improvement_stage).toMatch(/^did not run/);
     });
 
+    it('does not accept a saved ledger whose numbers are not numbers: true is not an attempt, a missing cost is not 0 (round 2)', () => {
+      const bad = [
+        { stages: [{ stage: 'engine', attempts: true, costMicros: 0, unknownCostAttempts: 0, possiblyPaidAttempts: 0, possiblyPaidMicros: 0 }] },
+        { stages: [{ stage: 'engine', attempts: 3 }] },
+        { stages: [{ stage: 'engine', attempts: 3, costMicros: NaN, unknownCostAttempts: 0, possiblyPaidAttempts: 0, possiblyPaidMicros: 0 }] },
+        { stages: 'engine' },
+      ];
+      for (const ledger of bad) {
+        const s = summarize([row({ ledger })]);
+        expect(s.improvement_stage).toMatch(/^not measured/);
+        expect(s.cost.status).toBe('not measured');
+        expect(s.ok).toBe(false);
+        expect(s.problems.map((p) => p.reason)).toContain('ledger_invalid');
+      }
+    });
+
+    it('is "not measured" when the engine rows come from copies of one document and the golden documents have no rows of their own (round 2)', () => {
+      const golden = new Map(['a', 'b', 'c'].map((n) => [n, { source: 'xyz', reference: 'abc' }]));
+      const s = summarizeRaw([row({ ledger: engine(3) }), row({ ledger: engine(3) }), row({ ledger: engine(3) })], { ...meta, golden });
+      expect(s.improvement_stage).toMatch(/^not measured/);
+    });
+
     it('still says "ran" when another stage has calls', () => {
       const s = summarize([row({ ledger: { stages: [stage('engine', 0, 0, 1), stage('improve', 5)] } })]);
       expect(s.improvement_stage).toMatch(/^ran:/);
@@ -329,7 +361,7 @@ describe('the ledger query', () => {
 });
 
 // A fake stack: registers, accepts an upload, answers the status and the output. `mode` decides what the output is.
-async function fakeStack({ mode, brokenDocument, statusDelayMs = 0, hangStatus = false }) {
+async function fakeStack({ mode, brokenDocument, statusDelayMs = 0, hangStatus = false, hangCreate = false }) {
   const golden = join(root, 'tools/eval/golden');
   const names = new Map();
   const calls = [];
@@ -345,6 +377,8 @@ async function fakeStack({ mode, brokenDocument, statusDelayMs = 0, hangStatus =
         const name = /filename="([^"]+)"/.exec(Buffer.concat(chunks).toString('utf8'))[1];
         const id = `00000000-0000-0000-0000-${String(names.size + 1).padStart(12, '0')}`;
         names.set(id, name);
+        // The job exists, but the answer never comes: the client cannot know its id.
+        if (hangCreate) return;
         return json(202, { id });
       }
       const id = /\/jobs\/([0-9a-f-]{36})/.exec(req.url)?.[1];
@@ -537,6 +571,44 @@ describe('measure.mjs against a fake stack', () => {
     }
   });
 
+  it('names the documents and the ledger errors even when --expect fails first (round 2)', async () => {
+    const stack = await fakeStack({ mode: 'reference' });
+    try {
+      const result = await exec(['--target', 'api', '--api-url', stack.url, '--poll-ms', '1', '--ledger-url', 'postgres://127.0.0.1:1/none', '--expect', 'engine']);
+      expect(result.code).toBe(3);
+      expect(result.stderr).toMatch(/04-release-notes\.md: ledger_read_failed/);
+    } finally {
+      stack.close();
+    }
+  });
+
+  it('does not make up an empty ledger for a job whose creation was never answered: its cost is not measured (round 2)', async () => {
+    const stack = await fakeStack({ mode: 'reference', hangCreate: true });
+    const out = join(await mkdtemp(join(tmpdir(), 'measure-')), 'run');
+    try {
+      const result = await exec(['--target', 'api', '--api-url', stack.url, '--poll-ms', '1', '--timeout-s', '0.3', '--ledger-url', 'postgres://127.0.0.1:1/none', '--out', out]);
+      expect(result.code).toBe(1);
+      const saved = JSON.parse(await readFile(join(out, 'rows.json'), 'utf8'));
+      expect(saved.rows.every((r) => r.ledger === null && /creation .* unknown/.test(r.ledgerError))).toBe(true);
+      expect(result.stdout).toMatch(/cost per document:\s+not measured/);
+    } finally {
+      stack.close();
+    }
+  });
+
+  it('does not sleep past the deadline between polls (round 2)', async () => {
+    const stack = await fakeStack({ mode: 'reference', statusDelayMs: 0 });
+    try {
+      const started = Date.now();
+      const result = await exec(['--target', 'api', '--api-url', stack.url, '--poll-ms', '60000', '--timeout-s', '0.3']);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toMatch(/timed_out 7/);
+      expect(Date.now() - started).toBeLessThan(15000);
+    } finally {
+      stack.close();
+    }
+  });
+
   describe('--target engine against a fake engine', () => {
     // `answer(text)` returns what the fake engine puts in its 200 body, or null to never answer.
     async function fakeEngine(answer) {
@@ -581,7 +653,7 @@ describe('measure.mjs against a fake stack', () => {
         const started = Date.now();
         const result = await exec(['--target', 'engine', '--engine-url', engine.url, '--timeout-s', '0.3']);
         expect(result.code).toBe(1);
-        expect(result.stdout).toMatch(/succeeded 0, failed 7/);
+        expect(result.stdout).toMatch(/succeeded 0, failed 7: timed_out 7/);
         expect(Date.now() - started).toBeLessThan(20000);
       } finally {
         engine.close();

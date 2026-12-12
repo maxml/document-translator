@@ -135,7 +135,7 @@ async function measureEngine(items, args) {
     try {
       hypothesis = await translateMarkdownByLine(args['engine-url'], item.source, performance.now() + timeoutMs(args));
     } catch (error) {
-      state = `failed: ${error.message}`;
+      state = error instanceof DeadlineError ? 'timed_out' : `failed: ${error.message}`;
       hypothesis = '';
     }
     rows.push({ name: item.name, state, latencyMs: Math.round(performance.now() - started), hypothesis, reference: item.reference, source: item.source, jobId: null, ledger: null });
@@ -162,9 +162,9 @@ async function signIn(apiUrl) {
   const email = `measure-${randomBytes(6).toString('hex')}@example.com`;
   const password = randomBytes(18).toString('base64url');
   const json = { 'content-type': 'application/json' };
-  const registered = await fetch(new URL('/auth/register', apiUrl), { method: 'POST', headers: json, body: JSON.stringify({ email, password }) });
+  const registered = await fetch(new URL('/auth/register', apiUrl), { method: 'POST', headers: json, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(60000) });
   if (registered.status !== 201) throw new Error(`register answered ${registered.status}: ${await registered.text()}`);
-  const session = await fetch(new URL('/auth/session', apiUrl), { method: 'POST', headers: json, body: JSON.stringify({ email, password }) });
+  const session = await fetch(new URL('/auth/session', apiUrl), { method: 'POST', headers: json, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(60000) });
   if (session.status !== 200) throw new Error(`sign-in answered ${session.status}: ${await session.text()}`);
   return cookieOf(session);
 }
@@ -184,7 +184,11 @@ async function translateThroughApi(apiUrl, cookie, item, args, progress) {
   const timedOut = (lowConfidenceCount) => ({ id: progress.id, state: 'timed_out', latencyMs: Math.round(performance.now() - started), hypothesis: '', lowConfidenceCount });
   try {
     const { id } = await requestBy(deadline, url, { method: 'POST', headers: { cookie, 'idempotency-key': randomUUID() }, body: form }, async (created) => {
-      if (created.status !== 202) throw new Error(`create answered ${created.status}: ${await created.text()}`);
+      if (created.status !== 202) {
+        // An answer that refuses the job means no job exists, so there is nothing in the ledger to read.
+        progress.refused = true;
+        throw new Error(`create answered ${created.status}: ${await created.text()}`);
+      }
       return created.json();
     });
     progress.id = id;
@@ -192,7 +196,7 @@ async function translateThroughApi(apiUrl, cookie, item, args, progress) {
     let lowConfidenceCount;
     while (!TERMINAL.has(state)) {
       if (performance.now() > deadline) return timedOut(lowConfidenceCount);
-      await new Promise((r) => setTimeout(r, Number(args['poll-ms'] ?? 250)));
+      await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(args['poll-ms'] ?? 250), deadline - performance.now()))));
       const body = await requestBy(deadline, new URL(`/jobs/${id}`, apiUrl), { headers: { cookie } }, async (polled) => {
         if (polled.status !== 200) throw new Error(`status answered ${polled.status}`);
         return polled.json();
@@ -202,8 +206,7 @@ async function translateThroughApi(apiUrl, cookie, item, args, progress) {
     }
     const latencyMs = Math.round(performance.now() - started);
     if (state !== 'succeeded') return { id, state, latencyMs, hypothesis: '', lowConfidenceCount };
-    // The output is fetched in a window of its own: the latency is already measured, the deadline was for the job.
-    const hypothesis = await requestBy(performance.now() + timeoutMs(args), new URL(`/jobs/${id}/output`, apiUrl), { headers: { cookie } }, async (output) => {
+    const hypothesis = await requestBy(deadline, new URL(`/jobs/${id}/output`, apiUrl), { headers: { cookie } }, async (output) => {
       if (output.status !== 200) throw new Error(`output answered ${output.status}`);
       return output.text();
     });
@@ -247,7 +250,7 @@ async function measureApi(items, args) {
   for (const item of items) {
     // One document that errors out is a failed row, not the end of the run: the rows already measured are kept.
     const started = performance.now();
-    const progress = { id: null };
+    const progress = { id: null, refused: false };
     let result;
     try {
       result = await translateThroughApi(args['api-url'], cookie, item, args, progress);
@@ -259,7 +262,8 @@ async function measureApi(items, args) {
     let ledger = null;
     let ledgerError;
     if (ledgerConfigured(args)) {
-      if (result.id === null) ledger = { stages: [] };
+      if (result.id === null && progress.refused) ledger = { stages: [] };
+      else if (result.id === null) ledgerError = 'ledger not read: the creation of the job was never answered, so whether it exists and what it cost is unknown';
       else {
         try {
           ledger = await readLedger(args, result.id);
@@ -319,6 +323,9 @@ async function main() {
     await writeFile(join(args.out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   }
   console.log(formatSummary(summary));
+  // Every problem names its document, before any --expect gate can end the run: a failed expectation must not hide
+  // which documents failed or why.
+  for (const p of summary.problems) console.error(`${p.document}: ${p.reason}${p.detail === '' ? '' : ` (${p.detail})`}`);
   const ran = summary.improvement_stage.startsWith('ran');
   const observed = summary.improvement_stage.startsWith('not measured') ? null : ran;
   if (args.expect !== undefined && args.expect !== 'engine' && args.expect !== 'improved') {
@@ -339,9 +346,8 @@ async function main() {
     console.error(`expected the improvement stage, observed: ${summary.improvement_stage}`);
     process.exit(3);
   }
-  // Every problem names its document. Only a run whose problems are all about the output not being a whole translation
-  // exits 4; any other problem (a failed document, a missing row, a failed ledger read) exits 1.
-  for (const p of summary.problems) console.error(`${p.document}: ${p.reason}${p.detail === '' ? '' : ` (${p.detail})`}`);
+  // Only a run whose problems are all about the output not being a whole translation exits 4; any other problem (a
+  // failed document, a missing row, a failed ledger read) exits 1. The problems themselves were printed above.
   if (summary.problems.some((p) => p.kind !== 'quality')) process.exit(1);
   if (summary.problems.length > 0) process.exit(4);
 }
