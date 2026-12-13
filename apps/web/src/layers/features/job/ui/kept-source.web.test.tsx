@@ -1,9 +1,10 @@
 // C-1, web door. Goes to apps/web/src/layers/features/job/ui/kept-source.web.test.tsx
 // Property: a succeeded view with low_confidence_count > 0 names the count and says that those blocks stayed in the
 // source language, whatever low_confidence is; a job with nothing kept says nothing of the kind.
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { Text } from '@document-translator/ui';
 import { renderWithClient } from '@/test/utils';
 import { server } from '@/test/msw/server';
 import { API, jobStatus } from '@/test/msw/handlers';
@@ -79,6 +80,18 @@ describe('a finished PDF job lists which parts stayed in the source language', (
     expect(first).toBe(`${'a'.repeat(KEPT_SHOWN_CHARS)}... (shortened)`);
     expect(second).toBe('Cut by the service... (shortened)');
     expect(within(region).queryByText(/more parts? not listed/)).not.toBeInTheDocument();
+  });
+
+  it('marks a shortened part with the Text element of the interface package, not an element of its own', async () => {
+    answer(true, 1, { items: [{ text: 'Cut by the service', truncated: true }], omitted: 0 });
+    renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
+    const region = await screen.findByRole('region', { name: /stayed in the source language/ });
+    const [item] = within(region).getAllByRole('listitem');
+    const mark = within(item!).getByText('(shortened)');
+    const reference = render(<Text variant="muted" className="inline">{' (shortened)'}</Text>).container.firstElementChild!;
+    expect(mark.tagName).toBe(reference.tagName);
+    expect(mark.className).toBe(reference.className);
+    expect(item!.querySelector('span')).toBeNull();
   });
 
   it('shows no list for a job without one (a Markdown job)', async () => {

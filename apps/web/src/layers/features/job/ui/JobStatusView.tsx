@@ -84,7 +84,11 @@ function KeptList({ kept }: { kept: KeptStrings | null }) {
             return (
               <li key={at} className="break-words">
                 {cut ? `${points.slice(0, KEPT_SHOWN_CHARS).join('')}...` : item.text}
-                {cut ? <span className="text-fg-muted"> (shortened)</span> : null}
+                {cut ? (
+                  <Text variant="muted" className="inline">
+                    {' (shortened)'}
+                  </Text>
+                ) : null}
               </li>
             );
           })}

@@ -1,10 +1,13 @@
 import { runConformanceSuite } from '../../conformance';
+import { registry } from '../../index';
 import { adapter } from './index';
 import { fixture } from './test-support';
 
 describe('markdown adapter', () => {
   it('the Markdown adapter passes the conformance suite', () => {
-    // The suite registers its own describe blocks; run it from here so a failure names the adapter.
+    // The suite below registers its own describe blocks; this case pins that the registry serves this adapter, so the
+    // suite tests the adapter users get.
+    expect(registry.detect({ name: 'README.md', bytes: fixture('readme.md') })).toBe(adapter);
   });
 });
 
