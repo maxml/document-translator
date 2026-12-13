@@ -153,7 +153,7 @@ describe('MCP review round 1', () => {
       if (saved === undefined) delete process.env.MCP_INLINE_RESULT_BYTES; else process.env.MCP_INLINE_RESULT_BYTES = saved;
     }
   });
-  test('a download command never replaces a file and writes nothing on an HTTP refusal; an upload path is one literal argument', async () => {
+  test('a download command runs on curl 7.81, names its output file and writes nothing on an HTTP refusal; an upload path is one literal argument', async () => {
     const client = await connect();
     const upload = data(await call(client, 'translate_document', { target_language: 'de', source_language: 'en' }));
     expect(upload.command).toContain(`-F 'file=@"<PATH_TO_FILE>"'`);
@@ -164,8 +164,11 @@ describe('MCP review round 1', () => {
     try {
       const view = data(await call(client, 'get_translation', { job_id: started.job_id }));
       expect(view.command).toContain(' --fail ');
-      expect(view.command).toContain(' --no-clobber ');
+      // --no-clobber exists only from curl 7.83; the stock curl of Ubuntu 22.04 (7.81) refuses the whole command.
+      expect(view.command).not.toContain('--no-clobber');
+      expect(view.command).toMatch(/^curl -sS --fail -H "Authorization: Bearer \$DOCUMENT_TRANSLATOR_TOKEN" -o 'translated-uk\.md' '[^']+\/output'$/);
       expect(view.note).toMatch(/already exists/);
+      expect(view.note).toMatch(/replaces it/);
     } finally {
       if (saved === undefined) delete process.env.MCP_INLINE_RESULT_BYTES; else process.env.MCP_INLINE_RESULT_BYTES = saved;
     }

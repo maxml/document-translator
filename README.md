@@ -267,6 +267,7 @@ What can be tried today, with a Markdown file and a PDF file.
 - A process killed between the file write and the transaction that writes the job leaves one stored file with no row and no owner. Nothing removes it.
 - Files live on Docker volumes of one host with no replication and no backup.
 - Uploads are refused with `storage_full` (507) when the disk that holds the data volumes has less free space than `STORAGE_FREE_FLOOR_PERCENT` (default 10) or `STORAGE_FREE_FLOOR_BYTES` (default 1 GiB), while the stack still reports healthy, and the worker applies the same floor when it stores a result; for a local run on a nearly full disk, set a lower `STORAGE_FREE_FLOOR_PERCENT` in `.env` and recreate the `api` and `worker` services.
+- A job whose result cannot be stored because the disk is under that free floor ends `failed` with `unit_dead`, even when every unit is done; the cause, `storage_full`, is only in the worker log.
 - The Markdown reader covers a subset of CommonMark. Constructs outside the supported set stay in the document as literal text. It refuses files over 10 MiB, a NUL byte, invalid UTF-8 and block quotes nested deeper than 100.
 - The acceptance check knows a fixed list of unit symbols. A spurious word between kept digits, or a word added next to a kept number, passes. The length bounds are working values, not measured ones.
 - The engine is weak on some language pairs, and a garbage answer to a plain sentence with no numbers or addresses passes the checks.
