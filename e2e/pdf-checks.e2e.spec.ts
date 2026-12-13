@@ -370,4 +370,20 @@ describe('a placeholder of a reported string stands for a formula, never for Eng
   });
 });
 
+describe('a sentence of a listed string covers only that string, never another string that was not listed', () => {
+  it('a listed string answered in part does not cover the same sentence standing as another string that was not listed', () => {
+    // Two strings of the source. The first was answered in part: its first sentence stayed in English, its second was
+    // translated, and the product listed it. The second string is the same sentence on its own; it stayed wholly in
+    // English and the product did not list it. The only English occurrence of that sentence in the result is the
+    // second string's, so it is English the product left without saying so.
+    const sentence = 'Workers take 10 minutes per job on average.';
+    const first = `The queue is long. ${sentence}`;
+    const source = `Queue report\n${first}\nSummary\n${sentence}`;
+    const result = `Звіт про чергу\nThe queue is long. Працівники витрачають у середньому 10 хвилин на завдання.\nПідсумок\n${sentence}`;
+    expect(untranslatedSentences(source, result)).toEqual(['The queue is long.', sentence]);
+    expect(unreportedStayed(source, result, [first])).toEqual([sentence]);
+    expect(keptCoversStayed(source, result, [first])).toBe(false);
+  });
+});
+
 const MIN_SHARE = 0.97;
