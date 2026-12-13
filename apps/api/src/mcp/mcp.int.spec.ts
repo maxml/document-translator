@@ -110,10 +110,15 @@ describe('the MCP door, over HTTP, with the official client', () => {
     const jobId = sent.json.id as string;
     const result = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0xfe, 0x80, 0x81]);
     await s.intake.finish(jobId, result, 'translated-de.pdf', 'application/pdf');
+    // The run kept three strings in the source language and stored the list with the output.
+    await s.intake.keepStrings(jobId, { items: [{ text: 'Workers take 10 minutes per job on average.', truncated: false }], omitted: 2 });
     const done = await call(client, 'get_translation', { job_id: jobId });
     expect(done.content).toHaveLength(1);
     const view = data(done);
-    expect(view).toMatchObject({ state: 'succeeded', result: 'download', content_type: 'application/pdf' });
+    expect(view).toMatchObject({ state: 'succeeded', result: 'download', content_type: 'application/pdf', low_confidence_count: 3 });
+    // The answer names the kept string, read from the stored rows, and says how many more there are.
+    expect(view.kept_in_source_language).toContain('"Workers take 10 minutes per job on average." and 2 more.');
+    expect(view).not.toHaveProperty('kept_strings');
     expect(view.command).toContain(`${s.baseUrl}/jobs/${jobId}/output`);
     // The download the command makes returns the exact bytes.
     const downloaded = await s.http('GET', `/jobs/${jobId}/output`, { headers: { authorization: `Bearer ${aliceToken}` } });
