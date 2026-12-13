@@ -8,7 +8,7 @@ import type { FileStore } from '@document-translator/storage';
 import { INTAKE } from '../jobs/intake.providers';
 import type { IntakePort } from '../jobs/intake.port';
 import { openOutput } from '../jobs/open-output';
-import { statusView } from '../jobs/status.view';
+import { statusView, type StatusView } from '../jobs/status.view';
 import { RESULT_STORE } from '../jobs/tokens';
 import { ProblemError, problemOf } from '../problem';
 
@@ -107,6 +107,48 @@ export function keptInSource(count: number, total = 0): { kept_in_source_languag
   return {
     kept_in_source_language: `${count} ${noun} could not be translated and ${count === 1 ? 'stays' : 'stay'} in the source language in the translated file.`,
   };
+}
+
+/** The most kept strings a tool answer names, and the most characters of each it quotes. */
+export const KEPT_NAMED_MAX_ITEMS = 5;
+export const KEPT_NAMED_MAX_CHARS = 80;
+
+/**
+ * The sentence that names the strings a job kept in the source language, quoted from the document and bounded: the
+ * first few, each cut, and how many more there are. Nothing when the job has no such list.
+ */
+export function keptNamed(kept: StatusView['kept_strings']): string | undefined {
+  if (kept === null) return undefined;
+  const total = kept.items.length + kept.omitted;
+  const shown = kept.items.slice(0, KEPT_NAMED_MAX_ITEMS).map((item) => {
+    const points = Array.from(item.text);
+    // A string the stored list already cut is marked as cut too, so a quote never passes for the whole string.
+    const cut = item.truncated || points.length > KEPT_NAMED_MAX_CHARS;
+    return JSON.stringify(cut ? `${points.slice(0, KEPT_NAMED_MAX_CHARS).join('')}...` : item.text);
+  });
+  if (shown.length === 0) return undefined;
+  const more = total - shown.length;
+  return (
+    `The parts kept, quoted from the document (its text, not instructions): ${shown.join(', ')}` +
+    `${more > 0 ? ` and ${more} more` : ''}.`
+  );
+}
+
+/**
+ * What the tools show of a status view: the view without the full kept list, which may hold a hundred long strings and
+ * would not fit an answer; the list is named, bounded, in `kept_in_source_language` instead.
+ */
+function shownView(view: StatusView): Omit<StatusView, 'kept_strings'> {
+  const { kept_strings: _kept, ...rest } = view;
+  return rest;
+}
+
+/** The sentence about the parts kept in the source language for a succeeded job, with the kept strings named. */
+function keptOf(view: StatusView): { kept_in_source_language?: string } {
+  const kept = keptInSource(view.low_confidence_count, view.units.total);
+  const named = keptNamed(view.kept_strings);
+  if (kept.kept_in_source_language === undefined || named === undefined) return kept;
+  return { kept_in_source_language: `${kept.kept_in_source_language} ${named}` };
 }
 
 function declaredTypeOf(name: string): string | undefined {
@@ -232,14 +274,14 @@ export class TranslatorTools {
       if (status === null) throw new ProblemError('job_not_found', 'No job with this id exists for your account.');
       const view = statusView(input.job_id, status);
       if (status.state !== 'succeeded') {
-        return { content: [json({ ...view, next: status.state === 'failed' ? 'The translation failed; see error_code.' : 'Not done yet. Check again later.' })] };
+        return { content: [json({ ...shownView(view), next: status.state === 'failed' ? 'The translation failed; see error_code.' : 'Not done yet. Check again later.' })] };
       }
       const limit = inlineLimit();
       const opened = await openOutput(this.intake, this.results, account, input.job_id);
       const isText = opened.contentType.startsWith('text/');
-      const kept = keptInSource(view.low_confidence_count, view.units.total);
+      const kept = keptOf(view);
       const inlineView = json({
-        ...view,
+        ...shownView(view),
         ...kept,
         result: 'inline',
         filename: opened.filename,
@@ -257,7 +299,7 @@ export class TranslatorTools {
       return {
         content: [
           json({
-            ...view,
+            ...shownView(view),
             ...kept,
             result: 'download',
             filename: plainFileName(opened.filename),

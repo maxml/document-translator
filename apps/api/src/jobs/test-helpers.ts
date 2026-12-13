@@ -69,6 +69,12 @@ export class FakeIntake implements IntakePort {
     await this.fixture.moveJob(jobId, 'succeeded');
   }
 
+  /** The worker's part of a PDF job: the document row with the strings its run kept in the source language, and their count. */
+  async keepStrings(jobId: string, kept: { items: Array<{ text: string; truncated: boolean }>; omitted: number }): Promise<void> {
+    await this.db.$executeRaw`INSERT INTO documents (job_id, kept_source) VALUES (${jobId}::uuid, ${JSON.stringify(kept)}::jsonb)`;
+    await this.db.$executeRaw`UPDATE jobs SET low_confidence_count = ${kept.items.length + kept.omitted} WHERE id = ${jobId}::uuid`;
+  }
+
   async getOutput(account: IntakeAccount, jobId: string, as?: string): Promise<OutputDescriptor | IntakeRefusal> {
     const job = this.jobs.get(jobId);
     if (job === undefined || job.accountId !== account.accountId || job.outputKey === undefined) {

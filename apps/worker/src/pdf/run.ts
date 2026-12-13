@@ -5,6 +5,7 @@ import { newStorageKey, storageKey } from '@document-translator/storage';
 import type { TranslateDeps } from '@document-translator/translate';
 import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
+import { keptReport } from './kept';
 import { logPdfRun, runIdOf } from './log';
 import { newRun, runRegistry } from './registry';
 import { judgePdfRun } from './verdict';
@@ -173,12 +174,16 @@ export async function handlePdfRun(
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
       try {
-        // Text that stayed in the source language is surfaced, as on the Markdown path.
+        // Text that stayed in the source language is surfaced, as on the Markdown path: the count, and which parts they
+        // are (their source text, shown only to the job's owner through the status), both from one report of the verdict.
         // The total is stored beside the count it belongs to: the ledger knows no string that came from the memo or that
-        // never reached the bridge. The status of the finished job reads it from here.
-        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: verdict.count, parts_total: verdict.total, parts_answered: verdict.answered });
-        await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${documentId}::uuid`;
-        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${verdict.lowConfidence}, low_confidence_count = ${verdict.count} WHERE id = ${jobId}::uuid`;
+        // never reached the bridge. The status of the finished job reads it from here. The event carries counts only:
+        // no document text goes into the events.
+        const report = keptReport(verdict.kept, verdict.count - verdict.kept.length);
+        const listed = JSON.stringify({ items: report.items, omitted: report.omitted });
+        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: report.count, parts_total: verdict.total, parts_answered: verdict.answered });
+        await tx.$executeRaw`UPDATE documents SET output_key = ${key.value}, kept_source = ${listed}::jsonb WHERE id = ${documentId}::uuid`;
+        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${verdict.lowConfidence}, low_confidence_count = ${report.count} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
         await deps.queue.complete(tx, held);
