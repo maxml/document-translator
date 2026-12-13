@@ -93,6 +93,20 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     expect(out.headers.get('content-disposition')).toBe('attachment; filename="README.uk.md"; filename*=UTF-8\'\'README.uk.md');
   });
 
+  test('the status shows the owner which strings were kept in the source language, with their text, and shows another account nothing', async () => {
+    const { jobId } = await newJob(alice);
+    const before = await s.http('GET', `/jobs/${jobId}`, { cookie: alice.cookie });
+    expect(before.json.kept_strings).toBeNull();
+    const kept = { items: [{ text: 'Workers take 10 minutes per job on average.', truncated: false }], omitted: 1 };
+    await s.intake.keepStrings(jobId, kept);
+    const mine = await s.http('GET', `/jobs/${jobId}`, { cookie: alice.cookie });
+    expect(mine.status).toBe(200);
+    expect(mine.json).toMatchObject({ low_confidence_count: 2, kept_strings: kept });
+    const theirs = await s.http('GET', `/jobs/${jobId}`, { cookie: bob.cookie });
+    expect(theirs.status).toBe(404);
+    expect(theirs.text).not.toContain('Workers take');
+  });
+
   test('listing and cancelling are not routes of this delivery', async () => {
     const mine = await newJob(alice);
     expect((await s.http('GET', '/jobs?limit=5', { cookie: alice.cookie })).status).toBe(404);

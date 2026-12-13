@@ -14,10 +14,13 @@ const LINE_SHARE = 0.5;
  * `count` and `total` count the same thing, parts of the document with one outcome: a string the engine asked for is one
  * part, a paragraph that never reached the bridge is one, and a string of which some sentences were translated and some
  * kept is two, one of them kept. So count <= total, and they are equal exactly when nothing was translated.
+ * `kept` is the source text of each kept part that has one (a string as the engine asked for it, a paragraph as its lines
+ * stand in the output); `count` is taken from it: `kept.length`, plus one for a part with no text to show (a run nobody
+ * measured, or a document with nothing the engine would ask for). The count and the list cannot diverge.
  */
 export type PdfVerdict =
   | { result: false; reason: string }
-  | { result: true; lowConfidence: boolean; count: number; total: number; answered: number };
+  | { result: true; lowConfidence: boolean; count: number; total: number; answered: number; kept: string[] };
 
 /** Adjacent word pairs; a single word is its own entry. */
 function pairsOf(words: readonly string[]): string[] {
@@ -58,7 +61,7 @@ export function judgePdfRun(
   if (run.asked.size === 0) {
     if (kept == null || missed.length > 0) return { result: false, reason: 'the engine asked the bridge for no string of a document with text' };
     // Nothing asked and nothing to ask (numbers, marks): not a translation either, so the document itself is the one part.
-    return { result: true, lowConfidence: true, count: 1, total: 1, answered: 0 };
+    return { result: true, lowConfidence: true, count: 1, total: 1, answered: 0, kept: [] };
   }
   // A string whose answer was not seen leaving the bridge is taken as the bridge reported it: refused, or translated.
   const strings = [...new Set([...run.asked, ...run.sent.keys()])].map((source) => ({
@@ -67,23 +70,30 @@ export function judgePdfRun(
   const { largelyUnchanged } = judgeUnchanged([...strings, ...missed.map((text) => ({ source: text, result: text }))]);
 
   // Parts that never went through the bridge; a run nobody measured has at least one it cannot speak for.
-  const unasked = missed.length + (kept == null ? 1 : 0);
-  let count = unasked;
+  const unnamed = kept == null ? 1 : 0;
+  const unasked = missed.length + unnamed;
   let total = unasked;
   let translated = false;
+  // The kept strings, in the order the engine asked for them, then the paragraphs that never reached the bridge.
+  let keptTexts: string[] = [];
+  const parts: string[] = [];
   for (const { source, result } of strings) {
     const refused = run.retained.has(source);
     if (!refused && wordsToTranslate(source).length === 0) continue; // numbers, marks, code: right as they are
     const unchanged = sameWords(source, result);
     total += refused && !unchanged ? 2 : 1;
-    if (refused || (largelyUnchanged && unchanged)) count += 1;
+    parts.push(source);
+    if (refused || (largelyUnchanged && unchanged)) keptTexts.push(source);
     if (!unchanged) translated = true;
   }
+  keptTexts.push(...missed);
   if (total === 0) total = strings.length;
-  if (count > 0 && !translated) count = total;
+  // Nothing translated: every part is kept (no string then has a translated rest, so the parts are the strings).
+  if (keptTexts.length + unnamed > 0 && !translated) keptTexts = [...parts, ...missed];
+  const count = keptTexts.length + unnamed;
   return {
     result: true,
     lowConfidence: kept == null || largelyUnchanged || count / total > lowConfidenceShare,
-    count, total, answered: total - unasked,
+    count, total, answered: total - unasked, kept: keptTexts,
   };
 }

@@ -1,9 +1,9 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Alert, Button, Panel, ProgressBar, Stack, Table, Text, TextLink } from '@document-translator/ui';
-import { downloadOutput, failureText, statusView, type JobStatus } from '@/layers/shared/api';
+import { downloadOutput, failureText, statusView, type JobStatus, type KeptStrings } from '@/layers/shared/api';
 import { paths, saveFile } from '@/layers/shared/lib';
 import { FailureAlert } from '@/layers/shared/ui';
 import { useJobPolling } from '../model/useJobPolling';
@@ -60,6 +60,41 @@ function Running({ status, slowAfterMs }: { status: JobStatus; slowAfterMs: numb
   );
 }
 
+/** The most kept parts the page lists, and the most characters of each it shows. */
+export const KEPT_SHOWN_ITEMS = 10;
+export const KEPT_SHOWN_CHARS = 200;
+
+/**
+ * Which parts stayed in the source language, quoted from the document: the first few, each cut and marked when long
+ * (or already cut by the service), and how many more there are. Nothing when the job has no such list.
+ */
+function KeptList({ kept }: { kept: KeptStrings | null }) {
+  const headingId = useId();
+  if (kept === null || kept.items.length === 0) return null;
+  const shown = kept.items.slice(0, KEPT_SHOWN_ITEMS);
+  const more = kept.items.length + kept.omitted - shown.length;
+  return (
+    <section aria-labelledby={headingId}>
+      <Stack>
+        <Text id={headingId}>Parts of the text that stayed in the source language:</Text>
+        <ul className="flex list-disc flex-col gap-1 pl-5">
+          {shown.map((item, at) => {
+            const points = Array.from(item.text);
+            const cut = item.truncated || points.length > KEPT_SHOWN_CHARS;
+            return (
+              <li key={at} className="break-words">
+                {cut ? `${points.slice(0, KEPT_SHOWN_CHARS).join('')}...` : item.text}
+                {cut ? <span className="text-fg-muted"> (shortened)</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+        {more > 0 ? <Text variant="muted">{`And ${more} more ${more === 1 ? 'part' : 'parts'} not listed here.`}</Text> : null}
+      </Stack>
+    </section>
+  );
+}
+
 function Succeeded({ id, status }: { id: string; status: JobStatus }) {
   const download = useMutation({
     mutationFn: async () => {
@@ -94,6 +129,7 @@ function Succeeded({ id, status }: { id: string; status: JobStatus }) {
           {view.keptNotice} Read the result before you rely on it.
         </Alert>
       ) : null}
+      {view.kept > 0 ? <KeptList kept={status.kept_strings} /> : null}
       {download.isError ? <FailureAlert error={download.error} /> : null}
       <Stack align="start">
         <Button

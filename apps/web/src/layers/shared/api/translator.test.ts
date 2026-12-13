@@ -94,6 +94,7 @@ describe('what a status says on a screen', () => {
     improved_blocks: 0,
     low_confidence: false,
     low_confidence_count: 0,
+    kept_strings: null,
     ...over,
   });
 

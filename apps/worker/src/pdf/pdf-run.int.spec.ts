@@ -399,6 +399,59 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect((await env.admin.query('SELECT low_confidence, low_confidence_count FROM jobs WHERE id = $1', [jobId])).rows[0]).toEqual({ low_confidence: false, low_confidence_count: 1 });
   });
 
+  test('a PDF job records which strings it kept, with their source text, and the count is the length of that list; the log holds no text of them', async () => {
+    writeFileSync(modeFile, 'normal');
+    engineBehavior = 'echo';
+    const lines: string[] = [];
+    let jobId: string;
+    const spy = jest.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stdout.write);
+    try {
+      jobId = (await submit(pdf([['Listed one', 'Listed {v0} kept', 'Listed {v1} also kept']]))).jobId;
+      await runItem();
+    } finally {
+      spy.mockRestore();
+      engineBehavior = 'prefix';
+    }
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    const row = (await env.admin.query(
+      'SELECT j.low_confidence_count AS count, d.kept_source AS kept FROM jobs j JOIN documents d ON d.job_id = j.id WHERE j.id = $1', [jobId])).rows[0];
+    expect(row.kept.omitted).toBe(0);
+    expect(row.kept.items.map((item: { text: string }) => item.text).sort()).toEqual(['Listed {v0} kept', 'Listed {v1} also kept']);
+    expect(row.kept.items.every((item: { truncated: boolean }) => item.truncated === false)).toBe(true);
+    expect(row.count).toBe(row.kept.items.length + row.kept.omitted);
+    expect(await outputEvent(jobId)).toMatchObject({ kept_source: row.count });
+    expect(JSON.stringify(await outputEvent(jobId))).not.toContain('Listed');
+    expect(lines.join('')).not.toContain('Listed');
+  });
+
+  test('a kept string holding a NUL character does not fail the job at its last write: the job succeeds and lists it', async () => {
+    // A string of the PDF carries a 0x00 byte (a broken font map gives one). Without the list of kept strings the job
+    // succeeded: the source text of a kept string is stored nowhere. The list must not turn that into a failed write.
+    writeFileSync(modeFile, 'normal');
+    engineBehavior = 'echo';
+    let jobId: string;
+    try {
+      jobId = (await submit(pdf([['Nul\u0000byte {v0} kept']]))).jobId;
+      await runItem();
+    } finally {
+      engineBehavior = 'prefix';
+    }
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    const row = (await env.admin.query(
+      'SELECT j.low_confidence_count AS count, d.kept_source AS kept FROM jobs j JOIN documents d ON d.job_id = j.id WHERE j.id = $1', [jobId])).rows[0];
+    expect(row.count).toBe(1);
+    expect(row.kept.items.length + row.kept.omitted).toBe(row.count);
+  });
+
+  test('a translated string holding a NUL character is stored in the memo and the job succeeds', async () => {
+    // The other text column the PDF path writes from a string: the memo entry of an accepted translation.
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Translated nul\u0000byte string']]));
+    await runItem();
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    expect((await env.admin.query('SELECT low_confidence_count AS count FROM jobs WHERE id = $1', [jobId])).rows[0].count).toBe(0);
+  });
+
   test('a string the bridge could not answer stays counted on its run, also when another occurrence of the same text is answered later', async () => {
     writeFileSync(modeFile, 'normal');
     const { jobId } = await submit(pdf([['Counted']]));

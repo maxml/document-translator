@@ -11,6 +11,11 @@ export interface StatusView {
   improved_blocks: number;
   low_confidence: boolean;
   low_confidence_count: number;
+  /**
+   * The parts a PDF job kept in the source language (their source text) and how many are not listed (past the list's
+   * cap, or a kept part with no text to show); null for a job without such a list. `items.length + omitted` is `low_confidence_count` of a PDF job.
+   */
+  kept_strings: { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
   last_event: { seq: number; kind: string; state: string | null } | null;
   links: { self: string; output: string; improvements: string };
 }
@@ -43,6 +48,7 @@ export function statusView(id: string, status: IntakeStatus): StatusView {
     improved_blocks: status.improvedBlocks,
     low_confidence: status.lowConfidence,
     low_confidence_count: status.lowConfidenceCount,
+    kept_strings: status.keptStrings,
     last_event: status.lastEvent,
     links: { self: `/jobs/${id}`, output: `/jobs/${id}/output`, improvements: `/jobs/${id}/improvements` },
   };

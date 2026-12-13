@@ -213,6 +213,16 @@ export interface JobStatus {
   improved_blocks: number;
   low_confidence: boolean;
   low_confidence_count: number;
+  /**
+   * The parts a PDF job kept in the source language, with their source text (each at most 1000 characters, `truncated`
+   * when cut), and how many are not listed; null for a job without such a list (a Markdown job, or before the result).
+   */
+  kept_strings: KeptStrings | null;
+}
+
+export interface KeptStrings {
+  items: Array<{ text: string; truncated: boolean }>;
+  omitted: number;
 }
 
 export const TERMINAL_STATES = ['succeeded', 'failed', 'cancelled'] as const;

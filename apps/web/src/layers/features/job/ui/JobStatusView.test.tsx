@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -262,6 +262,7 @@ describe('the result', () => {
     improved_blocks: 3,
     low_confidence: true,
     low_confidence_count: 2,
+    kept_strings: { items: [{ text: 'Table 3: throughput per worker', truncated: false }], omitted: 1 },
   });
 
   it('shows the language and whether it was given or detected, the improved blocks and the low confidence warning', async () => {
@@ -271,6 +272,10 @@ describe('the result', () => {
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('The translation has low confidence')).toBeInTheDocument();
     expect(screen.getByText(/2 parts of the text could not be translated and stay in the source language/)).toBeInTheDocument();
+    // Beside the note, which parts those are: the listed one with its text, and the one not listed.
+    const kept = screen.getByRole('region', { name: 'Parts of the text that stayed in the source language:' });
+    expect(within(kept).getByRole('listitem')).toHaveTextContent('Table 3: throughput per worker');
+    expect(within(kept).getByText('And 1 more part not listed here.')).toBeInTheDocument();
     // A code helps next to an error only: neither the success nor the warning prints one.
     expect(screen.queryByText('succeeded')).not.toBeInTheDocument();
     expect(screen.queryByText('low_confidence')).not.toBeInTheDocument();

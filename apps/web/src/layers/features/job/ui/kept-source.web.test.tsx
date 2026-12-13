@@ -1,21 +1,26 @@
 // C-1, web door. Goes to apps/web/src/layers/features/job/ui/kept-source.web.test.tsx
 // Property: a succeeded view with low_confidence_count > 0 names the count and says that those blocks stayed in the
 // source language, whatever low_confidence is; a job with nothing kept says nothing of the kind.
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderWithClient } from '@/test/utils';
 import { server } from '@/test/msw/server';
 import { API, jobStatus } from '@/test/msw/handlers';
-import { JobStatusView } from './JobStatusView';
+import { JobStatusView, KEPT_SHOWN_CHARS, KEPT_SHOWN_ITEMS } from './JobStatusView';
 
 const ID = '0b1f8f0e-5f1a-4c52-9f3e-6a0d6f1d2c11';
 
-function answer(lowConfidence: boolean, count: number): void {
+type Kept = { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
+
+function answer(lowConfidence: boolean, count: number, keptStrings: Kept = null): void {
   server.use(
     http.get(`${API}/jobs/${ID}`, () =>
       HttpResponse.json(
-        jobStatus({ id: ID, state: 'succeeded', percent: 100, source_language: 'en', source_language_origin: 'user', low_confidence: lowConfidence, low_confidence_count: count }),
+        jobStatus({
+          id: ID, state: 'succeeded', percent: 100, source_language: 'en', source_language_origin: 'user',
+          low_confidence: lowConfidence, low_confidence_count: count, kept_strings: keptStrings,
+        }),
       ),
     ),
   );
@@ -47,5 +52,39 @@ describe('a finished job says how many blocks stayed in the source language', ()
     renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
     await screen.findByText('Your translation is ready');
     expect(withoutTable()).not.toMatch(SOURCE_LANGUAGE_NOTE);
+    expect(screen.queryByRole('region', { name: /stayed in the source language/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('a finished PDF job lists which parts stayed in the source language', () => {
+  const texts = Array.from({ length: KEPT_SHOWN_ITEMS + 2 }, (_v, i) => `Kept sentence number ${i}.`);
+
+  it('names the first parts beside the note, and says how many more there are', async () => {
+    answer(false, texts.length + 3, { items: texts.map((text) => ({ text, truncated: false })), omitted: 3 });
+    renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
+    const region = await screen.findByRole('region', { name: 'Parts of the text that stayed in the source language:' });
+    const listed = within(region).getAllByRole('listitem').map((item) => item.textContent);
+    expect(listed).toEqual(texts.slice(0, KEPT_SHOWN_ITEMS));
+    expect(within(region).getByText(`And ${texts.length + 3 - KEPT_SHOWN_ITEMS} more parts not listed here.`)).toBeInTheDocument();
+    // The note with the count stays.
+    expect(screen.getByText(new RegExp(`${texts.length + 3} parts of the text could not be translated`))).toBeInTheDocument();
+  });
+
+  it('cuts a long part and marks it, and marks a part the service already cut', async () => {
+    const long = `${'a'.repeat(KEPT_SHOWN_CHARS)}TAIL`;
+    answer(true, 2, { items: [{ text: long, truncated: false }, { text: 'Cut by the service', truncated: true }], omitted: 0 });
+    renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
+    const region = await screen.findByRole('region', { name: /stayed in the source language/ });
+    const [first, second] = within(region).getAllByRole('listitem').map((item) => item.textContent);
+    expect(first).toBe(`${'a'.repeat(KEPT_SHOWN_CHARS)}... (shortened)`);
+    expect(second).toBe('Cut by the service... (shortened)');
+    expect(within(region).queryByText(/more parts? not listed/)).not.toBeInTheDocument();
+  });
+
+  it('shows no list for a job without one (a Markdown job)', async () => {
+    answer(false, 2, null);
+    renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
+    await screen.findByText('Your translation is ready');
+    expect(screen.queryByRole('region', { name: /stayed in the source language/ })).not.toBeInTheDocument();
   });
 });
