@@ -197,27 +197,80 @@ const FORMULA_CHARACTER = String.raw`(?:\s|[^\p{L}\s]|(?<!\p{L})\p{L}(?!\p{L}))`
  * wherever the result holds it, as often as the result holds it; a placeholder in it (`{v1}`) matches the formula the
  * engine wrote in its place: at most `PLACEHOLDER_SPAN` characters, each a `FORMULA_CHARACTER`. A character is covered
  * at most once, however many reported strings hold it.
+ *
+ * A reported string that the result does not hold whole is a string of which the translator kept some sentences and
+ * translated the rest. Each whole sentence of it (three words or more, never a shorter fragment) covers the English it
+ * holds, matched the same way, but only as often as the reported strings that do not stand whole hold that sentence:
+ * a sentence of a listed string never excuses a further occurrence of the same English, and a sentence of a string
+ * that was not listed excuses nothing.
  */
 function keptPositions(translated: string, reported: readonly string[]): boolean[] {
   const result = bareWithPositions(translated);
   const bareAt = new Map<number, number>(result.at.map((original, index) => [original, index]));
   const covered = Array<boolean>(result.text.length).fill(false);
   const literal = (part: string): string => Array.from(part).map((character) => character.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&')).join(String.raw`\s*`);
-  for (const item of new Set(reported)) {
+  const patternOf = (text: string): RegExp | null => {
     // The engine writes a formula back around its placeholder: the signs next to a placeholder ("{v1}/" for "W = L / l")
     // are part of the hole, so only letters and digits of the reported text have to stand as reported.
-    const parts = bare(item).split(/[^\p{L}\p{N}]*\{v\d+\}[^\p{L}\p{N}]*/u).filter((part) => part !== '');
-    if (parts.length === 0) continue;
+    const parts = bare(text).split(/[^\p{L}\p{N}]*\{v\d+\}[^\p{L}\p{N}]*/u).filter((part) => part !== '');
+    if (parts.length === 0) return null;
     const gap = String.raw`\s*${FORMULA_CHARACTER}{0,${PLACEHOLDER_SPAN}}?\s*`;
-    const pattern = new RegExp(parts.map(literal).join(gap), 'gu');
+    return new RegExp(parts.map(literal).join(gap), 'gu');
+  };
+  const positionsOf = (match: RegExpMatchArray): number[] => {
+    const out: number[] = [];
+    for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) {
+      const at = bareAt.get(i);
+      if (at !== undefined) out.push(at);
+    }
+    return out;
+  };
+  const standsWhole = new Set<string>();
+  for (const item of new Set(reported)) {
+    const pattern = patternOf(item);
+    if (pattern === null) continue;
     for (const match of translated.matchAll(pattern)) {
-      for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) {
-        const at = bareAt.get(i);
-        if (at !== undefined) covered[at] = true;
-      }
+      standsWhole.add(item);
+      for (const at of positionsOf(match)) covered[at] = true;
+    }
+  }
+  // The sentences of the listed strings that do not stand whole, each with how often those strings hold it.
+  const sentences = new Map<string, { text: string; times: number }>();
+  for (const item of reported) {
+    if (standsWhole.has(item)) continue;
+    for (const sentence of sentencesOf(item)) {
+      const key = bare(sentence);
+      const entry = sentences.get(key) ?? { text: sentence, times: 0 };
+      entry.times += 1;
+      sentences.set(key, entry);
+    }
+  }
+  for (const { text, times } of sentences.values()) {
+    const pattern = patternOf(text);
+    if (pattern === null) continue;
+    let left = times;
+    for (const match of translated.matchAll(pattern)) {
+      if (left === 0) break;
+      const positions = positionsOf(match);
+      // An occurrence a whole listed string already covers is that string's English, not one more of this sentence.
+      if (positions.every((at) => covered[at])) continue;
+      for (const at of positions) covered[at] = true;
+      left -= 1;
     }
   }
   return covered;
+}
+
+/**
+ * The whole sentences of a reported string, as the product stored it: a sentence ends at a full stop, a question or an
+ * exclamation mark followed by a capital (the stored text may have lost the space after it at a wrap, "n.In 95%").
+ * A piece of two words or fewer is not a sentence here.
+ */
+function sentencesOf(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s*(?=\p{Lu})/u)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.split(/\s+/).length > 2);
 }
 
 /**
