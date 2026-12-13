@@ -514,6 +514,19 @@ describe('the real provider client against a local server that answers like the 
     });
     expect(lines[0]).toMatchObject({ provider_message: null });
   });
+
+  // Hostile review: "Document text never reaches logs or stored notes", through the real step, the real record and the log line.
+  it.each([
+    ['a fragment shorter than 16 characters', `Invalid value near '${FLAGGED.slice(9, 24)}'`, FLAGGED.slice(9, 24)],
+    ['the sentence with its case changed', `Invalid value: ${FLAGGED.toUpperCase()}`, FLAGGED.toUpperCase()],
+  ])('keeps no provider message that carries document text: %s', async (_name, message, leaked) => {
+    expect(FLAGGED.toLowerCase()).toContain(leaked.toLowerCase());
+    answer = () => refuse(message);
+    const lines: Array<Record<string, unknown>> = [];
+    const jobId = await runWith({ provider: provider(), log: (line) => lines.push(line) });
+    expect(lines).toHaveLength(1);
+    expect(JSON.stringify([lines, await improvementOf(jobId)])).not.toContain(leaked);
+  });
 });
 
 describe('an accepted edit', () => {
