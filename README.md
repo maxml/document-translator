@@ -227,7 +227,14 @@ pnpm install --frozen-lockfile                   # Node.js 24 (.nvmrc names 24.1
 pnpm build                                       # compiles every project
 pnpm typecheck                                   # types of every project
 pnpm test                                        # tests of every project; db, intake, ledger, llm, memo, queue and translate start a throwaway PostgreSQL 16 container, so Docker must run
-pnpm nx run api:test:integration                 # API integration tests (throwaway PostgreSQL 16)
+pnpm nx run api:test:integration                 # API integration tests, *.integration.* and *.int.spec.ts (throwaway PostgreSQL 16, Docker must run); pnpm test leaves them out
+pnpm nx run worker:test:integration              # worker integration tests: real child processes on a throwaway PostgreSQL 16 (Docker)
+pnpm nx run @document-translator/auth:test:int   # auth integration tests (throwaway PostgreSQL 16, Docker)
+pnpm nx run @document-translator/plans:test:int  # plan limit integration tests (throwaway PostgreSQL 16, Docker)
+pnpm nx run @document-translator/document-model:test:int # the stored document reader (throwaway PostgreSQL 16, Docker)
+pnpm nx run @document-translator/storage:test:int # storage integration tests
+pnpm nx run testing:test:integration             # the test kit against real containers (Docker)
+pnpm nx run @document-translator/engine:test:integration # against the real engine image built from services/translate-engine; the first build downloads the language models
 pnpm nx test worker                              # one project, no Docker
 pnpm test:tools                                  # tests of the repository tools, including the measurement command
 ```

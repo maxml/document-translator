@@ -68,7 +68,10 @@ describe('format registry', () => {
 
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const generated = require(join(root, 'packages/formats/src/index.ts')) as typeof import('./index');
-      expect(generated.acceptedFormats()).toEqual(['markdown', 'upper']);
+      // the formats the package ships (Markdown and PDF), plus the one new directory
+      expect(acceptedFormats()).toEqual(expect.arrayContaining(['markdown', 'pdf']));
+      expect(acceptedFormats()).not.toContain('upper');
+      expect(generated.acceptedFormats()).toEqual([...acceptedFormats(), 'upper'].sort());
       const input = { name: 'a.upper', bytes: Buffer.from('HELLO\nWORLD\n') };
       expect(generated.registry.detect(input)?.id).toBe('upper');
       const document = generated.readDocument(input);

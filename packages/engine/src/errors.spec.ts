@@ -19,6 +19,9 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   throw new Error('Expected promise to reject');
 }
 
+// Above the 20 s test timeout of jest.config.js: a deadline this long cannot fire before the test itself ends.
+const NO_DEADLINE_IN_TEST_MS = 60_000;
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -74,7 +77,10 @@ describe('each engine failure maps to one class and only unavailable is retried 
     ['hung socket', { hang: true }, 'engine_timeout', 1],
   ])('%s', async (_name, reply, expectedCode, expectedRequests) => {
     stub.on('POST /translate', reply as never);
-    const adapter = createEngineAdapter({ baseUrl: stub.url, ...args });
+    // Only the hung socket is about the deadline. Every other case gets a deadline longer than the test timeout, so
+    // its class depends on the engine's answer alone and never on how fast a loaded machine gets through two attempts.
+    const timeoutMs = 'hang' in reply ? args.timeoutMs : NO_DEADLINE_IN_TEST_MS;
+    const adapter = createEngineAdapter({ baseUrl: stub.url, ...args, timeoutMs });
     const error = await rejection(adapter.translate(input, new AbortController().signal));
     expect(error).toBeInstanceOf(EngineError);
     expect((error as EngineError).code).toBe(expectedCode);
