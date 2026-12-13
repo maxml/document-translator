@@ -39,6 +39,7 @@ export interface JobFixture {
   improved_blocks?: number;
   low_confidence?: boolean;
   low_confidence_count?: number;
+  kept_strings?: { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
 }
 
 export function jobStatus(fixture: JobFixture) {
@@ -53,6 +54,7 @@ export function jobStatus(fixture: JobFixture) {
     improved_blocks: fixture.improved_blocks ?? 0,
     low_confidence: fixture.low_confidence ?? false,
     low_confidence_count: fixture.low_confidence_count ?? 0,
+    kept_strings: fixture.kept_strings ?? null,
     last_event: null,
     links: { self: `/jobs/${fixture.id}`, output: `/jobs/${fixture.id}/output`, improvements: `/jobs/${fixture.id}/improvements` },
   };
