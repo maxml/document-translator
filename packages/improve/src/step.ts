@@ -36,13 +36,17 @@ const INSTRUCTIONS = [
   'If the machine translation is already right, make no edit. Answer "done" when finished.',
 ].join(' ');
 
-/** The note of a gateway failure: the reason first, then what the provider said when it answered (`status=400 code=model_not_found`). */
+/**
+ * The note of a gateway failure: the reason first, then what the provider said when it answered
+ * (`status=400 code=model_not_found`), and last its message about a refused parameter, quoted, when the gateway kept one.
+ */
 export function noteOf(failure: string, detail: ProviderFailureDetail | null): string {
   if (detail === null) return failure;
   const parts = [`status=${detail.status}`];
   if (detail.code !== undefined) parts.push(`code=${detail.code}`);
   if (detail.type !== undefined) parts.push(`type=${detail.type}`);
   if (detail.param !== undefined) parts.push(`param=${detail.param}`);
+  if (detail.message !== undefined) parts.push(`message=${JSON.stringify(detail.message)}`);
   return `${failure} ${parts.join(' ')}`;
 }
 
@@ -204,11 +208,12 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
     }
     const note = state.failure === null ? 'no_accepted_edit' : noteOf(state.failure, state.detail);
     if (state.failure !== null && state.detail !== null) {
-      // Ids, codes and numbers only: the line an operator reads when the record is not at hand.
+      // Ids, codes, numbers and the kept provider message: the line an operator reads when the record is not at hand.
       options.log?.({
         time: new Date().toISOString(), event: 'improve_provider_failure', job_id: input.jobId, subject_id: input.unitId,
         failure: state.failure, provider_status: state.detail.status, provider_code: state.detail.code ?? null,
-        provider_type: state.detail.type ?? null, provider_param: state.detail.param ?? null, note,
+        provider_type: state.detail.type ?? null, provider_param: state.detail.param ?? null,
+        provider_message: state.detail.message ?? null, note,
       });
     }
     return result(input, reason, {

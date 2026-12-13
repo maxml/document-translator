@@ -21,9 +21,10 @@ export type ProviderAnswer =
 export interface ModelProvider { complete(request: ProviderRequest, options: ProviderOptions): Promise<ProviderAnswer> }
 /**
  * What the provider said about a refused request, in short strings only: the HTTP status and the error `code`, `type` and
- * `param` of its error object. Never the message (it can echo input text), never a header, never the key.
+ * `param` of its error object, and `message`: the first line of the provider's message about a refused parameter, at
+ * most 200 characters, only when it repeats nothing the request carried. Never a header, never the key.
  */
-export interface ProviderFailureDetail { status: number; code?: string; type?: string; param?: string }
+export interface ProviderFailureDetail { status: number; code?: string; type?: string; param?: string; message?: string }
 export type FailureCode = 'provider_unavailable' | 'provider_timeout' | 'provider_quota' | 'provider_invalid_request' | 'provider_refused';
 export type FencedWrite = <T>(held: unknown, fn: (tx: FencedTx) => Promise<T>, options: { rows: number }) => Promise<T>;
 export interface GatewayConfig { provider: ModelProvider | null; fencedWrite: FencedWrite; model: string; prices: Record<string, ModelPrice>; capMicros: number; timeoutMs: number; retries: number; backoffMs: number }

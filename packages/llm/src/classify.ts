@@ -7,19 +7,26 @@ function shortId(value: unknown): string | undefined {
   return typeof value === 'string' && SHORT_ID.test(value) ? value : undefined;
 }
 
-/** The HTTP status and the provider's error code, type and param, when the provider answered; never a message. */
+// One line of at most 200 characters; the provider adapter has already dropped any message that repeats the request.
+function oneLine(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\r\n]/.test(value) ? value : undefined;
+}
+
+/** The HTTP status and the provider's error code, type, param and kept message, when the provider answered. */
 export function detailOf(error: unknown): ProviderFailureDetail | undefined {
   const status = statusOf(error);
   if (status === null) return undefined;
-  const raw = error as { providerCode?: unknown; providerType?: unknown; providerParam?: unknown };
+  const raw = error as { providerCode?: unknown; providerType?: unknown; providerParam?: unknown; providerMessage?: unknown };
   const code = shortId(raw.providerCode);
   const type = shortId(raw.providerType);
   const param = shortId(raw.providerParam);
+  const message = oneLine(raw.providerMessage);
   return {
     status,
     ...(code === undefined ? {} : { code }),
     ...(type === undefined ? {} : { type }),
     ...(param === undefined ? {} : { param }),
+    ...(message === undefined ? {} : { message }),
   };
 }
 
