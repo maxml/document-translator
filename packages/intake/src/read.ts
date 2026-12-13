@@ -74,6 +74,8 @@ export async function readStatus(db: DbClient, accountId: string, jobId: string)
  */
 export async function readOutput(db: DbClient, resultStore: FileStore | undefined, accountId: string, jobId: string): Promise<JobOutput> {
   const job = await ownJob(db, accountId, jobId);
+  // A failed job never gets an output, so it is not told to wait for one.
+  if (job.state === 'failed') throw new IntakeError('job_failed', `The job failed with ${job.error_code ?? 'no error code'}.`);
   if (job.state !== 'succeeded') throw new IntakeError('output_not_ready');
   const documents = (await db.$queryRaw`SELECT output_key FROM documents WHERE job_id = ${job.job_id}::uuid`) as Array<{
     output_key: string | null;
