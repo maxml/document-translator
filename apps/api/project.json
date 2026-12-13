@@ -9,7 +9,8 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/api",
-        "command": "jest --config jest.integration.config.js"
+        "commands": ["jest --config jest.integration.config.js", "jest --config int/jest.config.js"],
+        "parallel": false
       },
       "cache": false
     }

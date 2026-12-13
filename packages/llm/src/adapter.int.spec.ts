@@ -9,12 +9,12 @@ const KEY = 'sk-test-KEYMARKER-91ab';
 type Mode = 'e500' | 'e429' | 'e400' | 'e400model' | 'drop' | 'stall';
 const STATUS: Record<string, number> = { e500: 500, e429: 429, e400: 400, e400model: 400 };
 const ERR_BODY = JSON.stringify({ error: { message: 'stub error', type: 'stub' } });
-// The message echoes a piece of the input on purpose: it must never reach a stored record or a log line.
+// The message echoes the text the request carried on purpose: it must never reach a stored record or a log line.
 const ECHO = 'ECHOED-INPUT-TEXT-77';
-const MODEL_ERR_BODY = JSON.stringify({
-  error: { message: `The model does not exist: ${ECHO}`, type: 'invalid_request_error', param: 'model', code: 'model_not_found' },
+const modelErrBody = (sent: string): string => JSON.stringify({
+  error: { message: `The model does not exist: ${sent}`, type: 'invalid_request_error', param: 'model', code: 'model_not_found' },
 });
-const REQ = { model: 'test-model', prompt: 'hello', maxOutputTokens: 16 };
+const REQ = { model: 'test-model', prompt: `hello ${ECHO}`, maxOutputTokens: 16 };
 
 let mode: Mode = 'e500';
 let hits = 0;
@@ -35,7 +35,7 @@ const server = http.createServer((req, res) => {
     if (mode === 'drop') { req.socket.destroy(); return; }
     if (mode === 'stall') { req.socket.on('close', () => { closed += 1; }); return; }
     res.writeHead(STATUS[mode], { 'content-type': 'application/json' });
-    res.end(mode === 'e400model' ? MODEL_ERR_BODY : ERR_BODY);
+    res.end(mode === 'e400model' ? modelErrBody(String(body?.messages?.[0]?.content ?? '')) : ERR_BODY);
   });
 });
 
@@ -86,9 +86,10 @@ describe('llm adapter against a stub server', () => {
     }
   });
 
-  it('a 400 keeps the status and the provider error code, type and param on the error, and never its message', async () => {
+  it('a 400 keeps the status and the provider error code, type and param on the error, and never a message that echoes the input', async () => {
     reset('e400model');
     const err = await fail(call());
+    expect(seen[0]!.body.messages[0].content).toContain(ECHO);
     expect(err).toMatchObject({ status: 400, providerCode: 'model_not_found', providerType: 'invalid_request_error', providerParam: 'model' });
     expect(Object.keys(err).sort()).toEqual(['providerCode', 'providerParam', 'providerType', 'status']);
     expect(JSON.stringify([err.message, Object.values(err)])).not.toContain(ECHO);
@@ -102,7 +103,8 @@ describe('llm adapter against a stub server', () => {
       detail: { status: 400, code: 'model_not_found', type: 'invalid_request_error', param: 'model' },
     });
     const text = JSON.stringify([bad.result, await ledgerRows(env, bad.jobId)]);
-    expect(text).not.toContain(ECHO);
+    expect(seen[0]!.body.messages[0].content).toContain(PROMPT_MARKER);
+    expect(text).not.toContain(PROMPT_MARKER);
     expect(text).not.toContain(KEY);
   });
 
