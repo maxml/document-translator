@@ -15,6 +15,7 @@ const SUCCEEDED: IntakeStatus = {
   improvedBlocks: 0,
   lowConfidence: false,
   lowConfidenceCount: 0,
+  keptStrings: null,
   units: [],
   strings: { asked: 0, answered: 0 },
   lastEvent: null,
