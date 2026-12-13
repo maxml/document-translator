@@ -1,4 +1,6 @@
-import { createGateway, MODEL_PRICES } from '@document-translator/llm';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createGateway, createOpenAiProvider, MODEL_PRICES } from '@document-translator/llm';
 import { createFakeProvider } from '@document-translator/llm/testing';
 import type { FakeStep } from '@document-translator/llm/testing';
 import { handleUnit } from '@document-translator/translate';
@@ -438,6 +440,88 @@ describe('an optional stage that cannot do its work', () => {
     expect((await unitOf(jobId)).flag).toBe('kept_source');
     expect(await improvementOf(jobId)).toMatchObject({ outcome: 'skipped', note: 'turn_store_unavailable' });
   }, 40_000);
+});
+
+describe('the real provider client against a local server that answers like the provider', () => {
+  // The provider's rule for gpt-6-luna on chat completions: function tools only at reasoning effort none, and the
+  // effort is medium when the field is missing. The server refuses exactly as the provider did on the live run.
+  const REFUSAL = "Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.";
+  type Answer = (body: any) => { status: number; json: unknown };
+  const refuse = (message: string) => ({
+    status: 400, json: { error: { message, type: 'invalid_request_error', param: 'reasoning_effort', code: null } },
+  });
+  const likeProvider: Answer = (body) => (Array.isArray(body.tools) && body.reasoning_effort !== 'none'
+    ? refuse(REFUSAL)
+    : { status: 200, json: {
+      id: 'c', object: 'chat.completion', created: 0, model: body.model,
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'done', refusal: null } }],
+      usage: { prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 },
+    } });
+  let answer: Answer = likeProvider;
+  const seen: Array<{ method: string; path: string; body: any }> = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      seen.push({ method: req.method ?? '', path: req.url ?? '', body });
+      const { status, json } = answer(body);
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(json));
+    });
+  });
+  let baseUrl = '';
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  });
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  beforeEach(() => { seen.length = 0; answer = likeProvider; });
+  const provider = () => createOpenAiProvider({ apiKey: 'test', baseUrl }) as any;
+
+  it('sends chat completions with function tools at reasoning effort none, so the model answers', async () => {
+    const jobId = await runWith({ provider: provider() });
+    expect(seen).toHaveLength(1);
+    const { method, path, body } = seen[0]!;
+    expect([method, path]).toEqual(['POST', '/v1/chat/completions']);
+    expect(Object.keys(body).sort()).toEqual(['max_completion_tokens', 'messages', 'model', 'reasoning_effort', 'tools']);
+    expect(body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none', max_completion_tokens: 800 });
+    expect(body.tools.map((t: any) => t.function.name).sort()).toEqual(['check_translation', 'get_neighbours', 'lookup_term', 'propose_edit']);
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'kept_engine', note: 'no_accepted_edit', turns: 1 });
+  });
+
+  it('keeps the status, type and param of a refused parameter in the note and the log line, and none of the provider words', async () => {
+    answer = () => refuse(`${REFUSAL}\nA second line.`);
+    const lines: Array<Record<string, unknown>> = [];
+    const jobId = await runWith({ provider: provider(), log: (line) => lines.push(line) });
+    const note = 'provider_invalid_request status=400 type=invalid_request_error param=reasoning_effort';
+    expect(await improvementOf(jobId)).toMatchObject({ outcome: 'skipped', note });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ provider_param: 'reasoning_effort', note });
+    expect(Object.keys(lines[0]!).sort()).toEqual([
+      'event', 'failure', 'job_id', 'note', 'provider_code', 'provider_param', 'provider_status', 'provider_type', 'subject_id', 'time',
+    ]);
+    expect(JSON.stringify([lines, await improvementOf(jobId)])).not.toContain('Function tools');
+  });
+
+  // Hostile review: "Document text never reaches logs or stored notes", through the real step, the real record and the log line.
+  it.each([
+    ['a fragment shorter than 16 characters', `Invalid value near '${FLAGGED.slice(9, 24)}'`, FLAGGED.slice(9, 24)],
+    ['the sentence with its case changed', `Invalid value: ${FLAGGED.toUpperCase()}`, FLAGGED.toUpperCase()],
+  ])('keeps no provider message that carries document text: %s', async (_name, message, leaked) => {
+    expect(FLAGGED.toLowerCase()).toContain(leaked.toLowerCase());
+    answer = () => refuse(message);
+    const lines: Array<Record<string, unknown>> = [];
+    const jobId = await runWith({ provider: provider(), log: (line) => lines.push(line) });
+    expect(lines).toHaveLength(1);
+    // The record's engine_text holds the machine translation by design; the note and the log line must not carry document text.
+    const { note } = await improvementOf(jobId);
+    expect(note).toMatch(/^provider_invalid_request status=400/);
+    expect(JSON.stringify([lines, note])).not.toContain(leaked);
+  });
 });
 
 describe('an accepted edit', () => {
