@@ -24,5 +24,10 @@
   "dependencies": {
     "@document-translator/db": "workspace:^1.0.0",
     "@document-translator/ledger": "workspace:^1.0.0"
+  },
+  "devDependencies": {
+    "@swc/jest": "0.2.39",
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.2"
   }
 }

@@ -23,5 +23,10 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.js --maxWorkers=2"
+  },
+  "devDependencies": {
+    "@swc/jest": "0.2.39",
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.2"
   }
 }
