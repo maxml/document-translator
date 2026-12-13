@@ -9,9 +9,12 @@ const STORAGE_DIR = 'packages/storage';
 const STORAGE_PKG = '@nestjs/storage';
 const FS_MODULES = new Set(['fs', 'node:fs', 'fs/promises', 'node:fs/promises', 'fs-extra', 'graceful-fs']);
 const SKIP_PACKAGES = new Set(['packages/testing', 'packages/ui']);
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'testing', 'e2e', '__tests__']);
+// Test support (helpers, fixtures and their recorders) handles test files, not stored files.
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'testing', 'e2e', '__tests__', 'test', 'fixtures']);
 const SOURCE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
-const SKIP_FILE = /(\.spec\.ts|\.test\.ts)$|^test-helpers\.ts$/;
+const SKIP_FILE = /(\.spec\.ts|\.test\.ts)$|^test-helpers\.ts$|^test-support\.ts$/;
+// Architecture checks that read the repository's own source text, never a stored file. Named one by one.
+const SOURCE_TREE_CHECKS = new Set(['packages/plans/src/surface.ts']);
 const WORD = /[A-Za-z0-9_$]/;
 const REGEX_AFTER = new Set([
   'return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await',
@@ -259,7 +262,7 @@ export const checkStorageSurface = async (options: { root: string }): Promise<Su
     const text = await readTextFile(join(root, rel));
     if (text === null) continue;
     const specs = moduleSpecifiers(text);
-    if (rel !== DRIVER && specs.some((s) => FS_MODULES.has(s))) fail('fs_outside_driver', rel);
+    if (rel !== DRIVER && !SOURCE_TREE_CHECKS.has(rel) && specs.some((s) => FS_MODULES.has(s))) fail('fs_outside_driver', rel);
     if (!rel.startsWith(`${STORAGE_DIR}/src/`) && specs.some(isStorage)) fail('storage_package_outside', rel);
   }
 

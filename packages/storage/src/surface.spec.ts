@@ -56,9 +56,10 @@ const workspaceDirs = (group: string): string[] => {
     .map((e: any) => `${group}/${e.name}`)
     .sort();
 };
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'testing', 'e2e', '__tests__']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'testing', 'e2e', '__tests__', 'test', 'fixtures']);
 const SOURCE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
-const SKIP_FILE = /(\.spec\.ts|\.test\.ts)$|^test-helpers\.ts$/;
+const SKIP_FILE = /(\.spec\.ts|\.test\.ts)$|^test-helpers\.ts$|^test-support\.ts$/;
+const SOURCE_TREE_CHECKS = ['packages/plans/src/surface.ts'];
 const walkSources = (dir: string, rel: string): string[] => {
   const out: string[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -112,7 +113,9 @@ describe('file system calls for stored files exist in the driver module only and
       const read = (rel: string): string => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
       const scanned = realSources();
       expect(scanned).toContain(DRIVER);
-      const fsUsers = scanned.filter((rel) => rel !== DRIVER && /(from|require\()\s*['"](node:)?fs(\/promises)?['"]/.test(read(rel)));
+      const fsUsers = scanned.filter(
+        (rel) => rel !== DRIVER && !SOURCE_TREE_CHECKS.includes(rel) && /(from|require\()\s*['"](node:)?fs(\/promises)?['"]/.test(read(rel)),
+      );
       const storageUsers = scanned.filter((rel) => !rel.startsWith('packages/storage/src/') && /['"]@nestjs\/storage/.test(read(rel)));
       expect(fsUsers).toEqual([]);
       expect(storageUsers).toEqual([]);
@@ -187,8 +190,28 @@ describe('file system calls for stored files exist in the driver module only and
       'packages/ui/src/raw-colors.ts',
       'packages/db/bin/migrate.mjs',
       'apps/api/prisma/migrate-deploy.cjs',
+      'apps/api/src/jobs/test/real-fixture.ts',
+      'apps/worker/src/runtime/test/src-resolve.cjs',
+      'packages/engine/src/fixtures/record.mjs',
+      'packages/formats/src/adapters/markdown/test-support.ts',
+      'packages/plans/src/surface.ts',
     ])('a file that is not scanned may use the file system: %s', async (rel) => {
       expect((await checkTree({ ...GOOD, [rel]: FS_IMPORT })).failures).toEqual([]);
+    });
+
+    test.each([
+      'apps/api/src/jobs/testing-mode.ts',
+      'apps/api/src/contest/x.ts',
+      'apps/api/src/jobs/test-run.ts',
+      'apps/worker/src/runtime/tests/x.ts',
+      'packages/engine/src/fixture.ts',
+      'packages/plans/src/limits.ts',
+      'packages/plans/src/checks/surface.ts',
+      'packages/formats/src/adapters/markdown/test-support.mts',
+    ])('a product file beside the skipped ones is scanned and fails: %s', async (rel) => {
+      const r = await checkTree({ ...GOOD, [rel]: FS_IMPORT });
+      expect(codes(r)).toEqual(['fs_outside_driver']);
+      expect(failedFiles(r)).toEqual([rel]);
     });
 
     test('tooling packages other than testing and ui are scanned', async () => {
