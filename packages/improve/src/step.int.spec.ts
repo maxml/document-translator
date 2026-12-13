@@ -493,26 +493,18 @@ describe('the real provider client against a local server that answers like the 
     expect(await improvementOf(jobId)).toMatchObject({ outcome: 'kept_engine', note: 'no_accepted_edit', turns: 1 });
   });
 
-  it('keeps the first line of the provider message about a refused parameter in the note and the log line', async () => {
-    answer = () => refuse(`${REFUSAL}\nA second line that is never kept.`);
+  it('keeps the status, type and param of a refused parameter in the note and the log line, and none of the provider words', async () => {
+    answer = () => refuse(`${REFUSAL}\nA second line.`);
     const lines: Array<Record<string, unknown>> = [];
     const jobId = await runWith({ provider: provider(), log: (line) => lines.push(line) });
-    const kept = REFUSAL.slice(0, 200);
-    const note = `provider_invalid_request status=400 type=invalid_request_error param=reasoning_effort message=${JSON.stringify(kept)}`;
+    const note = 'provider_invalid_request status=400 type=invalid_request_error param=reasoning_effort';
     expect(await improvementOf(jobId)).toMatchObject({ outcome: 'skipped', note });
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ provider_param: 'reasoning_effort', provider_message: kept, note });
-    expect(JSON.stringify([lines, await improvementOf(jobId)])).not.toContain('second line');
-  });
-
-  it('keeps no provider message that repeats document text', async () => {
-    answer = () => refuse(`Invalid value near: ${FLAGGED}`);
-    const lines: Array<Record<string, unknown>> = [];
-    const jobId = await runWith({ provider: provider(), log: (line) => lines.push(line) });
-    expect(await improvementOf(jobId)).toMatchObject({
-      outcome: 'skipped', note: 'provider_invalid_request status=400 type=invalid_request_error param=reasoning_effort',
-    });
-    expect(lines[0]).toMatchObject({ provider_message: null });
+    expect(lines[0]).toMatchObject({ provider_param: 'reasoning_effort', note });
+    expect(Object.keys(lines[0]!).sort()).toEqual([
+      'event', 'failure', 'job_id', 'note', 'provider_code', 'provider_param', 'provider_status', 'provider_type', 'subject_id', 'time',
+    ]);
+    expect(JSON.stringify([lines, await improvementOf(jobId)])).not.toContain('Function tools');
   });
 
   // Hostile review: "Document text never reaches logs or stored notes", through the real step, the real record and the log line.

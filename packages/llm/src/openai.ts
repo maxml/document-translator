@@ -28,7 +28,7 @@ export function createOpenAiProvider(options: { apiKey: string; baseUrl?: string
         } catch (error: unknown) {
           // A 200 whose body does not parse is an answer, not a transport failure: it is never retried.
           if (error instanceof SyntaxError) return undefined;
-          throw toProviderError(error, signal, body.messages);
+          throw toProviderError(error, signal);
         }
       })();
 
@@ -157,63 +157,22 @@ function usageOf(value: unknown): Partial<TokenUsage> | undefined {
   };
 }
 
-const MESSAGE_LIMIT = 200;
-// A run this long that also occurs in what was sent counts as an echo of the request.
-const ECHO_WINDOW = 16;
-const SECRET_LIKE = /sk-[A-Za-z0-9_*-]/;
-
-/** The texts of a request that can hold document content: everything but our own instructions. */
-function sentTexts(messages: ChatParam[]): string[] {
-  const texts: string[] = [];
-  for (const message of messages) {
-    if (message.role === 'system' || message.role === 'developer') continue;
-    if (typeof message.content === 'string') texts.push(message.content);
-    if (message.role === 'assistant') {
-      for (const call of message.tool_calls ?? []) if (call.type === 'function') texts.push(call.function.arguments);
-    }
-  }
-  return texts;
-}
-
-function echoes(text: string, sent: string[]): boolean {
-  for (const piece of sent) {
-    if (piece.length === 0) continue;
-    if (piece.length <= ECHO_WINDOW) {
-      if (text.includes(piece)) return true;
-      continue;
-    }
-    for (let start = 0; start + ECHO_WINDOW <= text.length; start += 1) {
-      if (piece.includes(text.slice(start, start + ECHO_WINDOW))) return true;
-    }
-  }
-  return false;
-}
-
 /**
- * The provider's own words about a refused request parameter, kept so that the next failure explains itself: only for
- * a 400 that names a parameter, only the first line, at most 200 characters, and never when any part of it repeats
- * what the request carried or looks like a key. Anything else gives no message.
+ * What of the provider's free text is kept: nothing. A message can carry document text in any form (a short fragment,
+ * another case, escaped, normalised differently), and no filter can tell, so only the status, code, type and param travel.
  */
-export function providerMessageOf(error: { status?: unknown; param?: unknown; error?: unknown }, messages: ChatParam[]): string | undefined {
-  if (error.status !== 400 || typeof error.param !== 'string' || error.param === '') return undefined;
-  const raw = (error.error as { message?: unknown } | null | undefined)?.message;
-  if (typeof raw !== 'string') return undefined;
-  const text = raw.split(/\r?\n/, 1)[0]!.trim().slice(0, MESSAGE_LIMIT);
-  if (text === '' || SECRET_LIKE.test(text) || echoes(text, sentTexts(messages))) return undefined;
-  return text;
+export function providerMessageOf(_error: unknown, _messages: unknown): undefined {
+  return undefined;
 }
 
-function toProviderError(error: unknown, signal: AbortSignal, messages: ChatParam[]): Error {
+function toProviderError(error: unknown, signal: AbortSignal): Error {
   if (error instanceof APIError && typeof error.status === 'number') {
-    // The status and the error object's code, type and param travel on, and the message only as providerMessageOf
-    // keeps it; the headers and the body never do.
-    const message = providerMessageOf(error, messages);
+    // The status and the error object's code, type and param travel on; the message, the headers and the body never do.
     return Object.assign(new Error('provider answered with status ' + error.status), {
       status: error.status,
       providerCode: error.code,
       providerType: error.type,
       providerParam: error.param,
-      ...(message === undefined ? {} : { providerMessage: message }),
     });
   }
 

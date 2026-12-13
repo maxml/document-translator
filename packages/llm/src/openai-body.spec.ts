@@ -1,3 +1,4 @@
+import { detailOf } from './classify';
 import { chatRequestBody, providerMessageOf } from './openai';
 
 const TOOL = { name: 'propose_edit', description: 'Proposes an edit.', parameters: { type: 'object', properties: {} } };
@@ -28,29 +29,21 @@ describe('the chat completions body', () => {
   });
 });
 
-describe('the provider message kept with a refused parameter', () => {
+describe('what of a provider refusal travels on', () => {
   const messages = chatRequestBody({ ...base, model: 'gpt-6-luna', tools: [TOOL] }).messages;
-  const err = (message: string, extra: Record<string, unknown> = {}) =>
-    ({ status: 400, param: 'reasoning_effort', error: { message }, ...extra });
 
-  it('is the first line of the message, at most 200 characters', () => {
-    expect(providerMessageOf(err(`${REFUSAL}\nsecond line`), messages)).toBe(REFUSAL.slice(0, 200));
-    expect(providerMessageOf(err('short one'), messages)).toBe('short one');
+  it('keeps none of the provider message, whatever it says', () => {
+    const err = { status: 400, param: 'reasoning_effort', error: { message: REFUSAL } };
+    expect(providerMessageOf(err, messages)).toBeUndefined();
   });
 
-  it('is dropped when it repeats any 16 characters of what the request carried, or a short sent text whole', () => {
-    expect(providerMessageOf(err(`Bad value near: ${SENTENCE.slice(5, 25)}`), messages)).toBeUndefined();
-    const short = chatRequestBody({ ...base, model: 'gpt-6-luna', messages: [{ role: 'user', content: 'Hi Bob' }] }).messages;
-    expect(providerMessageOf(err('Could not use Hi Bob here'), short)).toBeUndefined();
-    const called = chatRequestBody({ ...base, model: 'gpt-6-luna', messages: [
-      { role: 'assistant', content: null, toolCalls: [{ id: 'c1', name: 'propose_edit', arguments: '{"text":"Zebra crossing at noon"}' }] },
-    ] }).messages;
-    expect(providerMessageOf(err('Invalid: Zebra crossing at noon'), called)).toBeUndefined();
-  });
-
-  it('is dropped when it looks like it carries a key, when no parameter is named, or when the status is not 400', () => {
-    expect(providerMessageOf(err('Incorrect API key provided: sk-proj-****abcd'), messages)).toBeUndefined();
-    expect(providerMessageOf(err(REFUSAL, { param: null }), messages)).toBeUndefined();
-    expect(providerMessageOf(err(REFUSAL, { status: 401 }), messages)).toBeUndefined();
+  it('gives a detail with exactly status, code, type and param, even when the error carries a message', () => {
+    const error = Object.assign(new Error(`400 ${REFUSAL} ${SENTENCE}`), {
+      status: 400, providerCode: 'bad_value', providerType: 'invalid_request_error', providerParam: 'reasoning_effort',
+      providerMessage: SENTENCE, message: SENTENCE, error: { message: SENTENCE },
+    });
+    const detail = detailOf(error)!;
+    expect(Object.keys(detail).sort()).toEqual(['code', 'param', 'status', 'type']);
+    expect(JSON.stringify(detail)).not.toContain('REJECTME');
   });
 });
