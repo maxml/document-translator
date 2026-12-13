@@ -30,6 +30,7 @@ model Document {
   jobId         String   @unique(map: "documents_job_id_key") @map("job_id") @db.Uuid
   unitsComplete Boolean  @default(false) @map("units_complete")
   outputKey     String?  @map("output_key")
+  keptSource    Json?    @map("kept_source")
   meta          Json     @default("{}")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade, map: "documents_job_id_fkey")

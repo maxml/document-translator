@@ -2,7 +2,7 @@ import { statusView } from './status.view';
 import type { IntakeStatus } from './intake.port';
 
 const base: IntakeStatus = {
-  state: 'running', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, units: [],
+  state: 'running', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, keptStrings: null, units: [],
   strings: { asked: 0, answered: 0 }, lastEvent: null, sourceLanguage: 'en', sourceLanguageOrigin: 'user',
 };
 
@@ -14,6 +14,13 @@ describe('the status of a job without units (a PDF job)', () => {
 
   it('shows nothing before the engine has asked anything', () => {
     expect(statusView('j', base)).toMatchObject({ percent: null, units: { done: 0, dead: 0, total: 0 } });
+  });
+
+  it('shows which strings were kept in the source language, with their text, and how many past the cap are not listed', () => {
+    const keptStrings = { items: [{ text: 'Workers take 10 minutes per job on average.', truncated: false }], omitted: 2 };
+    const view = statusView('j', { ...base, state: 'succeeded', lowConfidenceCount: 3, keptStrings });
+    expect(view).toMatchObject({ low_confidence_count: 3, kept_strings: keptStrings });
+    expect(statusView('j', base).kept_strings).toBeNull();
   });
 
   it('shows 100 once it has succeeded', () => {
