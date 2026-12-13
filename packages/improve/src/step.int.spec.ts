@@ -525,7 +525,10 @@ describe('the real provider client against a local server that answers like the 
     const lines: Array<Record<string, unknown>> = [];
     const jobId = await runWith({ provider: provider(), log: (line) => lines.push(line) });
     expect(lines).toHaveLength(1);
-    expect(JSON.stringify([lines, await improvementOf(jobId)])).not.toContain(leaked);
+    // The record's engine_text holds the machine translation by design; the note and the log line must not carry document text.
+    const { note } = await improvementOf(jobId);
+    expect(note).toMatch(/^provider_invalid_request status=400/);
+    expect(JSON.stringify([lines, note])).not.toContain(leaked);
   });
 });
 
