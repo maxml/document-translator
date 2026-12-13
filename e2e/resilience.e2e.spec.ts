@@ -176,7 +176,16 @@ describe('a PDF killed in the middle of its translation', () => {
 
   const engineSettled = (id: string): number =>
     Number(sql(`select count(*) from ledger_events where job_id = '${id}' and stage = 'engine' and event = 'settled' and status = 'success'`));
-  const resultFiles = (): string[] => workerFiles(RESULTS).filter((file) => !file.startsWith('.nest-storage/'));
+  const resultFiles = (): string[] =>
+    workerFiles(RESULTS).filter((file) => !file.startsWith('.nest-storage/')).map((file) => file.split('/').pop() as string);
+  /**
+   * Objects of the result store that no document names. Other jobs of the stack (the preflight upload) may store their
+   * outputs while a case runs, so the check is against every output key, not against what this case added.
+   */
+  function orphanResults(): string[] {
+    const named = new Set(sql('select output_key from documents where output_key is not null').split('\n').filter((k) => k !== ''));
+    return resultFiles().filter((file) => !named.has(file));
+  }
 
   /** Engine requests since `from` (an index into the stand-in log): the total and how many asked a text already asked. */
   function requestsSince(from: number): { total: number; repeats: number; texts: string[] } {
@@ -268,11 +277,12 @@ describe('a PDF killed in the middle of its translation', () => {
     // Only the calls open at the kill may be asked again.
     expect(after.repeats).toBeLessThanOrEqual(Math.max(before - settled, 0));
     await expectValidPdf(id);
-    // Exactly one result: the job names one object, and it is the only object the result store gained.
+    // Exactly one result: the job names one object, the store gained it, and the store holds no object nobody names.
     const keys = sql(`select output_key from documents where job_id = '${id}' and output_key is not null`).split('\n').filter((k) => k !== '');
     expect(keys).toHaveLength(1);
     const gained = resultFiles().filter((file) => !resultsBefore.includes(file));
-    expect(gained.map((file) => file.split('/').pop())).toEqual(keys);
+    expect(gained).toContain(keys[0]);
+    expect(orphanResults()).toEqual([]);
     expectNothingLeft(id, label);
   }, FIRST_STRINGS_MS + PDF_FINISH_MS + 120000);
 
@@ -299,13 +309,13 @@ describe('a PDF killed in the middle of its translation', () => {
       expect(end.error_code).toBeNull();
       await expectValidPdf(id);
       expect(keys).toHaveLength(1);
-      expect(gained.map((file) => file.split('/').pop())).toEqual(keys);
+      expect(gained).toContain(keys[0]);
     } else {
       // A failure names a code the product documents, with a message and a next step, and leaves no output behind.
       expect(documented.has(String(end.error_code))).toBe(true);
       expect(keys).toEqual([]);
-      expect(gained).toEqual([]);
     }
+    expect(orphanResults()).toEqual([]);
     expectNothingLeft(id, label);
   }, FIRST_STRINGS_MS + PDF_FINISH_MS + 120000);
 });
