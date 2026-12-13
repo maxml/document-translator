@@ -137,7 +137,7 @@ until curl -s -b jar.txt $API/jobs/$JOB | tee /dev/stderr | grep -Eq '"state":"(
 curl -s -b jar.txt -o translated-uk.md $API/jobs/$JOB/output
 ```
 
-The status shows the state, `percent`, the unit counts, the source language and who named it, `error_code`, and how many blocks were kept as source (`low_confidence_count`). The download name is `translated-<target>.md`. A request needs an `Idempotency-Key` header; the same key with the same request returns the same job, and with a different request is refused with `idempotency_conflict` (409). Errors are `application/problem+json` with `code`, `title`, `status`, `detail`, `message` and `next_step`. Another account's job and a job that does not exist both answer 404.
+The status shows the state, `percent`, the unit counts, the source language and who named it, `error_code`, and how many blocks were kept as source (`low_confidence_count`). For a PDF job, `kept_strings` lists which parts stayed in the source language, with their text (`{items: [{text, truncated}], omitted}`, at most 100 items; null for a Markdown job), and the MCP tool `get_translation` names the first five of them. The download name is `translated-<target>.md`. A request needs an `Idempotency-Key` header; the same key with the same request returns the same job, and with a different request is refused with `idempotency_conflict` (409). Errors are `application/problem+json` with `code`, `title`, `status`, `detail`, `message` and `next_step`. Another account's job and a job that does not exist both answer 404.
 
 ## Translate a PDF
 
