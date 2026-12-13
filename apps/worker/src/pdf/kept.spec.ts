@@ -23,6 +23,14 @@ describe('the report of the strings a PDF run kept in the source language', () =
     expect(keptReport([], 1)).toEqual({ count: 1, items: [], omitted: 1 });
   });
 
+  it('lists only text a jsonb value can hold: a NUL character and a lone surrogate become U+FFFD, the count stays', () => {
+    const report = keptReport(['Nul\u0000byte {v0} kept', 'Lone \uD800 high', 'Lone \uDC00 low', 'Pair \u{1D400} kept']);
+    expect(report.items.map((item) => item.text)).toEqual(['Nul�byte {v0} kept', 'Lone � high', 'Lone � low', 'Pair \u{1D400} kept']);
+    expect(report.count).toBe(4);
+    // What the final write sends: JSON with no escape that Postgres jsonb refuses.
+    expect(JSON.stringify({ items: report.items, omitted: report.omitted })).not.toMatch(/\\u0000|\\ud[89a-f][0-9a-f]{2}/i);
+  });
+
   it('cuts a string longer than the cap at a whole character and marks it, and leaves a string at the cap whole', () => {
     const atCap = 'a'.repeat(KEPT_TEXT_MAX_CHARS);
     // A letter outside the basic plane is two UTF-16 units: the cut counts characters, never splits one.
