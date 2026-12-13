@@ -647,11 +647,11 @@ The rule for this section: a number is written here only when the command that p
 
 ### Cost per document
 
-Not measured. The measurement command reads the cost of each job from the ledger, but no run through the stack has been made, so there is no figure for model calls, tokens or the share of blocks served from the memo, and no figure for a reference document. The command, what it reads and what the one run so far covered are under "Measurement harness" below. Which stage dominates the cost is not known from a run: the engine runs locally and each engine call is written to the ledger, and the model stage, when it is part of a run, is the stage the cost report would show as paid.
+Measured through the stack without a model key: 0 micro-dollars per document, for a short Markdown document (20 of 20 jobs, 8 ledger rows each) and for the three-page sample PDF (20 of 20 jobs, 32 ledger rows each). The script, the method and the raw rows are in `docs/evidence/latency/stack-20261212/`; the stack ran commit `fda96c7`. Every ledger row of those jobs is an engine call, and the local engine costs nothing in the ledger, so without a key the engine is the whole of the work and nothing is paid. What this does not cover: the model stage did not run, so there is no measured figure for model calls, tokens or the paid cost of a document, and no measured answer to which stage dominates the paid cost once a key is set. With a key, the model stage of one document is bounded by `LLM_JOB_CAP_MICROS` (263375 micro-dollars by default, explained above); that is a ceiling the ledger enforces, not a measured cost. The share of blocks served from the memo was not measured either: every sample started from an empty memo.
 
 ### p95 latency
 
-Not measured through the stack. The load test was cut, so there is no p95 of the time from accepted upload to finished job and none for the API routes. The only latency measured is the translation engine alone, called block by block on seven short documents, and it is given under "Measurement harness" below with its sample size. The job deadlines in the section below are computed from assumed base values, not taken from a run.
+Measured through the stack, from the upload request to the first status poll that shows the job finished (polling every 250 ms), one job at a time, an empty memo before every sample, no model key, on a shared development machine with a load average of 14 to 26 during the run. Markdown (a 162-byte document of 8 units): n=20, p50 1.73 s, p95 2.51 s, max 3.75 s. PDF (the three-page sample): n=20, p50 37.6 s, p95 57.7 s, max 59.8 s. Percentiles are nearest rank. The script, the method and the raw rows are in `docs/evidence/latency/stack-20261212/`; the stack ran commit `fda96c7`. What this does not cover: the model stage (it did not run, so its latency is not in these figures), concurrent jobs (the load test was cut), larger documents, and the API routes on their own. The job deadlines in the section below are computed from assumed base values, not taken from this run.
 
 ### Translation quality
 
@@ -672,7 +672,7 @@ These come from probes run before the build and are the reasons for several deci
 
 ### Answers the brief asks for with numbers
 
-None of the four was measured: how much faster a repeated or restarted job is than a first run, what dominates the cost of a document, what happens at the seams between blocks when a document is larger than a model's context window, and how long adding an input format takes. What the code gives for each: a repeated unit is served from the memo without an engine call; units are at most 150 characters and never overlap, and no model reads a whole document, so a context window does not apply; a new format is one directory under `packages/formats/src/adapters/` with the exported conformance suite, and nothing was timed.
+Of the four, only the cost question has a partial measured answer: without a model key the engine is the whole of the work and a document costs 0 micro-dollars (see "Cost per document" above); with a key, which stage dominates the paid cost was not measured. Not measured: how much faster a repeated or restarted job is than a first run, what happens at the seams between blocks when a document is larger than a model's context window, and how long adding an input format takes. What the code gives for each: a repeated unit is served from the memo without an engine call; units are at most 150 characters and never overlap, and no model reads a whole document, so a context window does not apply; a new format is one directory under `packages/formats/src/adapters/` with the exported conformance suite, and nothing was timed.
 
 ### Measurement harness: one command, one quality number
 
@@ -742,7 +742,7 @@ The last pieces finished are the PDF repair path and the MCP door, on top of the
 ## With three more weeks
 
 The cut list, in the order it would be taken up:
-1. Run a load test through the stack, and measure the cost per document and the latency, so that the numbers above stop being empty and the deadlines rest on a run.
+1. Run a load test through the stack, and measure the cost per document with the model stage running and the latency under concurrent jobs, so that the deadlines rest on a run.
 2. Contain the upload: quarantine, a parser sandbox and a malware scan, and edge limits in front of the API.
 3. Detect the source language, so a request may leave it out.
 4. List jobs and cancel a job.

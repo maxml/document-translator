@@ -2,7 +2,7 @@ section: With three more weeks
 replaces: With three more weeks
 
 The cut list, in the order it would be taken up:
-1. Run a load test through the stack, and measure the cost per document and the latency, so that the numbers above stop being empty and the deadlines rest on a run.
+1. Run a load test through the stack, and measure the cost per document with the model stage running and the latency under concurrent jobs, so that the deadlines rest on a run.
 2. Contain the upload: quarantine, a parser sandbox and a malware scan, and edge limits in front of the API.
 3. Detect the source language, so a request may leave it out.
 4. List jobs and cancel a job.
