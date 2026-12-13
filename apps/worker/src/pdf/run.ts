@@ -5,6 +5,7 @@ import { newStorageKey, storageKey } from '@document-translator/storage';
 import type { TranslateDeps } from '@document-translator/translate';
 import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
+import { keptReport } from './kept';
 import { logPdfRun, runIdOf } from './log';
 import { newRun, runRegistry } from './registry';
 
@@ -164,10 +165,14 @@ export async function handlePdfRun(
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
       try {
-        // Strings kept in the source language on purpose are surfaced, as on the Markdown path.
-        const kept = entry.retained.size;
+        // Strings kept in the source language on purpose are surfaced, as on the Markdown path: the count, and which
+        // strings they are (their source text, shown only to the job's owner through the status), both from one report.
+        // The event carries the count only: no document text goes into the events.
+        const report = keptReport(entry.retained);
+        const kept = report.count;
+        const listed = JSON.stringify({ items: report.items, omitted: report.omitted });
         const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: kept });
-        await tx.$executeRaw`UPDATE documents SET output_key = ${key.value} WHERE id = ${documentId}::uuid`;
+        await tx.$executeRaw`UPDATE documents SET output_key = ${key.value}, kept_source = ${listed}::jsonb WHERE id = ${documentId}::uuid`;
         await tx.$executeRaw`UPDATE jobs SET low_confidence = ${entry.asked.size > 0 && kept / entry.asked.size > deps.lowConfidenceShare}, low_confidence_count = ${kept} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;

@@ -94,7 +94,7 @@ function withoutUnchanged(text: string, unchanged: readonly string[]): string {
 }
 
 /**
- * The distinct strings of the source text, the unit the API counts when it reports strings kept: the PDF engine asks the
+ * The distinct strings of the source text, close to the strings the API lists when it reports strings kept: the PDF engine asks the
  * translator for a block of text (a heading, a paragraph), not for a sentence, so a paragraph of several sentences is one
  * string. A block ends at a line that ends a sentence, and at a short line without a full stop (a heading, a caption), so
  * a heading is never glued onto the paragraph below it. A string of two words or fewer (a name, a heading number) is kept
@@ -115,24 +115,19 @@ function sourceStrings(source: string): string[] {
 }
 
 /**
- * The English the translation still holds, as units the API's count of kept strings can stand for. A source string
- * (block of text, see `sourceStrings`) that stands whole in the result is one unit. A string that stands only in part is
- * a string the translator answered with some sentences translated and some kept: each of its sentences that still
- * stands is one unit, so a string with three kept sentences needs three kept strings reported, not one. The engine lays
+ * The English the translation still holds, as units that each must be held by a string the API lists as kept. A source
+ * string (block of text, see `sourceStrings`) that stands whole in the result is one unit. A string that stands only in
+ * part is a string of which some sentences were translated and some stayed: each of its sentences that still stands is
+ * one unit. The engine lays
  * a kept text out again: it wraps at other places than the source and may drop the space at a wrap ("95%of", "take10",
  * "onaverage"), so units are compared with every white space taken out of both texts, not line by line. A unit is listed
- * once for every source string it comes from, but never more often than the result holds it, and a unit that only lies
- * inside another unit is not listed again.
+ * once for every source string it comes from, but never more often than the result holds it on its own: an occurrence
+ * that lies inside a listed occurrence of a longer unit is that unit's English and is not listed again, and every other
+ * occurrence is.
  */
 export function untranslatedSentences(source: string, translated: string): string[] {
-  const bare = (text: string): string => text.replace(/\s+/g, '');
   const haystack = bare(translated);
-  const occurrences = (text: string): number => {
-    const needle = bare(text);
-    let count = 0;
-    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) count += 1;
-    return count;
-  };
+  const occurrences = (text: string): number => countIn(haystack, bare(text));
   const wanted = new Map<string, number>();
   for (const block of sourceStrings(source)) {
     const parts = occurrences(block) > 0
@@ -140,35 +135,119 @@ export function untranslatedSentences(source: string, translated: string): strin
       : block.split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter((sentence) => sentence.split(' ').length > 2 && occurrences(sentence) > 0);
     for (const part of parts) wanted.set(part, (wanted.get(part) ?? 0) + 1);
   }
-  const texts = [...wanted.keys()].filter((text) => ![...wanted.keys()].some((other) => other !== text && bare(other).includes(bare(text))));
-  return texts.flatMap((text) => Array<string>(Math.min(wanted.get(text) ?? 0, occurrences(text))).fill(text));
+  // Longest first, so the count of a longer unit is final before the shorter units that lie inside it are counted.
+  const listed = new Map<string, number>();
+  for (const text of [...wanted.keys()].sort((a, b) => bare(b).length - bare(a).length)) {
+    const inside = [...listed].reduce((sum, [other, times]) => sum + times * countIn(bare(other), bare(text)), 0);
+    listed.set(text, Math.max(0, Math.min(wanted.get(text) ?? 0, occurrences(text) - inside)));
+  }
+  return [...wanted.keys()].flatMap((text) => Array<string>(listed.get(text) ?? 0).fill(text));
+}
+
+/** The text with every white space taken out: the engine lays a kept text out again and may drop a space at a wrap. */
+function bare(text: string): string {
+  return text.replace(/\s+/g, '');
+}
+
+/** How often `needle` stands in `haystack`, occurrences not overlapping. */
+function countIn(haystack: string, needle: string): number {
+  if (needle === '') return 0;
+  let count = 0;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) count += 1;
+  return count;
+}
+
+/** The text without white space, and for each of its characters the position it has in the text. */
+function bareWithPositions(text: string): { text: string; at: number[] } {
+  const at: number[] = [];
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/.test(text[i] as string)) continue;
+    out += text[i];
+    at.push(i);
+  }
+  return { text: out, at };
+}
+
+/** For each position of the text: whether it is part of an e-mail address or of a name that no translation changes. */
+function unchangedPositions(text: string, unchanged: readonly string[]): boolean[] {
+  const marked = Array<boolean>(text.length).fill(false);
+  const mark = (from: number, length: number): void => { for (let i = from; i < from + length; i++) marked[i] = true; };
+  for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) mark(match.index ?? 0, match[0].length);
+  for (const name of unchanged) {
+    if (name === '') continue;
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length)) mark(at, name.length);
+  }
+  return marked;
+}
+
+/** The most characters a placeholder of a kept string (`{v1}`, a formula the engine took out) stands for in the result. */
+const PLACEHOLDER_SPAN = 40;
+
+/**
+ * For each character of the bare result: whether it lies in an occurrence of a string the product reported as kept.
+ * A reported string is matched with every white space taken out (the engine lays it out again), wherever the result
+ * holds it, as often as the result holds it; a placeholder in it (`{v1}`) matches the formula the engine put in its
+ * place, up to `PLACEHOLDER_SPAN` characters. A character is covered at most once, however many reported strings hold it.
+ */
+function keptPositions(result: string, reported: readonly string[]): boolean[] {
+  const covered = Array<boolean>(result.length).fill(false);
+  for (const item of new Set(reported)) {
+    // The engine writes a formula back around its placeholder: the signs next to a placeholder ("{v1}/" for "W = L / l")
+    // are part of the hole, so only letters and digits of the reported text have to stand as reported.
+    const parts = bare(item).split(/[^\p{L}\p{N}]*\{v\d+\}[^\p{L}\p{N}]*/u).filter((part) => part !== '');
+    if (parts.length === 0) continue;
+    const pattern = new RegExp(parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(`[^]{0,${PLACEHOLDER_SPAN}}?`), 'g');
+    for (const match of result.matchAll(pattern)) {
+      for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) covered[i] = true;
+    }
+  }
+  return covered;
 }
 
 /**
- * The most English letters the API's report can excuse: the letters of at most `kept` of the strings that stayed (the API
- * says how many strings it kept, not which, so the largest ones are taken, the most it could have meant), and never more
- * than the Latin letters the result actually holds. English beyond what the product reported is not excused.
+ * The English letters of the result that the product's report excuses: the Latin letters that lie in an occurrence of a
+ * string the API listed as kept (`kept_strings`), outside the e-mail addresses and the unchanged names. English that no
+ * reported string holds is not excused, however many strings the product says it kept.
  */
-export function excusedEnglishLetters(source: string, translated: string, kept: number, unchanged: readonly string[] = []): number {
-  const letters = untranslatedSentences(source, translated)
-    .map((block) => lettersOf(block))
-    .sort((a, b) => b - a)
-    .slice(0, Math.max(0, kept))
-    .reduce((sum, count) => sum + count, 0);
-  return Math.min(letters, (withoutUnchanged(translated, unchanged).match(/[A-Za-z]/g) ?? []).length);
+export function excusedEnglishLetters(translated: string, reported: readonly string[], unchanged: readonly string[] = []): number {
+  const result = bareWithPositions(translated);
+  const covered = keptPositions(result.text, reported);
+  const skip = unchangedPositions(translated, unchanged);
+  let letters = 0;
+  for (let i = 0; i < result.text.length; i++) {
+    if (covered[i] && !skip[result.at[i] as number] && /[A-Za-z]/.test(result.text[i] as string)) letters += 1;
+  }
+  return letters;
 }
 
 /**
- * The Cyrillic share of a result plus the share of letters that the API's report of kept strings excuses, both measured
- * on the same letters. A result that is only partly translated stays below the bound even when the API reports a string
- * or two as kept.
+ * The Cyrillic share of a result plus the share of letters that the reported kept strings excuse, both measured on the
+ * same letters. A result that is only partly translated stays below the bound unless the API listed every string that
+ * stayed in English.
  */
-export function shareWithAllowance(source: string, translated: string, kept: number, unchanged: readonly string[] = []): number {
+export function shareWithAllowance(translated: string, reported: readonly string[], unchanged: readonly string[] = []): number {
   const all = lettersOf(withoutUnchanged(translated, unchanged));
-  return cyrillicShare(translated, unchanged) + (all === 0 ? 0 : excusedEnglishLetters(source, translated, kept, unchanged) / all);
+  return cyrillicShare(translated, unchanged) + (all === 0 ? 0 : excusedEnglishLetters(translated, reported, unchanged) / all);
 }
 
-/** Whether the number of strings the API reports as kept is at least the number of distinct source strings that stayed. */
-export function keptCoversStayed(source: string, translated: string, kept: number): boolean {
-  return kept >= untranslatedSentences(source, translated).length;
+/**
+ * The English units that stayed in the result (see `untranslatedSentences`) of which some occurrence is not held by a
+ * string the API listed as kept: English the product left without saying so.
+ */
+export function unreportedStayed(source: string, translated: string, reported: readonly string[]): string[] {
+  const result = bareWithPositions(translated).text;
+  const covered = keptPositions(result, reported);
+  return [...new Set(untranslatedSentences(source, translated))].filter((unit) => {
+    const needle = bare(unit);
+    for (let at = result.indexOf(needle); at >= 0; at = result.indexOf(needle, at + needle.length)) {
+      for (let i = at; i < at + needle.length; i++) if (!covered[i]) return true;
+    }
+    return false;
+  });
+}
+
+/** Whether every English unit that stayed in the result is held by a string the API listed as kept. */
+export function keptCoversStayed(source: string, translated: string, reported: readonly string[]): boolean {
+  return unreportedStayed(source, translated, reported).length === 0;
 }

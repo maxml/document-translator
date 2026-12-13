@@ -17,7 +17,7 @@ const open = async (): Promise<DbClient> => (await loadDb()).createDbClient({ ur
 const statusOf = async (client: DbClient, id: string) => (await loadDb()).getJobStatus(client, await accountOf(mig, id), id);
 const append = (c: PgClient, id: string, n: number) =>
   c.query('SELECT append_job_event($1::uuid, $2, $3::jsonb)', [id, 'progress', JSON.stringify({ n })]);
-const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, strings: { asked: 0, answered: 0 } };
+const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, keptStrings: null, strings: { asked: 0, answered: 0 } };
 
 async function seed(jobId: string, units: Array<Record<string, unknown>>): Promise<string> {
   const doc = await insertDocument(mig, jobId);
@@ -65,6 +65,27 @@ describe('job status query and UTC sessions', () => {
     await client.$disconnect();
   });
 
+  it('a PDF job reports the strings it kept, with their text, to its owner only, and the column refuses a list past its cap', async () => {
+    const id = await insertJob(mig, {});
+    const doc = await insertDocument(mig, id);
+    const kept = { items: [{ text: 'Workers take 10 minutes per job on average.', truncated: false }, { text: 'Mean {v0} delay', truncated: true }], omitted: 2 };
+    await mig.query('UPDATE documents SET kept_source = $1::jsonb WHERE id = $2', [JSON.stringify(kept), doc]);
+    await mig.query('UPDATE jobs SET low_confidence_count = 4 WHERE id = $1', [id]);
+    const client = await open();
+    try {
+      const status = await statusOf(client, id);
+      expect(status?.keptStrings).toEqual(kept);
+      expect(status?.lowConfidenceCount).toBe(kept.items.length + kept.omitted);
+      // Another account asks for the job: nothing, the text included.
+      expect(await (await loadDb()).getJobStatus(client, randomUUID(), id)).toBeNull();
+    } finally {
+      await client.$disconnect();
+    }
+    const tooMany = { items: Array.from({ length: 101 }, (_, i) => ({ text: `kept ${i}`, truncated: false })), omitted: 0 };
+    await expect(mig.query('UPDATE documents SET kept_source = $1::jsonb WHERE id = $2', [JSON.stringify(tooMany), doc])).rejects.toThrow(/documents_kept_source_check/);
+    await expect(mig.query('UPDATE documents SET kept_source = $1::jsonb WHERE id = $2', [JSON.stringify({ items: [], omitted: -1 }), doc])).rejects.toThrow(/documents_kept_source_check/);
+  });
+
   it('status after a restart equals what was written', async () => {
     const id = await insertJob(mig, {});
     await mig.query('UPDATE jobs SET improved_blocks = 4, low_confidence = true, low_confidence_count = 3 WHERE id = $1', [id]);
@@ -101,7 +122,7 @@ describe('job status query and UTC sessions', () => {
     expect(third.rows).toHaveLength(1);
     const expected = {
       state: 'checking', errorCode: null,
-      improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3, strings: { asked: 0, answered: 0 },
+      improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3, keptStrings: null, strings: { asked: 0, answered: 0 },
       units: [
         { state: 'dead', count: 1, failureCount: 3, deliveryCount: 5, deadReasons: ['delivery_limit'], textSources: ['shared_call'] },
         { state: 'done', count: 2, failureCount: 0, deliveryCount: 2, deadReasons: [], textSources: ['engine', 'memo'] },

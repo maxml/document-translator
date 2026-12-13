@@ -1,7 +1,7 @@
 // The checks the PDF scenario applies to a translated document. They start nothing, so they run without a stack.
 import {
   cyrillicLetters, cyrillicShare, emailsOf, languageNamesIn, missingEmails, missingNumbers, normalizeNumbers, numbersOf, untranslatedLines,
-  keptCoversStayed, shareWithAllowance, untranslatedSentences,
+  excusedEnglishLetters, keptCoversStayed, shareWithAllowance, unreportedStayed, untranslatedSentences,
 } from './support/pdf-checks';
 
 describe('numbers are compared as numbers, not as spellings', () => {
@@ -87,8 +87,21 @@ describe('the language of the result', () => {
 // The share bound of the PDF scenario (e2e/pdf.e2e.spec.ts, "is really translated") is the function the scenario calls.
 // The allowance must stand for the strings the API reports as kept, not for any source sentence that happens to be in
 // the result: otherwise a translation that silently failed passes as soon as one string is reported.
+//
+// The API lists the strings it kept (`kept_strings`). A test that speaks of a number of reported strings stands for the
+// most such a number could excuse: the list of that many of the largest distinct English units that stayed.
+function largestStayed(sourceText: string, resultText: string, kept: number): string[] {
+  return [...new Set(untranslatedSentences(sourceText, resultText))]
+    .sort((a, b) => b.replace(/[^\p{L}]/gu, '').length - a.replace(/[^\p{L}]/gu, '').length)
+    .slice(0, Math.max(0, kept));
+}
+
 function scenarioShareBound(sourceText: string, resultText: string, kept: number): number {
-  return shareWithAllowance(sourceText, resultText, kept, ['Mara Quill', 'Google Research']);
+  return shareWithAllowance(resultText, largestStayed(sourceText, resultText, kept), ['Mara Quill', 'Google Research']);
+}
+
+function covers(sourceText: string, resultText: string, kept: number): boolean {
+  return keptCoversStayed(sourceText, resultText, largestStayed(sourceText, resultText, kept));
 }
 
 describe('the share bound excuses only English the API reports as kept', () => {
@@ -143,20 +156,20 @@ describe('the share bound excuses only English the API reports as kept', () => {
       'Each run started from an empty queue and a cold cache.',
     ].join('\n');
     expect(scenarioShareBound(paragraphs, mostly, 1)).toBeGreaterThanOrEqual(MIN_SHARE);
-    expect(keptCoversStayed(paragraphs, mostly, 1)).toBe(true);
-    expect(keptCoversStayed(paragraphs, mostly, 0)).toBe(false);
+    expect(covers(paragraphs, mostly, 1)).toBe(true);
+    expect(covers(paragraphs, mostly, 0)).toBe(false);
   });
 
   it('a count of kept strings below the number of distinct strings that stayed does not cover them or excuse them', () => {
     const stayed = `Квартальний звіт\n${paragraphs.split('\n').slice(1).join('\n')}`;
     expect(untranslatedSentences(paragraphs, stayed)).toHaveLength(3);
-    expect(keptCoversStayed(paragraphs, stayed, 1)).toBe(false);
-    expect(keptCoversStayed(paragraphs, stayed, 3)).toBe(true);
+    expect(covers(paragraphs, stayed, 1)).toBe(false);
+    expect(covers(paragraphs, stayed, 3)).toBe(true);
     expect(scenarioShareBound(paragraphs, stayed, 1)).toBeLessThan(MIN_SHARE);
     expect(scenarioShareBound(paragraphs, stayed, 3)).toBeGreaterThanOrEqual(MIN_SHARE);
   });
 
-  it('a real result in which the translator kept some sentences inside translated strings passes with the count it reported, and fails with fewer', () => {
+  // A real source and result of the PDF scenario.
     const realSource = [
       'Synthetic Study of Queue Latency', 'Quarterly Queue Report',
       'This report lists how the job queue behaved in the last quarter. The queue holds jobs until a', 'worker is free.',
@@ -196,29 +209,95 @@ describe('the share bound excuses only English the API reports as kept', () => {
       'Цей звіт списує про те, як черга роботи поводиться в останній квартал. Включає ', 'робочі місця до безкоштовного працівника.',
     ].join('\n');
     const names = ['Mara Quill', 'Google Research'];
+    // The strings the product listed as kept for that result (it reported 6): the three English texts that stand in it,
+    // and three that left no English in it.
+    const REAL_REPORTED = [
+      'In 95% of the runs the delay stayed below 4.5 seconds.',
+      'Workers take 10 minutes per job on average.',
+      'The checkpoints were written at 10-minute intervals and the last 5 were kept.',
+      'Delay by queue length',
+      'Mean delay',
+      'Share late',
+    ];
+
+  it('a real result in which the translator kept some sentences inside translated strings passes with the list it reported, and fails with less', () => {
     expect(untranslatedSentences(realSource, realResult)).toEqual([
       'In 95% of the runs the delay stayed below 4.5 seconds.',
       'Workers take 10 minutes per job on average.',
       'Workers take 10 minutes per job on average.',
       'The checkpoints were written at 10-minute intervals and the last 5 were kept.',
     ]);
-    // The product reported 6 kept strings for this result.
-    expect(shareWithAllowance(realSource, realResult, 6, names)).toBeGreaterThanOrEqual(MIN_SHARE);
-    expect(keptCoversStayed(realSource, realResult, 6)).toBe(true);
+    expect(shareWithAllowance(realResult, REAL_REPORTED, names)).toBeGreaterThanOrEqual(MIN_SHARE);
+    expect(keptCoversStayed(realSource, realResult, REAL_REPORTED)).toBe(true);
+    // A list without one of the English texts that stayed: that text is neither covered nor excused.
+    const withoutWorkers = REAL_REPORTED.filter((text) => !text.startsWith('Workers'));
+    expect(keptCoversStayed(realSource, realResult, withoutWorkers)).toBe(false);
+    expect(unreportedStayed(realSource, realResult, withoutWorkers)).toEqual(['Workers take 10 minutes per job on average.']);
+    expect(excusedEnglishLetters(realResult, withoutWorkers, names)).toBeLessThan(excusedEnglishLetters(realResult, REAL_REPORTED, names));
     // Fewer reported strings than English units: the rest is not excused.
-    expect(shareWithAllowance(realSource, realResult, 1, names)).toBeLessThan(MIN_SHARE);
-    expect(keptCoversStayed(realSource, realResult, 3)).toBe(false);
+    expect(scenarioShareBound(realSource, realResult, 1)).toBeLessThan(MIN_SHARE);
+    expect(covers(realSource, realResult, 2)).toBe(false);
+  });
+
+  it('English the product did not list is not excused, however many strings it reports: a page-1 paragraph left wholly in English fails', () => {
+    // The real result with the first paragraph of page 1 left wholly in English, and the 6 strings the product reported,
+    // none of which is that paragraph. A count of 6 would excuse it (5 English units stand); the list does not.
+    const paragraph = 'This report lists how the job queue behaved in the last quarter. The queue holds jobs until a\nworker is free.';
+    const translatedParagraph = 'Цей звіт списує про те, як черга роботи поводиться в останній квартал. Включає \nробочі місця до безкоштовного працівника.';
+    expect(realResult.indexOf(translatedParagraph)).toBeGreaterThan(0);
+    const english = realResult.replace(translatedParagraph, paragraph);
+    expect(english).not.toBe(realResult);
+    expect(REAL_REPORTED).toHaveLength(6);
+    expect(unreportedStayed(realSource, english, REAL_REPORTED)).toEqual([paragraph.replace('\n', ' ')]);
+    expect(keptCoversStayed(realSource, english, REAL_REPORTED)).toBe(false);
+    expect(shareWithAllowance(english, REAL_REPORTED, names)).toBeLessThan(MIN_SHARE);
+  });
+
+  it('a reported string excuses the English it holds wherever the result holds it, laid out again, with a formula in place of its placeholder, and never a letter twice', () => {
+    const result = 'Середня затримка. The mean delay is W = L/l where L is the\nmean length. Далі текст. The mean delay is W = L/l where L is the mean length.';
+    const reported = ['The mean delay is {v1} where L is the mean length.', 'The mean delay is {v1} where L is the mean length.', 'mean length.'];
+    const latin = (result.match(/[A-Za-z]/g) ?? []).length;
+    expect(excusedEnglishLetters(result, reported)).toBe(latin);
+    expect(excusedEnglishLetters(result, ['The mean delay'])).toBe(2 * 'Themeandelay'.length);
+    expect(excusedEnglishLetters(result, [])).toBe(0);
+  });
+
+  it('a string the API listed as the engine asked it covers the English the engine wrote back with its formula', () => {
+    // As a real run listed it and the result held it: the engine asked with "{v1}/" and wrote "W = L / l" back.
+    const listed = ['The mean delay is {v1}/ where L is the mean length of the queue. In 95%of the runs the delay stayed below 4.5 seconds.'];
+    const paragraph = 'The mean delay is W = L / l where L is the mean length of the queue. In 95% of the runs the delay stayed below 4.5 seconds.';
+    const result = `Квартальний звіт про чергу завдань.\n${paragraph.replace('queue. In', 'queue.\nIn')}`;
+    expect(unreportedStayed(paragraph, result, listed)).toEqual([]);
+    expect(unreportedStayed(paragraph, result, [])).toEqual([paragraph]);
+    expect(excusedEnglishLetters(result, listed)).toBe((paragraph.match(/[A-Za-z]/g) ?? []).length);
+    // The hole of a placeholder is a formula, not a sentence: a listed string does not cover English far from its text.
+    expect(unreportedStayed(paragraph, result.replace('W = L / l', 'W = L / l and this is a whole English sentence that nobody listed as kept'), listed)).toHaveLength(1);
   });
 
   it('a paragraph of several sentences is one string for the count', () => {
     const one = 'This report lists the jobs of the quarter. The queue holds jobs until a worker is free.';
     expect(untranslatedSentences(one, one)).toEqual([one]);
-    expect(keptCoversStayed(one, one, 1)).toBe(true);
+    expect(covers(one, one, 1)).toBe(true);
   });
 
   it('a heading without a full stop is not glued onto the sentence below it', () => {
     const sentences = untranslatedSentences('Queue Report\nThis report lists the jobs of the quarter.\nNotes\nThe results are stable.', 'Queue Report This report lists the jobs of the quarter. Notes The results are stable.');
     expect(sentences).toEqual(['This report lists the jobs of the quarter.', 'The results are stable.']);
+  });
+
+  it('a sentence kept in one string still counts when another string that also holds it stayed whole', () => {
+    // Two source strings share a sentence. The second stayed whole in English, and the first kept that sentence in
+    // English inside an otherwise Ukrainian answer: two strings stayed, so one reported string does not cover them.
+    const twoStrings = [
+      'The mean delay is short and stable. In 95% of the runs the delay stayed below 4.5 seconds.',
+      'The results are stable across all runs. In 95% of the runs the delay stayed below 4.5 seconds. Each run started from an empty queue.',
+    ].join('\n');
+    const result = [
+      'Середня затримка коротка і стабільна. In 95% of the runs the delay stayed below 4.5 seconds.',
+      'The results are stable across all runs. In 95% of the runs the delay stayed below 4.5 seconds. Each run started from an empty queue.',
+    ].join('\n');
+    expect(untranslatedSentences(twoStrings, result)).toHaveLength(2);
+    expect(covers(twoStrings, result, 1)).toBe(false);
   });
 });
 

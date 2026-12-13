@@ -4,11 +4,11 @@
 //
 // What it pins: the layout stays (3 pages), the text really is translated (a share of Cyrillic among the letters, not a
 // count), every number and e-mail address of the source survives, no list of language names, and the API tells the
-// user how many strings were kept in the source language, and that number matches the English that stayed.
+// user which strings were kept in the source language, and that list holds all the English that stayed.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  cyrillicShare, keptCoversStayed, languageNamesIn, missingEmails, missingNumbers, shareWithAllowance, untranslatedSentences,
+  cyrillicShare, keptCoversStayed, languageNamesIn, missingEmails, missingNumbers, shareWithAllowance, unreportedStayed,
 } from './support/pdf-checks';
 import {
   askTranslateEngine, fullStatus, outputBytes, pdfText, registerUser, sql, stackServices, startStack, stopStack, upload,
@@ -28,6 +28,12 @@ let jobId = '';
 let source = { pages: 0, text: '' };
 let result = { pages: 0, text: '' };
 let status: Record<string, unknown> = {};
+
+/** The source text of the strings the API listed as kept in the source language (empty when it listed none). */
+function keptTexts(): string[] {
+  const listed = status.kept_strings as { items?: Array<{ text?: unknown }> } | null | undefined;
+  return (listed?.items ?? []).map((item) => String(item.text));
+}
 
 beforeAll(async () => {
   await startStack();
@@ -96,11 +102,11 @@ describe('a PDF through HTTP with the real translation engine', () => {
 
   it('is really translated: the share of Cyrillic among the letters is high, not just a few letters', () => {
     const share = cyrillicShare(result.text, UNCHANGED_NAMES);
-    const kept = status.low_confidence_count as number;
+    const reported = keptTexts();
     // Every string translated: the share is at the bound. English is excused only to the extent the API reported it as
-    // kept: at most `kept` distinct source strings (blocks of text) that still stand in the result, never more letters than the result has.
-    expect({ share, kept }).toEqual({ share: expect.any(Number), kept: expect.any(Number) });
-    expect(shareWithAllowance(source.text, result.text, kept, UNCHANGED_NAMES)).toBeGreaterThanOrEqual(MIN_CYRILLIC_SHARE);
+    // kept: the English that a string the API listed as kept holds, and no other.
+    expect({ share, reported: reported.length }).toEqual({ share: expect.any(Number), reported: expect.any(Number) });
+    expect(shareWithAllowance(result.text, reported, UNCHANGED_NAMES)).toBeGreaterThanOrEqual(MIN_CYRILLIC_SHARE);
   });
 
   it('keeps every number and every e-mail address of the source (4.5 equals 4,5, 100,000 equals 100 000)', () => {
@@ -117,15 +123,22 @@ describe('a PDF through HTTP with the real translation engine', () => {
     expect(languageNamesIn(result.text)).toBe(languageNamesIn(source.text));
   });
 
-  it('tells the user how many strings stayed in the source language, and the number matches the English that stayed', () => {
+  it('tells the user which strings stayed in the source language, and the list holds all the English that stayed', () => {
     const kept = status.low_confidence_count;
     expect(typeof kept).toBe('number');
     expect(typeof status.low_confidence).toBe('boolean');
-    const stayed = untranslatedSentences(source.text, result.text);
-    // English that stood word for word in the result without the API saying so is a silent loss: the reported count
-    // must reach the number of distinct source sentences that stayed.
-    expect(keptCoversStayed(source.text, result.text, kept as number)).toBe(true);
-    expect(stayed.length).toBeLessThanOrEqual(kept as number);
+    // The list and the count are one report: every kept string is listed, or counted past the list's cap.
+    const listed = status.kept_strings as { items: Array<{ text: string; truncated: boolean }>; omitted: number };
+    expect(listed).toEqual({ items: expect.any(Array), omitted: expect.any(Number) });
+    expect(listed.items.length + listed.omitted).toBe(kept);
+    for (const item of listed.items) expect(item.text.trim()).not.toBe('');
+    // English that stood word for word in the result without the API listing it is a silent loss: every English unit
+    // that stayed must be held by a string the API listed as kept.
+    const unreported = unreportedStayed(source.text, result.text, keptTexts());
+    // A failure shows what the API listed next to the English it did not (the fixture is a synthetic document).
+    if (unreported.length > 0) console.log(`kept_strings=${JSON.stringify(status.kept_strings)} low_confidence_count=${String(kept)}`);
+    expect(unreported).toEqual([]);
+    expect(keptCoversStayed(source.text, result.text, keptTexts())).toBe(true);
     // A string reported as kept that left no English behind would be a number with nothing behind it.
     if ((kept as number) > 0) {
       const english = cyrillicShare(result.text, UNCHANGED_NAMES);
