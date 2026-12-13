@@ -156,6 +156,60 @@ describe('the share bound excuses only English the API reports as kept', () => {
     expect(scenarioShareBound(paragraphs, stayed, 3)).toBeGreaterThanOrEqual(MIN_SHARE);
   });
 
+  it('a real result in which the translator kept some sentences inside translated strings passes with the count it reported, and fails with fewer', () => {
+    const realSource = [
+      'Synthetic Study of Queue Latency', 'Quarterly Queue Report',
+      'This report lists how the job queue behaved in the last quarter. The queue holds jobs until a', 'worker is free.',
+      'The mean delay is W = L / l where L is the mean length of the queue. In 95% of the runs the', 'delay stayed below 4.5 seconds.',
+      'Workers take 10 minutes per job on average. The total of 1,250,000 jobs was split into 25', 'batches of equal size.',
+      'Mara Quill', 'Google Research', 'mara.quill@example.org', '',
+      'Synthetic Study of Queue Latency', '2 Results',
+      'A queue holds jobs until a worker is free. The mean delay is W = L / l where L is the mean',
+      'length of the queue. Workers take 10 minutes per job on average. We measured 100,000', 'jobs in 3.5 days with k workers.',
+      'Table 1: Delay by queue length', 'Queue length', 'Mean delay', 'Share late', '10', '0.4', '12%', '100', '1.0', '35%', '1,000', '3.5', '53%', '',
+      'Synthetic Study of Queue Latency', '3 Notes',
+      'The results are stable across all runs. A job that waits longer than t = 30 seconds is counted',
+      'as late. Table 1 lists the measured delay for each queue length n. In 95% of the runs the',
+      'delay stayed below 4.5 seconds. The checkpoints were written at 10-minute intervals and',
+      'the last 5 were kept. Each run started from an empty queue and a cold cache.',
+      'This report lists how the job queue behaved in the last quarter. The queue holds jobs until a', 'worker is free.',
+    ].join('\n');
+    // Four sentences stayed in English inside strings the translator otherwise answered in Ukrainian; two of them
+    // lost a space at a wrap, and one of them stands twice because two source strings hold it.
+    const realResult = [
+      'Синтетична довідка про конфіденційність', 'Квартальна звітність',
+      'Цей звіт списує про те, як черга роботи поводиться в останній квартал. Включає ', 'робочі місця до безкоштовного працівника.',
+      'Затримка - = / де L - це загальна довжина черги. In 95%of the runs the delay ', 'stayed below 4.5 seconds.',
+      'W', 'L', 'l',
+      'Workers take 10 minutes per job onaverage. Сума 1,250,000 робочих місць ', 'була розщеплена на 25 пакетів рівних розмірів.',
+      'Мара Кувіль', 'Google Research', 'mara.quill@example.org', '',
+      'Синтетична довідка про конфіденційність', '2 Результати',
+      'Включає робочі місця до безкоштовного працівника. Затримка - = / де L - це ',
+      'загальна довжина черги. Workers take10 minutes per job on average. Ми ', 'вимірювали 100 000 робочих місць в 3,5 дні з кулачками.',
+      'W', 'L', 'l', 'Таблиця 1: Прокладка по довжині черги', 'Довжина ключа', 'Затримка ', 'меанів', 'Поділитися',
+      '10', '0.4', '12%', '100', '1.0', '35%', '1,000', '3.5', '53%', '',
+      'Синтетична довідка про конфіденційність', '3 ', 'Примітки',
+      'Результати стабільні по всьому ходу. Робота, яка очікує більше, ніж = 30секунди, підраховується ',
+      'як пізно. Таблиця 1 списує вимірювані затримки за кожну довжину ч. н. У 95% випадків затри',
+      'мка триває нижче 4,5 секунд. The checkpoints were written at 10-minute intervals and the last 5 were ',
+      'kept. Кожна черга стартувала з порожньої черги і холодного кешу.', 't',
+      'Цей звіт списує про те, як черга роботи поводиться в останній квартал. Включає ', 'робочі місця до безкоштовного працівника.',
+    ].join('\n');
+    const names = ['Mara Quill', 'Google Research'];
+    expect(untranslatedSentences(realSource, realResult)).toEqual([
+      'In 95% of the runs the delay stayed below 4.5 seconds.',
+      'Workers take 10 minutes per job on average.',
+      'Workers take 10 minutes per job on average.',
+      'The checkpoints were written at 10-minute intervals and the last 5 were kept.',
+    ]);
+    // The product reported 6 kept strings for this result.
+    expect(shareWithAllowance(realSource, realResult, 6, names)).toBeGreaterThanOrEqual(MIN_SHARE);
+    expect(keptCoversStayed(realSource, realResult, 6)).toBe(true);
+    // Fewer reported strings than English units: the rest is not excused.
+    expect(shareWithAllowance(realSource, realResult, 1, names)).toBeLessThan(MIN_SHARE);
+    expect(keptCoversStayed(realSource, realResult, 3)).toBe(false);
+  });
+
   it('a paragraph of several sentences is one string for the count', () => {
     const one = 'This report lists the jobs of the quarter. The queue holds jobs until a worker is free.';
     expect(untranslatedSentences(one, one)).toEqual([one]);

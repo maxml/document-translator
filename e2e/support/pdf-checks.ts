@@ -115,17 +115,33 @@ function sourceStrings(source: string): string[] {
 }
 
 /**
- * The distinct strings of the source (blocks of text, see `sourceStrings`) that the translation still holds in the
- * source language, each once however often the result holds it. The engine lays a kept string out again: it wraps at
- * other places than the source and may drop the space at a wrap ("95%of", "take10"), and a source string may itself wrap
- * over several lines. So a string is compared with every white space taken out of both texts, not line by line. A string
- * that only lies inside another kept string is not listed again.
+ * The English the translation still holds, as units the API's count of kept strings can stand for. A source string
+ * (block of text, see `sourceStrings`) that stands whole in the result is one unit. A string that stands only in part is
+ * a string the translator answered with some sentences translated and some kept: each of its sentences that still
+ * stands is one unit, so a string with three kept sentences needs three kept strings reported, not one. The engine lays
+ * a kept text out again: it wraps at other places than the source and may drop the space at a wrap ("95%of", "take10",
+ * "onaverage"), so units are compared with every white space taken out of both texts, not line by line. A unit is listed
+ * once for every source string it comes from, but never more often than the result holds it, and a unit that only lies
+ * inside another unit is not listed again.
  */
 export function untranslatedSentences(source: string, translated: string): string[] {
   const bare = (text: string): string => text.replace(/\s+/g, '');
   const haystack = bare(translated);
-  const held = sourceStrings(source).filter((block) => haystack.includes(bare(block)));
-  return held.filter((block) => !held.some((other) => other !== block && bare(other).includes(bare(block))));
+  const occurrences = (text: string): number => {
+    const needle = bare(text);
+    let count = 0;
+    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) count += 1;
+    return count;
+  };
+  const wanted = new Map<string, number>();
+  for (const block of sourceStrings(source)) {
+    const parts = occurrences(block) > 0
+      ? [block]
+      : block.split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter((sentence) => sentence.split(' ').length > 2 && occurrences(sentence) > 0);
+    for (const part of parts) wanted.set(part, (wanted.get(part) ?? 0) + 1);
+  }
+  const texts = [...wanted.keys()].filter((text) => ![...wanted.keys()].some((other) => other !== text && bare(other).includes(bare(text))));
+  return texts.flatMap((text) => Array<string>(Math.min(wanted.get(text) ?? 0, occurrences(text))).fill(text));
 }
 
 /**
