@@ -301,4 +301,29 @@ describe('the share bound excuses only English the API reports as kept', () => {
   });
 });
 
+describe('a placeholder of a reported string stands for a formula, never for English the product did not report', () => {
+  it('a reported caption with one placeholder does not cover an unreported sentence that starts and ends with its words', () => {
+    // The product kept the caption "Mean {v0} delay." and left an unrelated sentence in English without reporting it.
+    // The sentence starts with "Mean" and ends with "delay.", with 27 letters of English between them.
+    const sentence = 'Meanwhile the workers waited out the delay.';
+    const source = `Queue report\n${sentence}`;
+    const result = `Звіт про чергу\n${sentence}`;
+    const reported = ['Mean {v0} delay.'];
+    expect(untranslatedSentences(source, result)).toEqual([sentence]);
+    expect(unreportedStayed(source, result, reported)).toEqual([sentence]);
+    expect(keptCoversStayed(source, result, reported)).toBe(false);
+    expect(excusedEnglishLetters(result, reported)).toBe(0);
+  });
+
+  it('a reported string with several placeholders does not cover a whole unreported English sentence between its words', () => {
+    // Three placeholders chain four short words with up to 40 characters of anything between each pair.
+    const sentence = 'If the queue fills up then workers wait for a free slot, or else the job is dropped and done.';
+    const source = `Queue report\n${sentence}`;
+    const result = `Звіт про чергу\n${sentence}`;
+    const reported = ['If {v1} then {v2} else {v3} done.'];
+    expect(unreportedStayed(source, result, reported)).toEqual([sentence]);
+    expect(excusedEnglishLetters(result, reported)).toBe(0);
+  });
+});
+
 const MIN_SHARE = 0.97;
