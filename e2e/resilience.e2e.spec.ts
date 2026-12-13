@@ -1,10 +1,14 @@
 // Resilience on the real compose stack: containers are killed and restarted in the middle of a translation,
 // hostile files go through the real API. Nothing may hang, be lost or be corrupted.
 // One stack per run; every scenario uses its own documents (unique text, so the engine memo cannot hide a repeat).
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { missingEmails, missingNumbers } from './support/pdf-checks';
 import {
   type User,
-  engineRequests, expectedOutput, kill, makeDoc, output, raw, registerUser, restart, slowEngine,
-  sleep, sql, start, startStack, status, stopStack, submit, upAll, upload, waitTerminal, waitUnits,
+  clearEngineScript, engineRequests, expectedOutput, kill, makeDoc, output, outputBytes, pdfText, raw, registerUser,
+  restart, slowEngine, sleep, sql, start, startStack, status, stopStack, submit, upAll, upload, waitTerminal, waitUnits,
+  workerFiles,
 } from './support/stack';
 
 const UNITS = 24;
@@ -146,6 +150,164 @@ describe('kills and restarts in the middle of a translation', () => {
     expect(all.size).toBe(doc.units.length);
     expect(repeats).toBeLessThanOrEqual(2);
   });
+});
+
+describe('a PDF killed in the middle of its translation', () => {
+  // The real PDF engine with the translation engine stand-in. Each case translates the fixture into its own target
+  // language, so the memo of one case cannot answer the strings of the other.
+  const FIXTURE = resolve(__dirname, '..', 'tools', 'probes', 'pdf-engine', 'fixtures', 'short.pdf');
+  // Slower than the Markdown cases: the PDF engine sends its strings concurrently, and the kill must land among them.
+  const PDF_ENGINE_DELAY_MS = 2500;
+  // The engine's start-up (layout models on the CPU) comes before its first string.
+  const FIRST_STRINGS_MS = 600000;
+  // Stated bound after a kill: the run deadline of a three-page PDF (360 s start-up and 15 s a page), the 60 s in which a
+  // killed worker's item is handed out again, and the slack of a second run. The job's own deadline is far longer (the
+  // intake does not know the page count, so it allows for the page ceiling); the job must also end before that.
+  const PDF_FINISH_MS = 600000;
+  const RESULTS = '/data/results';
+  const TEMP_DIRS = ['/data/results/.nest-storage/tmp', '/data/uploads/.nest-storage/tmp'];
+  // Every code the product documents: the keys of the message catalogues, which hold a message and a next step for each.
+  const ERRORS_DIR = resolve(__dirname, '..', 'packages', 'shared-types', 'src', 'errors');
+  const documented = new Set(
+    readdirSync(ERRORS_DIR)
+      .filter((file) => file.endsWith('.messages.json'))
+      .flatMap((file) => Object.keys(JSON.parse(readFileSync(resolve(ERRORS_DIR, file), 'utf8')) as Record<string, unknown>)),
+  );
+
+  const engineSettled = (id: string): number =>
+    Number(sql(`select count(*) from ledger_events where job_id = '${id}' and stage = 'engine' and event = 'settled' and status = 'success'`));
+  const resultFiles = (): string[] => workerFiles(RESULTS).filter((file) => !file.startsWith('.nest-storage/'));
+
+  /** Engine requests since `from` (an index into the stand-in log): the total and how many asked a text already asked. */
+  function requestsSince(from: number): { total: number; repeats: number; texts: string[] } {
+    const texts = engineRequests().slice(from);
+    return { total: texts.length, repeats: texts.length - new Set(texts).size, texts };
+  }
+
+  /**
+   * Submits the fixture and waits until the engine has settled `settled` of its strings with the job still running:
+   * the evidence that the PDF is being translated, not only queued or laid out.
+   */
+  async function submitAndWaitForStrings(label: string, target: string, settled: number): Promise<{ id: string; from: number }> {
+    const from = engineRequests().length;
+    const accepted = await upload(alice, `${label}-${Date.now()}`, readFileSync(FIXTURE), 'short.pdf', 'application/pdf', `targetLanguage=${target}&sourceLanguage=en`);
+    if (accepted.status !== 202) throw new Error(`POST /jobs -> ${accepted.status} ${accepted.body}`);
+    const id = accepted.json!.id as string;
+    const end = Date.now() + FIRST_STRINGS_MS;
+    for (;;) {
+      const s = await status(alice, id);
+      if (s && ['succeeded', 'failed', 'cancelled', 'expired'].includes(s.state)) {
+        throw new Error(`job ${id} ended (${s.state} ${String(s.error_code)}) before ${settled} strings were settled: nothing to kill into`);
+      }
+      if (s?.state === 'running' && engineSettled(id) >= settled) return { id, from };
+      if (Date.now() > end) throw new Error(`job ${id} had fewer than ${settled} settled strings after ${FIRST_STRINGS_MS} ms`);
+      await sleep(250);
+    }
+  }
+
+  /** The job's own deadline, from its row: the status must be terminal by then. */
+  const deadlineOf = (id: string): number => Number(sql(`select floor(extract(epoch from deadline_at) * 1000) from jobs where id = '${id}'`));
+
+  /** No queue item of the job is left open, no memo claim of its items is left, and no subject was charged twice. */
+  function expectNothingLeft(id: string, label: string): void {
+    const items = sql(`select state || ':' || retry_count from pgboss.job where data->>'jobId' = '${id}' order by created_on`);
+    console.log(`${label}: queue items of the job (state:retry_count) = ${items.split('\n').join(', ')}`);
+    expect(sql(`select count(*) from pgboss.job where data->>'jobId' = '${id}' and state <> 'completed'`)).toBe('0');
+    expect(sql(`select count(*) from translation_memo_claim where item_id in (select id::text from pgboss.job where data->>'jobId' = '${id}')`)).toBe('0');
+    // A subject settled as a success twice is a double charge: one string paid for in two attempts.
+    expect(sql(`select count(*) from (select subject_id from ledger_events where job_id = '${id}' and event = 'settled' and status = 'success' group by subject_id, stage, turn_index having count(*) > 1) twice`)).toBe('0');
+    const open = sql(`select count(*) from ledger_events r where r.job_id = '${id}' and r.event = 'reserved' and not exists (select 1 from ledger_events s where s.job_id = r.job_id and s.subject_id = r.subject_id and s.stage = r.stage and s.turn_index = r.turn_index and s.attempt = r.attempt and s.event = 'settled')`);
+    console.log(`${label}: reservations never settled (calls open at the kill) = ${open}`);
+    for (const dir of TEMP_DIRS) expect({ dir, files: workerFiles(dir) }).toEqual({ dir, files: [] });
+  }
+
+  /** A readable PDF of the fixture's three pages, translated by the stand-in, with every number and address kept. */
+  async function expectValidPdf(id: string): Promise<void> {
+    const pdf = await outputBytes(alice, id);
+    expect(pdf.status).toBe(200);
+    expect(pdf.contentType).toMatch(/^application\/pdf/);
+    expect(pdf.bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    const source = pdfText(readFileSync(FIXTURE));
+    const result = pdfText(pdf.bytes);
+    expect(result.pages).toBe(source.pages);
+    expect(result.text).toContain('stand-in');
+    expect(missingNumbers(source.text, result.text)).toEqual([]);
+    expect(missingEmails(source.text, result.text)).toEqual([]);
+  }
+
+  beforeAll(() => {
+    clearEngineScript();
+    slowEngine(PDF_ENGINE_DELAY_MS);
+  });
+
+  afterAll(() => {
+    clearEngineScript();
+    slowEngine(ENGINE_DELAY_MS);
+  });
+
+  it('worker killed (SIGKILL) while the PDF engine is asking for strings, started again: one valid PDF, nothing left over, nothing charged twice', async () => {
+    const label = 'pdfkillworker';
+    const resultsBefore = resultFiles();
+    const t0 = Date.now();
+    const { id, from } = await submitAndWaitForStrings(label, 'uk', 3);
+    kill('worker');
+    // The worker is down, so nothing settles now: the job is running and its run has strings still to come.
+    const atKill = await status(alice, id);
+    expect(atKill?.state).toBe('running');
+    const settled = engineSettled(id);
+    const before = requestsSince(from).total;
+    const killedAt = Date.now();
+    start('worker');
+    const end = await waitTerminal(alice, id, PDF_FINISH_MS);
+    expect({ state: end.state, error_code: end.error_code }).toEqual({ state: 'succeeded', error_code: null });
+    expect(Date.now()).toBeLessThan(deadlineOf(id));
+    const after = requestsSince(from);
+    console.log(`${label}: settled at kill=${settled}, engine requests before kill=${before}, total=${after.total}, repeated=${after.repeats}, allowed(in flight)=${before - settled}, kill after ${killedAt - t0} ms, done ${Date.now() - killedAt} ms after the kill`);
+    // The kill landed inside the translation: strings were asked for after it.
+    expect(after.total).toBeGreaterThan(before);
+    // Only the calls open at the kill may be asked again.
+    expect(after.repeats).toBeLessThanOrEqual(Math.max(before - settled, 0));
+    await expectValidPdf(id);
+    // Exactly one result: the job names one object, and it is the only object the result store gained.
+    const keys = sql(`select output_key from documents where job_id = '${id}' and output_key is not null`).split('\n').filter((k) => k !== '');
+    expect(keys).toHaveLength(1);
+    const gained = resultFiles().filter((file) => !resultsBefore.includes(file));
+    expect(gained.map((file) => file.split('/').pop())).toEqual(keys);
+    expectNothingLeft(id, label);
+  }, FIRST_STRINGS_MS + PDF_FINISH_MS + 120000);
+
+  it('PDF engine killed (SIGKILL) mid-run and started again: the job succeeds, or fails with a documented code, by its deadline', async () => {
+    const label = 'pdfkillengine';
+    const resultsBefore = resultFiles();
+    const { id, from } = await submitAndWaitForStrings(label, 'de', 3);
+    kill('pdf-engine');
+    const settled = engineSettled(id);
+    const before = requestsSince(from).total;
+    const killedAt = Date.now();
+    start('pdf-engine');
+    const deadline = deadlineOf(id);
+    const end = await waitTerminal(alice, id, PDF_FINISH_MS);
+    const after = requestsSince(from);
+    console.log(`${label}: ended ${end.state} ${String(end.error_code)} ${Date.now() - killedAt} ms after the kill (job deadline ${deadline - killedAt} ms after it), settled at kill=${settled}, engine requests before kill=${before}, total=${after.total}, repeated=${after.repeats}`);
+    expect(Date.now()).toBeLessThan(deadline);
+    expect(['succeeded', 'failed']).toContain(end.state);
+    // The strings already settled are in the memo: a new run of the engine asks only the open calls again.
+    expect(after.repeats).toBeLessThanOrEqual(Math.max(before - settled, 0));
+    const keys = sql(`select output_key from documents where job_id = '${id}' and output_key is not null`).split('\n').filter((k) => k !== '');
+    const gained = resultFiles().filter((file) => !resultsBefore.includes(file));
+    if (end.state === 'succeeded') {
+      expect(end.error_code).toBeNull();
+      await expectValidPdf(id);
+      expect(keys).toHaveLength(1);
+      expect(gained.map((file) => file.split('/').pop())).toEqual(keys);
+    } else {
+      // A failure names a code the product documents, with a message and a next step, and leaves no output behind.
+      expect(documented.has(String(end.error_code))).toBe(true);
+      expect(keys).toEqual([]);
+      expect(gained).toEqual([]);
+    }
+    expectNothingLeft(id, label);
+  }, FIRST_STRINGS_MS + PDF_FINISH_MS + 120000);
 });
 
 describe('concurrent and repeated submissions', () => {
