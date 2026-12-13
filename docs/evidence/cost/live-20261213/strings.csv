@@ -1,0 +1,6 @@
+subject,outcome,turns,tokens_in,tokens_out,cost_micros
+pdf-059dd5aa,improved,3,1824,131,249
+pdf-35006cd5,improved,3,2366,172,323
+pdf-43b99a5e,kept_engine,4,2330,69,269
+pdf-5c123774,skipped_max_turns,6,6189,541,892
+pdf-75d83b26,skipped_max_turns,6,4702,322,634
