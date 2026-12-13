@@ -1,6 +1,7 @@
 /**
- * Unit config: Docker-free. Container-backed files are named *.integration.(test|spec).ts and
- * run only through jest.integration.config.js (`nx run api:test:integration`).
+ * Unit config: Docker-free, so `pnpm test` needs no running service. Database-backed files are named
+ * *.integration.(test|spec).ts (jest.integration.config.js) or *.int.spec.ts (int/jest.config.js); both run
+ * only through `nx run api:test:integration`.
  * @type {import('jest').Config}
  */
 module.exports = {
@@ -12,7 +13,12 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],
-  testPathIgnorePatterns: ['/node_modules/', '\\.integration\\.(test|spec)\\.ts$', '/src/auth/[^/]*\\.spec\\.ts$'],
+  testPathIgnorePatterns: [
+    '/node_modules/',
+    '\\.integration\\.(test|spec)\\.ts$',
+    '\\.int\\.spec\\.ts$',
+    '/src/auth/[^/]*\\.spec\\.ts$',
+  ],
   moduleFileExtensions: ['ts', 'js', 'json'],
   moduleNameMapper: {
     '^@document-translator/shared-types$': '<rootDir>/../../packages/shared-types/src',
