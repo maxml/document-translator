@@ -106,7 +106,7 @@ describe('a PDF through HTTP with the real translation engine', () => {
     // Every string translated: the share is at the bound. English is excused only to the extent the API reported it as
     // kept: the English that a string the API listed as kept holds, and no other.
     expect({ share, reported: reported.length }).toEqual({ share: expect.any(Number), reported: expect.any(Number) });
-    expect(shareWithAllowance(result.text, reported, UNCHANGED_NAMES)).toBeGreaterThanOrEqual(MIN_CYRILLIC_SHARE);
+    expect(shareWithAllowance(result.text, reported, UNCHANGED_NAMES, source.text)).toBeGreaterThanOrEqual(MIN_CYRILLIC_SHARE);
   });
 
   it('keeps every number and every e-mail address of the source (4.5 equals 4,5, 100,000 equals 100 000)', () => {
