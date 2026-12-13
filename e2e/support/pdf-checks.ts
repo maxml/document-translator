@@ -185,21 +185,36 @@ function unchangedPositions(text: string, unchanged: readonly string[]): boolean
 const PLACEHOLDER_SPAN = 40;
 
 /**
- * For each character of the bare result: whether it lies in an occurrence of a string the product reported as kept.
- * A reported string is matched with every white space taken out (the engine lays it out again), wherever the result
- * holds it, as often as the result holds it; a placeholder in it (`{v1}`) matches the formula the engine put in its
- * place, up to `PLACEHOLDER_SPAN` characters. A character is covered at most once, however many reported strings hold it.
+ * What a placeholder may stand for in the result: a formula, never English the product did not report. One character
+ * of it is a white space, a character that is not a letter (a digit, an operator, a bracket, a sign), or a letter that
+ * stands alone (a variable: no letter right before or after it), so a gap never holds a word, nor the end of one.
  */
-function keptPositions(result: string, reported: readonly string[]): boolean[] {
-  const covered = Array<boolean>(result.length).fill(false);
+const FORMULA_CHARACTER = String.raw`(?:\s|[^\p{L}\s]|(?<!\p{L})\p{L}(?!\p{L}))`;
+
+/**
+ * For each character of the bare result: whether it lies in an occurrence of a string the product reported as kept.
+ * A reported string is matched with white space ignored (the engine lays it out again and may drop a space at a wrap),
+ * wherever the result holds it, as often as the result holds it; a placeholder in it (`{v1}`) matches the formula the
+ * engine wrote in its place: at most `PLACEHOLDER_SPAN` characters, each a `FORMULA_CHARACTER`. A character is covered
+ * at most once, however many reported strings hold it.
+ */
+function keptPositions(translated: string, reported: readonly string[]): boolean[] {
+  const result = bareWithPositions(translated);
+  const bareAt = new Map<number, number>(result.at.map((original, index) => [original, index]));
+  const covered = Array<boolean>(result.text.length).fill(false);
+  const literal = (part: string): string => Array.from(part).map((character) => character.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&')).join(String.raw`\s*`);
   for (const item of new Set(reported)) {
     // The engine writes a formula back around its placeholder: the signs next to a placeholder ("{v1}/" for "W = L / l")
     // are part of the hole, so only letters and digits of the reported text have to stand as reported.
     const parts = bare(item).split(/[^\p{L}\p{N}]*\{v\d+\}[^\p{L}\p{N}]*/u).filter((part) => part !== '');
     if (parts.length === 0) continue;
-    const pattern = new RegExp(parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(`[^]{0,${PLACEHOLDER_SPAN}}?`), 'g');
-    for (const match of result.matchAll(pattern)) {
-      for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) covered[i] = true;
+    const gap = String.raw`\s*${FORMULA_CHARACTER}{0,${PLACEHOLDER_SPAN}}?\s*`;
+    const pattern = new RegExp(parts.map(literal).join(gap), 'gu');
+    for (const match of translated.matchAll(pattern)) {
+      for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) {
+        const at = bareAt.get(i);
+        if (at !== undefined) covered[at] = true;
+      }
     }
   }
   return covered;
@@ -212,7 +227,7 @@ function keptPositions(result: string, reported: readonly string[]): boolean[] {
  */
 export function excusedEnglishLetters(translated: string, reported: readonly string[], unchanged: readonly string[] = []): number {
   const result = bareWithPositions(translated);
-  const covered = keptPositions(result.text, reported);
+  const covered = keptPositions(translated, reported);
   const skip = unchangedPositions(translated, unchanged);
   let letters = 0;
   for (let i = 0; i < result.text.length; i++) {
@@ -237,7 +252,7 @@ export function shareWithAllowance(translated: string, reported: readonly string
  */
 export function unreportedStayed(source: string, translated: string, reported: readonly string[]): string[] {
   const result = bareWithPositions(translated).text;
-  const covered = keptPositions(result, reported);
+  const covered = keptPositions(translated, reported);
   return [...new Set(untranslatedSentences(source, translated))].filter((unit) => {
     const needle = bare(unit);
     for (let at = result.indexOf(needle); at >= 0; at = result.indexOf(needle, at + needle.length)) {

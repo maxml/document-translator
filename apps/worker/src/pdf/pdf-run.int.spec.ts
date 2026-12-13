@@ -443,6 +443,15 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect(row.kept.items.length + row.kept.omitted).toBe(row.count);
   });
 
+  test('a translated string holding a NUL character is stored in the memo and the job succeeds', async () => {
+    // The other text column the PDF path writes from a string: the memo entry of an accepted translation.
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Translated nul\u0000byte string']]));
+    await runItem();
+    expect(await stateOf(jobId)).toEqual({ state: 'succeeded', error_code: null });
+    expect((await env.admin.query('SELECT low_confidence_count AS count FROM jobs WHERE id = $1', [jobId])).rows[0].count).toBe(0);
+  });
+
   test('a string the bridge could not answer stays counted on its run, also when another occurrence of the same text is answered later', async () => {
     writeFileSync(modeFile, 'normal');
     const { jobId } = await submit(pdf([['Counted']]));

@@ -3,6 +3,7 @@ import { acceptTranslation } from '@document-translator/accepted-translation';
 import { reserve, settle } from '@document-translator/ledger';
 import type { Claim, MemoRequest } from '@document-translator/memo';
 import type { TranslateDeps } from '@document-translator/translate';
+import { storableText } from '../pdf/kept';
 import { runRegistry } from '../pdf/registry';
 import type { RegisteredRun } from '../pdf/registry';
 
@@ -155,12 +156,15 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
       run.retained.add(text);
       return { status: 200, text };
     }
+    // The memo entry is a text column: a NUL character (or a lone surrogate) of the answer, which a string of a broken
+    // font map carries through the engine, becomes U+FFFD, so the store cannot refuse it; the engine gets the same text.
+    const accepted = storableText(answer.text);
     await deps.queue.fencedWrite(run.held, async (tx) => {
       await settleSuccess(tx);
-      await deps.memo.store(tx, claim, answer.text);
+      await deps.memo.store(tx, claim, accepted);
     }, { rows: 4 });
     stored = true;
-    return { status: 200, text: await afterEngine(run, text, answer.text) };
+    return { status: 200, text: await afterEngine(run, text, accepted) };
   } catch (error) {
     if ((error as { code?: unknown }).code === 'stale_attempt') return { status: 409, reason: 'stale_attempt' };
     throw error;
