@@ -2,6 +2,7 @@ import { reserve, settle } from '@document-translator/ledger';
 import { readRecord } from '@document-translator/improve';
 import type { Claim, MemoRequest } from '@document-translator/memo';
 import type { AcceptResult, TranslateDeps } from '@document-translator/translate';
+import { storableText } from '../pdf/kept';
 import { runRegistry } from '../pdf/registry';
 import type { RegisteredRun } from '../pdf/registry';
 import { Budget, engineLimits, isStale, repairString, withSlot } from './repair';
@@ -228,12 +229,15 @@ async function answerString(deps: TranslateDeps, run: RegisteredRun, text: strin
       // The call was made and paid for, but a refused answer is never stored in the memo: the engine keeps the source.
       return await refused(engineText, verdict.reason);
     }
+    // The memo entry is a text column: a NUL character (or a lone surrogate) of the answer, which a string of a broken
+    // font map carries through the engine, becomes U+FFFD, so the store cannot refuse it; the engine gets the same text.
+    const accepted = storableText(engineText);
     await deps.queue.fencedWrite(run.held, async (tx) => {
       await settleSuccess(tx);
-      await deps.memo.store(tx, claim, engineText);
+      await deps.memo.store(tx, claim, accepted);
     }, { rows: 4 });
     stored = true;
-    return { status: 200, text: await afterEngine(deps, run, text, engineText, recorded, signal) };
+    return { status: 200, text: await afterEngine(deps, run, text, accepted, recorded, signal) };
   } catch (error) {
     if (isStale(error)) return { status: 409, reason: 'stale_attempt' };
     throw error;
