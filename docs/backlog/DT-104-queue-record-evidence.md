@@ -1,7 +1,7 @@
 ---
 id: DT-104
 title: Make the queue probes prove what record 0004 says, and correct the record where they do not
-status: proposed
+status: ready
 priority: P1
 size: M
 risk: high

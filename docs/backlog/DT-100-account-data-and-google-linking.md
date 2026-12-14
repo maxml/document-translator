@@ -1,7 +1,7 @@
 ---
 id: DT-100
 title: Keep password hashes out of every response and refuse to link Google sign-in to an unproven password account
-status: proposed
+status: in_progress
 priority: P0
 size: M
 risk: high

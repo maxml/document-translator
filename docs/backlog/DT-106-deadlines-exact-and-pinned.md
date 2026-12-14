@@ -1,7 +1,7 @@
 ---
 id: DT-106
 title: Make deadline arithmetic exact over the whole accepted range and pin every relation at its edge
-status: proposed
+status: ready
 priority: P1
 size: M
 risk: high

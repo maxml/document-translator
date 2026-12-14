@@ -1,7 +1,7 @@
 ---
 id: DT-103
 title: Make the decision-record checks compare content, and the history gate scan every ref whatever the git config
-status: proposed
+status: ready
 priority: P1
 size: M
 risk: high

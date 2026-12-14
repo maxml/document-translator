@@ -1,7 +1,7 @@
 ---
 id: DT-101
 title: Give the API and worker containers only the application database credentials, and make the compose check see every place a password can hide
-status: proposed
+status: in_progress
 priority: P0
 size: M
 risk: high

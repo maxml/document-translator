@@ -1,7 +1,7 @@
 ---
 id: DT-102
 title: Make the workspace checks fail when git fails and hold the API and worker to Jest
-status: proposed
+status: ready
 priority: P1
 size: S
 risk: low

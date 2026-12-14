@@ -263,13 +263,13 @@ The review of the first five pull requests of the stack (#6 DT-001, #4 DT-002, #
 
 | ID | Title | Status | Priority | Size | Depends on | Needed for |
 | --- | --- | --- | --- | --- | --- | --- |
-| [DT-100](DT-100-account-data-and-google-linking.md) | Keep password hashes out of every response and refuse to link Google sign-in to an unproven password account | proposed | P0 | M | DT-001, DT-043 | brief |
-| [DT-101](DT-101-database-passwords-only-where-needed.md) | Give the API and worker containers only the application database credentials, and make the compose check see every place a password can hide | proposed | P0 | M | DT-001 | brief |
-| [DT-102](DT-102-workspace-checks-fail-closed.md) | Make the workspace checks fail when git fails and hold the API and worker to Jest | proposed | P1 | S | DT-001 | project |
-| [DT-103](DT-103-record-checks-check-content.md) | Make the decision-record checks compare content, and the history gate scan every ref whatever the git config | proposed | P1 | M | DT-002 | project |
-| [DT-104](DT-104-queue-record-evidence.md) | Make the queue probes prove what record 0004 says, and correct the record where they do not | proposed | P1 | M | DT-002, DT-103 | project |
+| [DT-100](DT-100-account-data-and-google-linking.md) | Keep password hashes out of every response and refuse to link Google sign-in to an unproven password account | in_progress | P0 | M | DT-001, DT-043 | brief |
+| [DT-101](DT-101-database-passwords-only-where-needed.md) | Give the API and worker containers only the application database credentials, and make the compose check see every place a password can hide | in_progress | P0 | M | DT-001 | brief |
+| [DT-102](DT-102-workspace-checks-fail-closed.md) | Make the workspace checks fail when git fails and hold the API and worker to Jest | ready | P1 | S | DT-001 | project |
+| [DT-103](DT-103-record-checks-check-content.md) | Make the decision-record checks compare content, and the history gate scan every ref whatever the git config | ready | P1 | M | DT-002 | project |
+| [DT-104](DT-104-queue-record-evidence.md) | Make the queue probes prove what record 0004 says, and correct the record where they do not | ready | P1 | M | DT-002, DT-103 | project |
 | [DT-105](DT-105-generators-fixes.md) | Make the generators read only code maps, never skip their acceptance test, and record what landed | proposed | P2 | M | DT-007 | if time |
-| [DT-106](DT-106-deadlines-exact-and-pinned.md) | Make deadline arithmetic exact over the whole accepted range and pin every relation at its edge | proposed | P1 | M | DT-095 | brief |
+| [DT-106](DT-106-deadlines-exact-and-pinned.md) | Make deadline arithmetic exact over the whole accepted range and pin every relation at its edge | ready | P1 | M | DT-095 | brief |
 | [DT-107](DT-107-interface-package-fixes.md) | Make the interface package's brand and colour checks cover the whole repository, keep caller hints on fields, and enforce the spacing scale | proposed | P2 | M | DT-046, DT-076 | if time |
 
 DT-100 and DT-101 are `brief` because the brief's security requirement and its "kill and restart" review read the stack as a reviewer would attack it. DT-106 is `brief` because "nothing should hang forever" rests on the relations it pins. DT-105 and DT-107 are `if time`: the submission stands without them, and the defects they fix are in checks and in interface details, not in a path a translation takes.
