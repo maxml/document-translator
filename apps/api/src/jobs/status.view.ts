@@ -11,6 +11,11 @@ export interface StatusView {
   improved_blocks: number;
   low_confidence: boolean;
   low_confidence_count: number;
+  /**
+   * The strings a PDF job kept in the source language (their source text) and how many past the list's cap are not
+   * listed; null for a job without such a list. `items.length + omitted` is `low_confidence_count` of a PDF job.
+   */
+  kept_strings: { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
   last_event: { seq: number; kind: string; state: string | null } | null;
   links: { self: string; output: string; improvements: string };
 }
@@ -25,10 +30,17 @@ export function statusView(id: string, status: IntakeStatus): StatusView {
     if (group.state === 'done') done += group.count;
     if (group.state === 'dead') dead += group.count;
   }
+  // A job without units (a PDF job) shows its strings: answered of asked so far. The total is not final while the engine
+  // may still ask, so no percentage is shown until the job has succeeded.
+  const byStrings = total === 0 && status.strings.asked > 0;
+  if (byStrings) {
+    total = status.strings.asked;
+    done = status.strings.answered;
+  }
   return {
     id,
     state: status.state,
-    percent: total === 0 ? null : status.state === 'succeeded' ? 100 : Math.floor((done * 100) / total),
+    percent: total === 0 || (byStrings && status.state !== 'succeeded') ? null : status.state === 'succeeded' ? 100 : Math.floor((done * 100) / total),
     units: { done, dead, total },
     source_language: status.sourceLanguage,
     source_language_origin: status.sourceLanguageOrigin,
@@ -36,6 +48,7 @@ export function statusView(id: string, status: IntakeStatus): StatusView {
     improved_blocks: status.improvedBlocks,
     low_confidence: status.lowConfidence,
     low_confidence_count: status.lowConfidenceCount,
+    kept_strings: status.keptStrings,
     last_event: status.lastEvent,
     links: { self: `/jobs/${id}`, output: `/jobs/${id}/output`, improvements: `/jobs/${id}/improvements` },
   };

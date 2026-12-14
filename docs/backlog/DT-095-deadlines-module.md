@@ -29,7 +29,7 @@ Base values as shipped, in seconds unless a unit is given.
 | Fenced transaction overhead allowance, allowance per row | 6, 0.02 |
 | Connection wait of a fenced transaction | 4 |
 | Stop grace period, run reaper interval | 30, 30 |
-| Engine timeout, retries, backoff (DT-028) | 30, 1, 5 |
+| Engine timeout, retries, backoff (DT-028) | 60, 1, 5 |
 | Memo claim lease | 75 |
 | Provider timeout, retries, backoff (DT-022) | 60, 1, 5 |
 | Turn cap per block (DT-080), flagged blocks improved per unit | 6, 4 |
@@ -54,7 +54,7 @@ Derived values, with the result for the shipped base values:
 | Value | Rule | Result |
 |---|---|---|
 | Fenced transaction timeout | overhead allowance plus rows per transaction times the allowance per row | 10 |
-| Engine call | timeout times attempts, plus the backoff | 65 |
+| Engine call | timeout, which the retries share, plus the backoff | 65 |
 | Model call | provider timeout times attempts, plus the backoff | 125 |
 | Bridge deadline | translator timeout less the bridge margin | 280 |
 | Bridge improvement budget | bridge deadline less the claim lease, less the engine call | 140 |

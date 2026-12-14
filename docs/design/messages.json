@@ -37,6 +37,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
+    "document_breaks_engine": {
+      "message": "The document itself is the likely cause: the engine was running and failed again and again while it worked on this document.",
+      "next_step": "Save or export the document again, or split it into smaller parts, and upload it once more.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/translation.messages.json"
+    },
     "duplicate_kind": {
       "message": "Two handlers export the same item kind, so the worker refuses to start.",
       "next_step": "Rename or remove one of the handlers so that each item kind is exported only once.",
@@ -271,17 +277,65 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/formats.messages.json"
     },
+    "pdf_corrupt": {
+      "message": "The PDF file is damaged or is not a PDF, so it cannot be read.",
+      "next_step": "Check that the file opens in a PDF viewer, or export it again, and upload it once more.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
+    "pdf_encrypted": {
+      "message": "The PDF file is protected with a password.",
+      "next_step": "Remove the password protection from the file and upload it again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
+    "pdf_engine_failed": {
+      "message": "The PDF could not be translated: the layout engine produced no result.",
+      "next_step": "Try again, and if this keeps happening, report the document.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
+    "pdf_engine_timeout": {
+      "message": "The PDF took longer to translate than the time allowed for it.",
+      "next_step": "Try again with a smaller file, or split the file into parts.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
+    "pdf_engine_unavailable": {
+      "message": "The PDF engine could not be reached or did not answer before the deadline of the job.",
+      "next_step": "Check that the PDF engine service is running, then submit the document again.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
+    "pdf_output_invalid": {
+      "message": "The translated PDF did not pass the check: it is damaged or its page count differs from the original.",
+      "next_step": "Try again, and if this keeps happening, report the document.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
     "pdf_pages_limit": {
       "message": "This PDF has more pages than your plan allows.",
       "next_step": "Upload a PDF with fewer pages, or split it into several documents.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/plans.messages.json"
     },
+    "pdf_scanned": {
+      "message": "The PDF has no text layer: it looks like a scan of paper pages.",
+      "next_step": "Run text recognition on the file, or upload a PDF that contains selectable text.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
+    },
     "pdf_size_limit": {
       "message": "This PDF is larger than your plan allows.",
       "next_step": "Upload a smaller PDF, or split the document into smaller files.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/plans.messages.json"
+    },
+    "pdf_too_many_pages": {
+      "message": "The PDF has more pages than a document may have.",
+      "next_step": "Split the file into smaller parts and upload each part.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/pdf.messages.json"
     },
     "protected_content_changed": {
       "message": "A translation changes text that must stay as it is (code, link targets or URLs), or cannot be written without starting a new block.",

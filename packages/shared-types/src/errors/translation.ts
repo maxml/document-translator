@@ -4,6 +4,7 @@ import messages from './translation.messages.json';
 export const TRANSLATION_ERROR_CODES = [
   'empty_document',
   'translation_output_failed',
+  'document_breaks_engine',
 ] as const;
 
 export type TranslationErrorCode = (typeof TRANSLATION_ERROR_CODES)[number];

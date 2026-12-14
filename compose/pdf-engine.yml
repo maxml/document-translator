@@ -1,2 +1,77 @@
-# Empty on purpose: the ticket that adds the PDF engine fills this fragment.
-services: {}
+# The PDF engine (pdf2zh-next 2.10.2 with BabelDOC 0.7.1, ADR 0023) runs unmodified in its own container, started from
+# the pinned image. The image built here is that pinned image with the supervisor under services/pdf-engine/supervisor
+# copied in (services/pdf-engine/Dockerfile); nothing of the checkout is mounted, so the modes of the clone's files and
+# directories do not matter. Nothing reads vendor/pdf-engine, so a clone without submodules starts the same stack.
+#
+# The service sits on `pdf-internal` only. That network is internal (no gateway, no route out), and its only other
+# member is the worker, which answers the engine's translator calls (the bridge) and sends it the runs. The Docker
+# socket is mounted nowhere. The image runs as root inside the container, because its baked-in model and font cache
+# is owned by root and unreadable to another user; every capability is dropped, the root file system is read-only
+# and the two writable places are volumes of the service's own.
+services:
+  pdf-engine:
+    build:
+      context: ../services/pdf-engine
+    restart: unless-stopped
+    entrypoint: ['python', '/supervisor/supervisor.py']
+    command: []
+    networks:
+      pdf-internal:
+        aliases: [pdf-engine]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: ${PDF_ENGINE_PIDS_LIMIT:-512}
+    mem_limit: ${PDF_ENGINE_MEMORY_LIMIT:-4g}
+    tmpfs:
+      - /tmp
+    volumes:
+      - pdf_work:/work
+      - pdf_cache:/root/.cache
+    environment:
+      PDF_LISTEN: 0.0.0.0:8090
+      PDF_WORK_DIR: /work
+      PDF_MAX_RUNS: '1'
+      PDF_BRIDGE_URL: ${PDF_BRIDGE_URL:-http://pdf-bridge:8091}
+      HOME: /root
+      # Every translator setting is explicit: the engine would otherwise send text to a hosted service. The engine's
+      # own cache is ignored, its glossary extraction (a model feature) is off, and the translator timeout is the
+      # value of the deadlines module.
+      PDF_ENGINE_COMMAND: >-
+        ["pdf2zh_next","--clitranslator","--clitranslator-command","python /supervisor/translate_cmd.py",
+        "--clitranslator-timeout","${PDF_TRANSLATOR_TIMEOUT_S:-300}","--lang-in","{source}","--lang-out","{target}",
+        "--no-auto-extract-glossary","--ignore-cache","--no-dual","--qps","8","--output","{outdir}","{input}"]
+      PDF_INSPECT_COMMAND: '["python","/supervisor/inspect_pdf.py","{input}"]'
+    labels:
+      health.probe: 'http://pdf-engine:8090/healthz'
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8090/healthz", timeout=3)'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+volumes:
+  pdf_work:
+  pdf_cache:
+
+# Internal on purpose: Docker gives it no gateway, so there is no route out. The worker has a fixed address on it so
+# that the bridge listens on this network alone and not on the default one. The subnet is an address range on the host,
+# so two stacks on one host cannot both use the default: set PDF_NETWORK_SUBNET, PDF_NETWORK_WORKER_ADDRESS (an address
+# inside that subnet, not its first, which Docker keeps for itself) and PDF_NETWORK_AUTO_RANGE together. The automatic
+# range is where Docker takes addresses for every container without a fixed one; it must lie inside the subnet and must
+# not contain the worker's address, otherwise a container that starts before the worker can be given the worker's
+# address and the worker then fails with "Address already in use". The defaults are consistent: the worker is 10.88.88.2
+# and automatic addresses come from 10.88.88.128/25. `node tools/submodules/pdf-network.mjs` refuses a set that
+# contradicts itself and names the setting.
+networks:
+  pdf-internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PDF_NETWORK_SUBNET:-10.88.88.0/24}
+          ip_range: ${PDF_NETWORK_AUTO_RANGE:-10.88.88.128/25}

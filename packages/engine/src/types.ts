@@ -42,7 +42,21 @@ export interface EngineAdapter {
 export interface EngineAdapterOptions {
   baseUrl: string;
   imageDigest: string;
+  /** The time of one call: every request it makes and every retry together. */
   timeoutMs: number;
+  /**
+   * How long after the text is ready to be sent (the reads of the language list and of the software version are done)
+   * it may still be sent, first or again; the whole timeout when absent. See `latestStartMs` for what bounds it.
+   */
+  startWindowMs?: number;
+  /**
+   * The latest moment, counted from the start of a call, at which its text may still be sent, first or again; the whole
+   * timeout when absent. It is what keeps the window from starting late: the window starts after the reads of the
+   * language list and of the software version, and this limit is where it ends however late it started. A deployment
+   * sets it to the timeout minus the work limit of the engine (`LT_TIMEOUT` of the engine container) minus the kill delay,
+   * so that a call that timed out has left nothing running in the engine.
+   */
+  latestStartMs?: number;
   retries: number;
   modelsChecksum: string;
   now?: () => number;

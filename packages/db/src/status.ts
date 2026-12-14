@@ -18,8 +18,42 @@ export interface JobStatus {
   improvedBlocks: number;
   lowConfidence: boolean;
   lowConfidenceCount: number;
+  /**
+   * The strings a PDF job kept in the source language, with their source text (the owner's own document text), as the
+   * run stored them with its output; `omitted` counts the kept strings past the list's cap. Null for a job that has no
+   * such list (a Markdown job, or a PDF job whose output is not stored yet).
+   */
+  keptStrings: KeptStrings | null;
   units: UnitStatusGroup[];
+  /**
+   * Strings the translator of the job was asked for, and how many have an answer (a translation or the source text kept
+   * on purpose), counted from the ledger by distinct string. A PDF job has no units: this is its progress. The total is
+   * only what the engine has asked so far, so it is not a denominator until the job has ended.
+   */
+  strings: { asked: number; answered: number };
   lastEvent: { seq: number; kind: string; state: string | null } | null;
+}
+
+export interface KeptStrings {
+  items: Array<{ text: string; truncated: boolean }>;
+  omitted: number;
+}
+
+/** The stored list, checked: a value of another shape is refused, never shown half-read. */
+function checkKept(value: unknown): KeptStrings | null {
+  if (value === null) return null;
+  const record = value as { items?: unknown; omitted?: unknown };
+  if (
+    typeof value !== 'object' || !Array.isArray(record.items) || typeof record.omitted !== 'number' ||
+    !Number.isInteger(record.omitted) || record.omitted < 0 ||
+    !record.items.every((item: unknown) =>
+      typeof item === 'object' && item !== null &&
+      typeof (item as { text?: unknown }).text === 'string' && typeof (item as { truncated?: unknown }).truncated === 'boolean')
+  ) {
+    throw new Error('unexpected kept strings');
+  }
+  const items = record.items as Array<{ text: string; truncated: boolean }>;
+  return { items: items.map((item) => ({ text: item.text, truncated: item.truncated })), omitted: record.omitted };
 }
 
 interface Row {
@@ -77,7 +111,10 @@ export async function getJobStatus(
     async (tx) => {
       const job = await tx.job.findFirst({
         where: { id: jobId, accountId },
-        select: { state: true, errorCode: true, improvedBlocks: true, lowConfidence: true, lowConfidenceCount: true },
+        select: {
+          state: true, errorCode: true, improvedBlocks: true, lowConfidence: true, lowConfidenceCount: true,
+          document: { select: { keptSource: true } },
+        },
       });
       if (job === null) return null;
 
@@ -104,6 +141,13 @@ export async function getJobStatus(
         };
       });
 
+      const counted = await tx.$queryRaw<Array<{ asked: number; answered: number }>>`
+        SELECT count(DISTINCT subject_id) FILTER (WHERE event = 'reserved')::int AS asked,
+               count(DISTINCT subject_id) FILTER (WHERE event = 'settled' AND status = 'success')::int AS answered
+          FROM ledger_events WHERE job_id = ${jobId}::uuid AND stage = 'engine'
+      `;
+      const strings = { asked: Number(counted[0]?.asked ?? 0), answered: Number(counted[0]?.answered ?? 0) };
+
       const event = await tx.jobEvent.findFirst({
         where: { jobId },
         orderBy: { seq: 'desc' },
@@ -120,7 +164,9 @@ export async function getJobStatus(
         improvedBlocks: job.improvedBlocks,
         lowConfidence: job.lowConfidence,
         lowConfidenceCount: job.lowConfidenceCount,
+        keptStrings: checkKept(job.document?.keptSource ?? null),
         units,
+        strings,
         lastEvent,
       };
     },

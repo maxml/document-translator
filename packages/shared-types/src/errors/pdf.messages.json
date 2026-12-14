@@ -1,0 +1,34 @@
+{
+  "pdf_corrupt": {
+    "message": "The PDF file is damaged or is not a PDF, so it cannot be read.",
+    "next_step": "Check that the file opens in a PDF viewer, or export it again, and upload it once more."
+  },
+  "pdf_encrypted": {
+    "message": "The PDF file is protected with a password.",
+    "next_step": "Remove the password protection from the file and upload it again."
+  },
+  "pdf_scanned": {
+    "message": "The PDF has no text layer: it looks like a scan of paper pages.",
+    "next_step": "Run text recognition on the file, or upload a PDF that contains selectable text."
+  },
+  "pdf_too_many_pages": {
+    "message": "The PDF has more pages than a document may have.",
+    "next_step": "Split the file into smaller parts and upload each part."
+  },
+  "pdf_engine_failed": {
+    "message": "The PDF could not be translated: the layout engine produced no result.",
+    "next_step": "Try again, and if this keeps happening, report the document."
+  },
+  "pdf_engine_timeout": {
+    "message": "The PDF took longer to translate than the time allowed for it.",
+    "next_step": "Try again with a smaller file, or split the file into parts."
+  },
+  "pdf_output_invalid": {
+    "message": "The translated PDF did not pass the check: it is damaged or its page count differs from the original.",
+    "next_step": "Try again, and if this keeps happening, report the document."
+  },
+  "pdf_engine_unavailable": {
+    "message": "The PDF engine could not be reached or did not answer before the deadline of the job.",
+    "next_step": "Check that the PDF engine service is running, then submit the document again."
+  }
+}

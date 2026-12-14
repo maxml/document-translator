@@ -4,9 +4,10 @@ import { createHealthProbe } from './health';
 import { assertSignal, createEngineClient } from './http';
 import type { EngineClient } from './http';
 import { withCallDeadline } from './call-deadline';
-import { buildEngineVersion, parseSpecVersion } from './identity';
+import { buildEngineVersion, languageFingerprint, parseSpecVersion } from './identity';
 import { assertPair, parseLanguages } from './languages';
 import { checkAnswer } from './response-check';
+import { createSpecVersion } from './spec-version';
 import type { EngineAdapter, EngineAdapterOptions, HealthStatus, TranslateInput } from './types';
 
 async function readJson(client: EngineClient, path: string, signal: AbortSignal): Promise<unknown> {
@@ -69,7 +70,16 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
   if (checksum !== undefined && (typeof checksum !== 'string' || !/^[0-9a-f]{64}$/.test(checksum))) {
     throw new Error('modelsChecksum must be a lower-case sha256 hex string');
   }
-  const callBudgetMs = options.timeoutMs * (options.retries + 1);
+  const callBudgetMs = options.timeoutMs;
+  const startWindowMs = options.startWindowMs ?? callBudgetMs;
+  if (!(startWindowMs >= 0 && startWindowMs <= callBudgetMs)) {
+    throw new Error('startWindowMs must be a number from 0 to timeoutMs');
+  }
+  const latestStartMs = options.latestStartMs ?? callBudgetMs;
+  if (!(latestStartMs >= 0 && latestStartMs <= callBudgetMs)) {
+    throw new Error('latestStartMs must be a number from 0 to timeoutMs');
+  }
+  const readSpecVersion = createSpecVersion(async (signal) => parseSpecVersion(await readJson(client, '/spec', signal)));
   const now = options.now ?? Date.now;
   const healthProbe = createHealthProbe({
     now,
@@ -79,11 +89,15 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
     translate: async (input, signal) => {
       assertSignal(signal);
       assertTranslateInput(input);
+      const callStart = Date.now();
       return withCallDeadline(signal, callBudgetMs, async (callSignal) => {
         const { text, format, source, target, requestId } = input;
         const languages = parseLanguages(await readJson(client, '/languages', callSignal));
         assertPair(languages, source, target);
-        const specVersion = parseSpecVersion(await readJson(client, '/spec', callSignal));
+        const specVersion = await readSpecVersion(languageFingerprint(languages), callSignal);
+        // The window of the text starts when the text is ready to be sent, so slow reads of the language list and of the
+        // software version do not use it up; the end of the window never passes the latest start of the call.
+        const startBy = Math.min(Date.now() + startWindowMs, callStart + latestStartMs);
         const engineVersion = buildEngineVersion(
           options.imageDigest,
           specVersion,
@@ -94,8 +108,10 @@ export function createEngineAdapter(options: EngineAdapterOptions): EngineAdapte
           {
             method: 'POST',
             path: '/translate',
+            startBy,
             body: { q: text, source, target, format },
             headers: { 'X-Request-Id': requestId },
+            carriesText: true,
           },
           callSignal,
         );

@@ -1,0 +1,8 @@
+{
+  "ticket": "DT-039",
+  "description": "Sample text in Ukrainian: the checks of a translated PDF and their tests.",
+  "paths": [
+    "e2e/pdf-checks.e2e.spec.ts",
+    "e2e/support/pdf-checks.ts"
+  ]
+}

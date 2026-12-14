@@ -133,9 +133,11 @@ describe('every copy from the build context gives modes that every user can read
       'apps/api/Dockerfile',
       'apps/web/Dockerfile',
       'apps/worker/Dockerfile',
+      'compose/postgres/Dockerfile',
       'packages/db/Dockerfile',
       'packages/storage/Dockerfile',
       'services/engine-stand-in/Dockerfile',
+      'services/pdf-engine/Dockerfile',
       'services/translate-engine/Dockerfile',
       'tools/probes/parser-isolation/Dockerfile',
     ]);

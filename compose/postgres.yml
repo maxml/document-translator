@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
+    # The pinned image with the role script copied in (compose/postgres/Dockerfile): nothing of the checkout is mounted.
+    build:
+      context: ./postgres
     restart: unless-stopped
     # The -c flag wins over the timezone stored in an existing volume; TZ covers the container.
     command: ['postgres', '-c', 'timezone=UTC']
@@ -12,8 +14,6 @@ services:
       TZ: UTC
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # Creates the roles migrator and app with their passwords at first start.
-      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
     labels:
       health.probe: 'check:db'
     healthcheck:

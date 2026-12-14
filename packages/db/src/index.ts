@@ -6,7 +6,7 @@ export { JOB_STATES, JOB_TRANSITIONS, TERMINAL_JOB_STATES } from './transitions'
 export type { JobState } from './transitions';
 export { narrowJobDeadline } from './deadline';
 export { getJobStatus } from './status';
-export type { JobStatus, UnitStatusGroup } from './status';
+export type { JobStatus, KeptStrings, UnitStatusGroup } from './status';
 export {
   uniqueViolation,
   checkViolation,

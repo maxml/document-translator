@@ -9,3 +9,4 @@ export { firstAdminSlice } from './slices/first-admin';
 export { llmSlice } from './slices/llm';
 export { unitsSlice, loadUnitLimit, MIN_UNIT_MAX_CHARS } from './slices/units';
 export { translateSlice } from './slices/translate';
+export { pdfSlice } from './slices/pdf';

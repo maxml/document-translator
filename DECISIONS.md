@@ -315,6 +315,16 @@ A claim is one row with a lease counted by the database clock from the moment it
 
 The error catalogue of the package (`memoMessages`, each code with a message and a next step) lives in the package and is not exported from its index; the shared catalogue of the shared-types package does not list these codes yet.
 
+### PDF: one service, one supervisor, one bridge, and what the first version leaves out
+
+A PDF goes through the engine of ADR 0023 once, in one `pdf-run` item that the intake enqueues in place of `prepare`. The engine runs as one long-lived compose service from the pinned image, on an internal network whose only other member is the worker; the Docker socket is mounted nowhere and nothing is built or read from `vendor/pdf-engine`. A small supervisor (standard-library Python, copied into the pinned image by `services/pdf-engine/Dockerfile` rather than mounted, because the engine runs as root with every capability dropped and could not read a checkout made under a umask of 077) starts one engine child per run request, is its parent and keeps its handle under a run token, gives it a wall-clock deadline of the start-up allowance plus the per-page allowance of the deadlines module (refused above the page ceiling), and ends it by that token only while the pid still has the start time recorded at spawn. The engine's exit code is never the result: the run succeeds only when an output file exists, opens, and has the page count of the input. The supervisor reads the PDF with the reader inside the image, so this repository parses no PDF content; it reports a damaged file, a password-protected file and a file with no text layer (a scan) as `pdf_corrupt`, `pdf_encrypted` and `pdf_scanned`, and the job fails with that code and no output.
+
+The engine's translator command posts each string and the run token to a bridge that the worker serves on its address on the internal network. The bridge refuses a call whose token no handler registered or whose item is no longer the active attempt, and otherwise runs the string through the memo, the engine adapter and the acceptance check of the Markdown path, with a ledger pair per engine call and every write in the fenced write of the registered item. A refused answer, or one that lost a `{vN}` placeholder, is answered with the source text and stored nowhere. A string already in the memo is answered with no engine call, so a run that starts again after a kill repeats none of them. The output is written to the result store and named by `documents.output_key` as Markdown output is.
+
+Cut from the tickets, on purpose, to ship the minimum that works end to end: no `runs` table and no worker-side reaper (the supervisor is the record: a new run of a job ends the earlier child of the same job before it starts, its own deadline ends a child whose worker died, and a restart of the service clears its work directory); no per-string block rows and no block claim (the memo claim already makes a string asked for at once one engine call); no separate `finalize` item for a PDF job (the `pdf-run` item stores the output and ends the job in one fenced write); no `packages/pdf` package; the page count is not known at admission, so the item and the job carry the deadline of the largest admissible document while the run is bounded by the deadline of its real page count; the post-engine steps (glossary, improvement) have a registered hook in the bridge and none registered; the memory and pid limits are configurable defaults, not measured values; the no-egress, hardening and kill scripts of the tickets are not written, the checks that were run are in the report of the lane.
+
+The engine image runs as root inside its container, because the model and font cache baked into it is owned by root and unreadable to another user; every capability is dropped, the root file system is read-only and the work directory and the cache are volumes of the service's own. The worker has a fixed address on the internal network (`10.88.88.2`) so that the bridge listens on that network alone and not on the default one.
+
 ### Format port and the Markdown adapter
 
 A file format is one directory under `packages/formats/src/adapters/<id>/` whose `index.ts` exports `adapter`, a `FormatAdapter { id, detect, toDocument, fromDocument, exportsTo }`. The generated barrel (`format-adapters` convention, `tools/gen/barrels.config.formats.json`) finds it; the registry detects by file name or MIME type and refuses an unknown file with `unsupported_type` and the list of accepted ids. The caller surface is two functions: `readDocument({ bytes, name })` and `writeDocument(document, { language })`. The conformance suite is exported (`runConformanceSuite`) for the next adapters.
@@ -356,7 +366,7 @@ Operational refusals of the storage and engine packages keep their catalogue cod
 The accepted trade-offs are:
 - Listing jobs (`GET /jobs`) and cancelling a job (`DELETE /jobs/:id`) are not in this delivery.
 - The separate upload route (`POST /uploads`) is not in this delivery; the file travels with the create request.
-- The output route streams the file that `getOutput` of the intake package builds (the only rendition is `md`; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
+- The output route streams the file that `getOutput` of the intake package builds (the one rendition of a job is its own translated file, `md` for a Markdown job and `pdf` for a PDF job, served with its own content type; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
 - The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
 
 ### Accounts, sessions and the administrator role
@@ -398,7 +408,7 @@ The accepted trade-offs are:
 - Not in this delivery: upload history (a row written before the file, with rejected and receiving states). Acceptance criterion A5 stays open for it; a refused file leaves no row.
 - A3 deviates: an omitted source language is refused with source_language_required, because detection is not in this delivery.
 - Not in this delivery: detection of the source language. A request without one is refused before anything is stored with `source_language_required` (400), because the job would otherwise fail later in prepare.
-- Only the Markdown format and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
+- Only the Markdown and PDF formats and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
 
 ### Branding and the interface
 
@@ -417,6 +427,22 @@ Test runner. The package tests with Jest and the swc transform like the other pa
 The entry gate of DT-002 does not exist yet. Until it does, the files of this ticket (62 text files of `packages/ui`, `docs/design`, `docs/research` and the sample-paths fragment) were searched for every term of the deny list with a literal, case-insensitive substring search, and for machine paths: 0 matches. The font files are binary and were not searched; their names and the package they came from are recorded in `packages/ui/fonts/LICENSE` and here (`@fontsource/montserrat` 5.3.1).
 
 The lockfile gained the `packages/ui` importer, which the new workspace package needs. It is outside the paths this ticket owns and is its own commit.
+
+### An engine that is away is waited for, up to the job deadline
+
+An engine that is unreachable or times out is an outage, not a fault of the unit: it never uses up the unit's failure cap, and it is bounded by the job deadline, after which the job ends with a clear error that names the engine (`engine_unavailable` for the translation engine, `pdf_engine_unavailable` for the PDF engine). Before this, three refused calls within about 15 seconds ended the job with `unit_dead`, while the translation engine needs 12 to 17 seconds to become healthy after a restart.
+
+An outage is bounded by time and not by attempts because the number of attempts says nothing about the unit: it only measures how often the worker asked while nobody could answer. Any cap on attempts is a hidden time limit, the cap multiplied by the wait, and it would have to be tuned to the start time of an engine. The job already has a limit in time, stored when it is accepted, and it is the one a user can be told.
+
+The rule is applied at one place, where the worker runtime handles the error of an attempt, so it holds for every item kind. The outage is noted on the queue item in the transaction that gives the item back. A delivery that ended in an outage is also left out of the delivery cap; a delivery that was killed is not, because a killed worker records nothing. The waits are 5, 10 and 20 seconds, then 30 seconds each, and the whole loop of that item kind waits, so a document of a thousand units asks the engine once per wait and not a thousand times, and the units still go one at a time when the engine returns.
+
+A refused connection, a dropped connection, a timeout and the statuses 429, 502, 503 and 504 are outages. A 500 is not: the engine was up and failed on that text, so the failure cap applies, as it does to an answer that cannot be used and to a crash of the handler. For a PDF, a run that ended badly after one of its strings met an outage is an outage too, also when the PDF engine reports it as its own time limit; a PDF engine that restarted and does not know the run any more is an outage of the PDF engine.
+
+This follows what the real translation engine was seen to answer. During a restart in the middle of a job of 121 units it kept answering 200 for 12 seconds, left one request hanging for 2.5 seconds, refused connections for 12 to 15 seconds, and then answered 200 again; no 500, 502 or 503 appeared. That is one restart on one machine. A known limit follows from the code: the engine gives a 500 for any exception while it translates, so a language model that fails to load on the first request (no memory, for example) would be counted as a fault of the unit and end the job at the failure cap.
+
+A document that itself makes the engine fail ends within a small number of attempts with a clear error, while an engine that is away for any other reason is waited for. The two are told apart by evidence: the engine answered, took the text or the PDF of this item, and then dropped the connection, did not answer in time or no longer knew the run. The fifth such loss on one item ends the job with `document_breaks_engine`, which names the document as the likely cause. An attempt that found no engine counts nothing, so a person who restarts an engine two or three times during one document still gets the translation. The loop waits after every loss too, because an engine that did not answer in time may still be working on the text, so the other documents lose one wait per loss.
+
+What this costs: a job waits for an engine that never comes back until its deadline, which is about an hour for a small text file and 3 hours 39 minutes for any PDF, because the page count is not known when the job is accepted. The job stays `queued` or `running` during that time. After the engine returns, work resumes within about 30 seconds. An engine that is up but times out on every text is taken for a document that breaks it, after five time limits. An engine that dies takes every call in flight with it, and each of them counts a loss: a long PDF that is being translated while the text of another job breaks the translation engine again and again can be blamed for it.
 
 ### Accepted translation check
 
@@ -511,6 +537,12 @@ entry gate: no findings
 - Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
 
 The list above was written for the full product, and several of its items describe a decision with no code behind it in this delivery: the rejection of scanned PDFs, the personal access token, the plan limits shown in an interface, the administrator screens. The part below, "Scope of this delivery", is the list of what is cut, and it takes precedence.
+
+### Markdown and PDF are the two formats, and the PDF network range is a setting
+
+Markdown and PDF are the two formats of the product. Plain text is not a format: a `.txt` file is refused with `unsupported_type`.
+
+The PDF engine's internal network has a fixed address range so that the worker can listen on a known address on that network alone and not on the default network. A fixed range means two stacks on one host clash. Letting the worker find its own address was looked at and not done: the container has an address on every network it joins and nothing in it says which of them is the internal one, so a guess could put the bridge on the default network. The range is therefore a setting with the old value as its default: `PDF_NETWORK_SUBNET` (`10.88.88.0/24`), `PDF_NETWORK_WORKER_ADDRESS` (`10.88.88.2`) and `PDF_NETWORK_AUTO_RANGE` (`10.88.88.128/25`, so that no container without a fixed address can be given the worker's), read by the compose files only and checked together by `tools/submodules/pdf-network.mjs`. They are not in `.env.example`, because compose reads a project `.env` for interpolation and a copy of the example would then pin every stack to one range. The end-to-end harness picks a range that no Docker network of the host holds and passes it for every compose call of its project.
 
 ### Scope of this delivery
 

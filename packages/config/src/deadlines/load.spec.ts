@@ -24,10 +24,10 @@ function refusal(name: string, raw: string): string {
 }
 
 describe('a negative, a zero and a non-numeric value are each refused with the variable named', () => {
-  it('knows 46 variables, and each is of exactly one kind', () => {
-    expect(NAMES).toHaveLength(46);
-    expect(SECONDS).toHaveLength(37);
-    expect(new Set([...SECONDS, ...RETRIES, ...INTEGERS]).size).toBe(46);
+  it('knows 47 variables, and each is of exactly one kind', () => {
+    expect(NAMES).toHaveLength(47);
+    expect(SECONDS).toHaveLength(38);
+    expect(new Set([...SECONDS, ...RETRIES, ...INTEGERS]).size).toBe(47);
   });
 
   it('refuses a negative number for every variable, naming it', () => {
@@ -85,7 +85,7 @@ describe('a negative, a zero and a non-numeric value are each refused with the v
     const d = loadDeadlines({ QUEUE_EXPIRY_S: '90', ENGINE_RETRIES: '0', PROVIDER_TIMEOUT_S: '', UPLOAD_LEASE_S: ' 75 ' });
     expect(d.base.QUEUE_EXPIRY_S).toBe(90);
     expect(d.base.ENGINE_RETRIES).toBe(0);
-    expect(d.engineCallS).toBe(35);
+    expect(d.engineCallS).toBe(65);
     expect(d.base.PROVIDER_TIMEOUT_S).toBe(60);
     expect(d.base.UPLOAD_LEASE_S).toBe(75);
   });
