@@ -166,6 +166,7 @@ async function mount(ui: ReactElement, ready: Ready) {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   push.mockClear();
   remembered.jobs = [];
 });
@@ -334,7 +335,13 @@ describe('translate', () => {
     return view;
   });
   state('translate', 'uploading', 'The request is in flight: every field is locked and the button is busy.', async () => {
-    server.use(signedIn(), http.post(`${API}/jobs`, never));
+    server.use(signedIn());
+    // A multipart request MSW holds open is written to the network by undici, so the request in flight is held
+    // here instead: the upload never settles and never leaves the process.
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+      init?.method === 'POST' && String(input).includes('/jobs?') ? new Promise<Response>(() => undefined) : realFetch(input, init),
+    );
     const view = renderWithClient(<TranslatePage />);
     const user = await fillTranslate();
     await user.click(screen.getByRole('button', { name: 'Translate' }));

@@ -1,7 +1,7 @@
 {
   "_note": "Written by apps/web/src/test/prototype/pages.test.tsx. Do not edit by hand.",
-  "source_hash": "ffff200d6cd67745",
-  "css_sha": "3e6bc6d9c034200e",
+  "source_hash": "5a354343a1eaec25",
+  "css_sha": "f5870bb68c14afb0",
   "states": [
     {
       "screen": "sign-in",
@@ -9,7 +9,7 @@
       "data": "Empty form with a link to Register.",
       "page": "sign-in--default.html",
       "codes": [],
-      "sha": "44957225982e9f47"
+      "sha": "6c5426a9d063fe7f"
     },
     {
       "screen": "sign-in",
@@ -19,7 +19,7 @@
       "codes": [
         "form_incomplete"
       ],
-      "sha": "bef29ea28ef805a7"
+      "sha": "520a710beb5879b1"
     },
     {
       "screen": "sign-in",
@@ -27,7 +27,7 @@
       "data": "The request is in flight: the button is busy.",
       "page": "sign-in--signing-in.html",
       "codes": [],
-      "sha": "6e54df6b9da58459"
+      "sha": "6cc85645403a039e"
     },
     {
       "screen": "sign-in",
@@ -37,7 +37,7 @@
       "codes": [
         "invalid_credentials"
       ],
-      "sha": "90bfb5b5c03b841c"
+      "sha": "f84a34a726a22f09"
     },
     {
       "screen": "sign-in",
@@ -47,7 +47,7 @@
       "codes": [
         "account_blocked"
       ],
-      "sha": "4001d20f1c2855fe"
+      "sha": "fbcc778c19250c76"
     },
     {
       "screen": "sign-in",
@@ -57,7 +57,7 @@
       "codes": [
         "rate_limited"
       ],
-      "sha": "c257037126916210"
+      "sha": "ef9e48b4b8983033"
     },
     {
       "screen": "sign-in",
@@ -67,7 +67,7 @@
       "codes": [
         "connection_lost"
       ],
-      "sha": "9ac2e3da2bf1697b"
+      "sha": "57ba41b67e406196"
     },
     {
       "screen": "register",
@@ -75,7 +75,7 @@
       "data": "Empty form with a link to Sign in.",
       "page": "register--default.html",
       "codes": [],
-      "sha": "cc3e1dc4572cf3e0"
+      "sha": "642c63647b245263"
     },
     {
       "screen": "register",
@@ -85,7 +85,7 @@
       "codes": [
         "form_incomplete"
       ],
-      "sha": "7deb8c296893a9cc"
+      "sha": "46361d99834c4d08"
     },
     {
       "screen": "register",
@@ -93,7 +93,7 @@
       "data": "The request is in flight.",
       "page": "register--registering.html",
       "codes": [],
-      "sha": "edf4f27441763fca"
+      "sha": "dc0b22a4dbcbcff2"
     },
     {
       "screen": "register",
@@ -103,7 +103,7 @@
       "codes": [
         "email_taken"
       ],
-      "sha": "1668ce3a7affb07c"
+      "sha": "9438413407c1c758"
     },
     {
       "screen": "register",
@@ -111,7 +111,7 @@
       "data": "The credentials form of the register page on its own.",
       "page": "register--form-only.html",
       "codes": [],
-      "sha": "04b9c652ef489e6b"
+      "sha": "5fe0c4cfe7acf283"
     },
     {
       "screen": "translate",
@@ -193,7 +193,7 @@
       "codes": [
         "storage_full"
       ],
-      "sha": "7678099e71ddd1b8"
+      "sha": "3c879e04c6c44382"
     },
     {
       "screen": "translate",
@@ -1207,7 +1207,7 @@
       "codes": [
         "admin_role_required"
       ],
-      "sha": "3785565e6b3d9b36"
+      "sha": "f7f75bedde1e45c1"
     },
     {
       "screen": "sign-in",
@@ -1217,7 +1217,7 @@
       "codes": [
         "email_taken"
       ],
-      "sha": "7b35ebdb430d15cb"
+      "sha": "119fc37b8ab9f8fc"
     },
     {
       "screen": "sign-in",
@@ -1227,7 +1227,7 @@
       "codes": [
         "invalid_input"
       ],
-      "sha": "09d70e525d095305"
+      "sha": "01addf3f32e33589"
     },
     {
       "screen": "sign-in",
@@ -1237,7 +1237,7 @@
       "codes": [
         "origin_not_allowed"
       ],
-      "sha": "672fb724438acc69"
+      "sha": "e18a5e6d9a7aa72f"
     },
     {
       "screen": "sign-in",
@@ -1247,7 +1247,7 @@
       "codes": [
         "unauthenticated"
       ],
-      "sha": "fcdf24774e2600eb"
+      "sha": "84e8caf28dab521a"
     },
     {
       "screen": "failure-alert",
@@ -1383,7 +1383,7 @@
         "upload_missing",
         "upload_too_large"
       ],
-      "sha": "ef302f60d6e203b0"
+      "sha": "ea39e1469271cfaf"
     },
     {
       "screen": "route-error",

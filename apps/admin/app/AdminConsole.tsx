@@ -7,7 +7,7 @@ type Health = { status: string; checks?: Record<string, { status: string }> };
 type View = { state: 'loading' } | { state: 'signed-out'; error?: string } | { state: 'signed-in'; accountId: string; health?: Health };
 
 // The administrator sign in and overview. Sessions, roles and the role check are the API's
-// (`POST /auth/admin/session`, `GET /auth/admin/me`, `DELETE /auth/admin/session`); this page only calls them.
+// (`POST /admin/session`, `GET /admin/me`, `DELETE /admin/session`); this page only calls them.
 export function AdminConsole({ apiUrl }: { apiUrl: string }) {
   const [view, setView] = useState<View>({ state: 'loading' });
   const [email, setEmail] = useState('');
@@ -20,7 +20,7 @@ export function AdminConsole({ apiUrl }: { apiUrl: string }) {
 
   const load = useCallback(async () => {
     try {
-      const me = await call('/auth/admin/me');
+      const me = await call('/admin/me');
       if (!me.ok) {
         const body = (await me.json().catch(() => ({}))) as { message?: string };
         setView({ state: 'signed-out', error: me.status === 403 ? body.message ?? 'This account is not an administrator.' : undefined });
@@ -41,7 +41,7 @@ export function AdminConsole({ apiUrl }: { apiUrl: string }) {
 
   async function signIn(event: FormEvent) {
     event.preventDefault();
-    const response = await call('/auth/admin/session', {
+    const response = await call('/admin/session', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: email.trim(), password }),
@@ -55,7 +55,7 @@ export function AdminConsole({ apiUrl }: { apiUrl: string }) {
   }
 
   async function signOut() {
-    await call('/auth/admin/session', { method: 'DELETE' }).catch(() => null);
+    await call('/admin/session', { method: 'DELETE' }).catch(() => null);
     setPassword('');
     setView({ state: 'signed-out' });
   }
@@ -67,7 +67,7 @@ export function AdminConsole({ apiUrl }: { apiUrl: string }) {
         {view.state === 'loading' && <Text variant="muted">Checking the session…</Text>}
         {view.state === 'signed-out' && (
           <Form onSubmit={signIn} aria-label="Administrator sign in">
-            {view.error && <Alert severity="error">{view.error}</Alert>}
+            {view.error && <Alert severity="error" title="Not signed in">{view.error}</Alert>}
             <Input label="Email" type="email" name="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             <Input label="Password" type="password" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <Button type="submit">Sign in</Button>

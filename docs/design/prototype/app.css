@@ -645,6 +645,13 @@
   .placeholder\:text-fg-muted::placeholder {
     color: var(--color-fg-muted);
   }
+  .autofill\:shadow-\[inset_0_0_0_1000px_var\(--color-surface\)\]:autofill {
+    --tw-shadow: inset 0 0 0 1000px var(--tw-shadow-color, var(--color-surface));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .autofill\:\[-webkit-text-fill-color\:var\(--color-fg\)\]:autofill {
+    -webkit-text-fill-color: var(--color-fg);
+  }
   .focus-within\:outline-2:focus-within {
     outline-style: var(--tw-outline-style);
     outline-width: 2px;

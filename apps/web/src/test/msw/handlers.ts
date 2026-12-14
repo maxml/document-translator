@@ -62,4 +62,8 @@ export function jobStatus(fixture: JobFixture) {
   };
 }
 
-export const handlers = [http.get(`${API}/auth/me`, () => authProblem('unauthenticated', 401))];
+export const handlers = [
+  http.get(`${API}/auth/me`, () => authProblem('unauthenticated', 401)),
+  // The browser asks the web server for the API address; answered here so no test reaches a running stack.
+  http.get('*/config', () => HttpResponse.json({ apiUrl: API })),
+];

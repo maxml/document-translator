@@ -39,6 +39,7 @@
       "cache": true
     },
     "test": {
+      "dependsOn": ["^build"],
       "inputs": ["default", "^default", "{workspaceRoot}/jest.config.js"],
       "cache": true
     },
