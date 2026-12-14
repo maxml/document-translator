@@ -1,12 +1,21 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.14
 # Build with: docker build -f apps/admin/Dockerfile -t document-translator-admin .
 # (the build context must be the repository root)
 
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
+# BEGIN SHARED DEPS STAGE (identical in every Dockerfile; tools/workspace/dockerfiles.mjs enforces it)
+# Depends only on the files that decide the dependencies, so all images share one cached layer set:
+# package.json (it carries the packageManager pin that corepack reads), the lock file and the workspace file.
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
 RUN corepack enable
 WORKDIR /repo
-COPY . .
-RUN pnpm install --frozen-lockfile
+COPY --chmod=a+rX package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+# END SHARED DEPS STAGE
+
+FROM deps AS builder
+# --chmod=a+rX: every user may read the files and traverse the directories, whatever the modes of the checkout.
+COPY --chmod=a+rX . .
+RUN pnpm install --offline --frozen-lockfile
 RUN pnpm --filter admin build
 
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runner

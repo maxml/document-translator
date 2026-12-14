@@ -1,9 +1,20 @@
+# syntax=docker/dockerfile:1.14
 # Build with the repository root as the context.
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS builder
-RUN corepack enable && apk add --no-cache openssl
+# BEGIN SHARED DEPS STAGE (identical in every Dockerfile; tools/workspace/dockerfiles.mjs enforces it)
+# Depends only on the files that decide the dependencies, so all images share one cached layer set:
+# package.json (it carries the packageManager pin that corepack reads), the lock file and the workspace file.
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
+RUN corepack enable
 WORKDIR /repo
-COPY . .
-RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY --chmod=a+rX package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+# END SHARED DEPS STAGE
+
+FROM deps AS builder
+RUN apk add --no-cache openssl
+# --chmod=a+rX: every user may read the files and traverse the directories, whatever the modes of the checkout.
+COPY --chmod=a+rX . .
+RUN pnpm install --offline --frozen-lockfile --ignore-scripts
 # Deploy the db package with production dependencies only
 RUN pnpm --filter @document-translator/db deploy --prod /out
 # Generate the client into the deployed package (needs no database)
