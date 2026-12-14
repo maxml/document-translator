@@ -10,7 +10,7 @@ import { createFileStore, newStorageKey, type FileStore } from '@document-transl
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
 import { ProblemError } from '../problem';
-import type { EdgeLimits } from '../uploads/edge-limits';
+import type { EdgeLimits } from '../common/edge-limits';
 import { intakeHolder } from './intake.holder';
 import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor, RecentJob } from './intake.port';
 import { listRecentJobs, readStatus } from './real-intake';
