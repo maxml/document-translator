@@ -14,7 +14,7 @@ import { AuthErrorFilter } from './auth/auth-error.filter';
 import { ensureFirstAdminFromEnv } from './auth/first-admin';
 import multipart from '@fastify/multipart';
 import { uploadCeilingBytes } from './jobs/upload-limit';
-import { edgeLimitsFrom, installEdgeLimits, type EdgeLimits } from './uploads/edge-limits';
+import { edgeLimitsFrom, installEdgeLimits, type EdgeLimits } from './common/edge-limits';
 
 export interface BuildServerDeps {
   database: AppDatabase;
