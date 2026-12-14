@@ -24,6 +24,15 @@ export interface JobStatus {
    * such list (a Markdown job, or a PDF job whose output is not stored yet).
    */
   keptStrings: KeptStrings | null;
+  /**
+   * The flagged strings no request for which reached the model, and why (`reasons` by name, adding up to `count`). Two
+   * sources, added: the improvement records that say the step sent nothing (no key, the stored turns unreadable, the job
+   * cap refused the first turn, the step failed before a request), and, for a PDF job, the count the run stored with its
+   * output for strings the repair window kept from the step. A string whose request went out (even if it timed out) is not
+   * here. These strings keep the engine's output: its answer, the sentence path's answer, or the source text. Null when
+   * there is neither a record nor a stored count.
+   */
+  flaggedNotSent: FlaggedNotSent | null;
   units: UnitStatusGroup[];
   /**
    * Strings the translator of the job was asked for, and how many have an answer (a translation or the source text kept
@@ -39,6 +48,37 @@ export interface JobStatus {
 export interface KeptStrings {
   items: Array<{ text: string; truncated: boolean }>;
   omitted: number;
+}
+
+export interface FlaggedNotSent {
+  count: number;
+  reasons: Record<string, number>;
+}
+
+/** The stored count, checked as the kept list is: a value of another shape is refused, and the reasons must add up to the count. */
+export function checkFlaggedNotSent(count: unknown, reasons: unknown): FlaggedNotSent | null {
+  if (count === null || count === undefined) return null;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || typeof reasons !== 'object' || reasons === null || Array.isArray(reasons)) {
+    throw new Error('unexpected flagged not sent');
+  }
+  const entries = Object.entries(reasons as Record<string, unknown>);
+  if (!entries.every(([, n]) => typeof n === 'number' && Number.isInteger(n) && n > 0)) throw new Error('unexpected flagged not sent');
+  const sum = entries.reduce((total, [, n]) => total + (n as number), 0);
+  if (sum !== count) throw new Error('unexpected flagged not sent');
+  return { count, reasons: Object.fromEntries(entries) as Record<string, number> };
+}
+
+/** The run's stored count plus the strings the step's records say it sent nothing for; null when there is neither. */
+function addRecorded(stored: FlaggedNotSent | null, recorded: Array<{ note: string | null; n: number }>): FlaggedNotSent | null {
+  if (stored === null && recorded.length === 0) return null;
+  const reasons: Record<string, number> = { ...(stored?.reasons ?? {}) };
+  let count = stored?.count ?? 0;
+  for (const { note, n } of recorded) {
+    const key = note ?? 'unknown';
+    reasons[key] = (reasons[key] ?? 0) + Number(n);
+    count += Number(n);
+  }
+  return { count, reasons };
 }
 
 /** The stored list, checked: a value of another shape is refused, never shown half-read. */
@@ -153,6 +193,21 @@ export async function getJobStatus(
           FROM job_events WHERE job_id = ${jobId}::uuid AND kind = 'output_stored' AND payload ? 'parts_total'
          ORDER BY seq DESC LIMIT 1
       `;
+      const notSent = await tx.$queryRaw<Array<{ count: number | null; reasons: unknown }>>`
+        SELECT (payload->>'flagged_not_sent')::int AS count, payload->'flagged_not_sent_reasons' AS reasons
+          FROM job_events WHERE job_id = ${jobId}::uuid AND kind = 'output_stored' AND payload ? 'flagged_not_sent'
+         ORDER BY seq DESC LIMIT 1
+      `;
+      // The strings whose record says the step sent no request: no key (0 turns), the stored turns unreadable (0), a step
+      // that failed before a request (0), the job cap refusing the first turn (1 turn, which is the refused one).
+      const recorded = await tx.$queryRaw<Array<{ note: string | null; n: number }>>`
+        SELECT coalesce(note, 'unknown') AS note, count(DISTINCT subject_id)::int AS n
+          FROM improvements
+         WHERE job_id = ${jobId}::uuid AND outcome = 'skipped'
+           AND ((turns = 0 AND note IN ('provider_not_configured', 'turn_store_unavailable', 'step_error'))
+             OR (turns = 1 AND note = 'budget_exceeded'))
+         GROUP BY 1
+      `;
       const source = settled[0] ?? counted[0];
       const strings = { asked: Number(source?.asked ?? 0), answered: Number(source?.answered ?? 0) };
 
@@ -173,6 +228,7 @@ export async function getJobStatus(
         lowConfidence: job.lowConfidence,
         lowConfidenceCount: job.lowConfidenceCount,
         keptStrings: checkKept(job.document?.keptSource ?? null),
+        flaggedNotSent: addRecorded(checkFlaggedNotSent(notSent[0]?.count, notSent[0]?.reasons), recorded),
         units,
         strings,
         lastEvent,

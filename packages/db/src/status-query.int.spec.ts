@@ -17,7 +17,7 @@ const open = async (): Promise<DbClient> => (await loadDb()).createDbClient({ ur
 const statusOf = async (client: DbClient, id: string) => (await loadDb()).getJobStatus(client, await accountOf(mig, id), id);
 const append = (c: PgClient, id: string, n: number) =>
   c.query('SELECT append_job_event($1::uuid, $2, $3::jsonb)', [id, 'progress', JSON.stringify({ n })]);
-const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, keptStrings: null, strings: { asked: 0, answered: 0 } };
+const NONE = { state: 'received', errorCode: null, improvedBlocks: 0, lowConfidence: false, lowConfidenceCount: 0, keptStrings: null, flaggedNotSent: null, strings: { asked: 0, answered: 0 } };
 
 async function seed(jobId: string, units: Array<Record<string, unknown>>): Promise<string> {
   const doc = await insertDocument(mig, jobId);
@@ -89,6 +89,26 @@ describe('job status query and UTC sessions', () => {
     await expect(mig.query('UPDATE documents SET kept_source = $1::jsonb WHERE id = $2', [JSON.stringify({ items: [], omitted: -1 }), doc])).rejects.toThrow(/documents_kept_source_check/);
   });
 
+  it('a PDF job reports how many flagged strings the model never saw, as the run stored them with its output', async () => {
+    const id = await insertJob(mig, {});
+    await insertDocument(mig, id);
+    const client = await open();
+    try {
+      expect((await statusOf(client, id))?.flaggedNotSent).toBeNull();
+      // An output stored before the count existed has none.
+      await mig.query("SELECT append_job_event($1::uuid, 'output_stored', $2::jsonb)", [id, JSON.stringify({ format: 'pdf', parts_total: 5, parts_answered: 4 })]);
+      expect((await statusOf(client, id))?.flaggedNotSent).toBeNull();
+      const payload = { format: 'pdf', parts_total: 132, parts_answered: 90, flagged_not_sent: 39, flagged_not_sent_reasons: { slots_busy: 38, run_budget: 1 } };
+      await mig.query("SELECT append_job_event($1::uuid, 'output_stored', $2::jsonb)", [id, JSON.stringify(payload)]);
+      expect((await statusOf(client, id))?.flaggedNotSent).toEqual({ count: 39, reasons: { slots_busy: 38, run_budget: 1 } });
+      // A stored count whose reasons do not add up is refused, never shown half-read.
+      await mig.query("SELECT append_job_event($1::uuid, 'output_stored', $2::jsonb)", [id, JSON.stringify({ ...payload, flagged_not_sent: 40 })]);
+      await expect(statusOf(client, id)).rejects.toThrow(/unexpected flagged not sent/);
+    } finally {
+      await client.$disconnect();
+    }
+  });
+
   it('status after a restart equals what was written', async () => {
     const id = await insertJob(mig, {});
     await mig.query('UPDATE jobs SET improved_blocks = 4, low_confidence = true, low_confidence_count = 3 WHERE id = $1', [id]);
@@ -125,7 +145,7 @@ describe('job status query and UTC sessions', () => {
     expect(third.rows).toHaveLength(1);
     const expected = {
       state: 'checking', errorCode: null,
-      improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3, keptStrings: null, strings: { asked: 0, answered: 0 },
+      improvedBlocks: 4, lowConfidence: true, lowConfidenceCount: 3, keptStrings: null, flaggedNotSent: null, strings: { asked: 0, answered: 0 },
       units: [
         { state: 'dead', count: 1, failureCount: 3, deliveryCount: 5, deadReasons: ['delivery_limit'], textSources: ['shared_call'] },
         { state: 'done', count: 2, failureCount: 0, deliveryCount: 2, deadReasons: [], textSources: ['engine', 'memo'] },

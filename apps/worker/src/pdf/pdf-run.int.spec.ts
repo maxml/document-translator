@@ -527,7 +527,7 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
       await runItem();
       expect(await confidenceOf(jobId)).toEqual({ state: 'succeeded', low_confidence: false, low_confidence_count: 1 });
       expect(await outputText(jobId)).toContain('(Charge the pack)');
-      expect(await outputEvent(jobId)).toMatchObject({ kept_source: 1, parts_total: 6, parts_answered: 5 });
+      expect(await outputEvent(jobId)).toMatchObject({ kept_source: 1, parts_total: 6, parts_answered: 5, flagged_not_sent: 0, flagged_not_sent_reasons: {} });
     });
 
     test('for every string: the run is no result, and the item delivered again translates the document', async () => {

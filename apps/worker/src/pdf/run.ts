@@ -7,6 +7,7 @@ import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
 import { keptReport } from './kept';
 import { logPdfRun, runIdOf } from './log';
+import { notSentReport } from './not-sent';
 import { newRun, runRegistry } from './registry';
 import { judgePdfRun } from './verdict';
 
@@ -187,7 +188,13 @@ export async function handlePdfRun(
         // no document text goes into the events.
         const report = keptReport(verdict.kept, verdict.count - verdict.kept.length);
         const listed = JSON.stringify({ items: report.items, omitted: report.omitted });
-        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: report.count, parts_total: verdict.total, parts_answered: verdict.answered });
+        // The flagged strings the model never saw (the repair window, no free slot, a failed step) are counted with the
+        // result, so the status can say how many of the kept parts were left as the engine wrote them, and why.
+        const notSent = notSentReport(entry);
+        const event = JSON.stringify({
+          format: 'pdf', bytes: output.length, kept_source: report.count, parts_total: verdict.total, parts_answered: verdict.answered,
+          flagged_not_sent: notSent.count, flagged_not_sent_reasons: notSent.reasons,
+        });
         await tx.$executeRaw`UPDATE documents SET output_key = ${key.value}, kept_source = ${listed}::jsonb WHERE id = ${documentId}::uuid`;
         await tx.$executeRaw`UPDATE jobs SET low_confidence = ${verdict.lowConfidence}, low_confidence_count = ${report.count} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
@@ -198,7 +205,7 @@ export async function handlePdfRun(
         throw error;
       }
     }, { rows: 5 });
-    logPdfRun('pdf_run_ended', { jobId, runId, seconds: Math.round((Date.now() - startedAt) / 1000), bytes: output.length, asked: entry.asked.size, kept: verdict.count, total: verdict.total });
+    logPdfRun('pdf_run_ended', { jobId, runId, seconds: Math.round((Date.now() - startedAt) / 1000), bytes: output.length, asked: entry.asked.size, kept: verdict.count, total: verdict.total, flagged_not_sent: entry.notSent.size });
   } catch (error) {
     if (rolledBack || (error as { code?: unknown }).code === 'stale_attempt') {
       await deps.resultStore.delete(key).catch(() => undefined);

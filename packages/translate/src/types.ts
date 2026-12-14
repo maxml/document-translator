@@ -10,6 +10,12 @@ import type { AcceptResult, AcceptTranslation } from './accept';
 export interface PostEngineInput {
   held: HeldAttempt;
   signal: AbortSignal;
+  /**
+   * A time limit of this one step that the caller has put into `signal` (the PDF bridge's string budget). When it has
+   * fired, the step ends with its own record (`run_timeout`) instead of treating the stop as the item's: only an abort of
+   * `signal` that `limit` does not explain is the item being stopped, and is thrown.
+   */
+  limit?: AbortSignal;
   jobId: string;
   unitId: string;
   position: number;

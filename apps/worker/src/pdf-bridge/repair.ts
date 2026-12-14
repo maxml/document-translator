@@ -40,9 +40,24 @@ export type BySentence = (deps: {
   signal: AbortSignal;
 }) => Promise<SentenceResult>;
 
+/**
+ * Why a flagged string did not reach the model of a run that has one:
+ * `run_budget` the repair window of the run (the time since its first flagged string) had closed when the string asked;
+ * `slots_busy` the string waited for a repair slot until the window closed;
+ * "Not sent" means the step was never called, so no request can have reached the provider. Once the step has been called
+ * the string is never here, whatever came of it: the step records its own outcome (the job cap, a provider failure, the
+ * turn limit, the string's time limit, a failure of its own), and the status reader counts those records.
+ */
+export type NotSentReason = 'run_budget' | 'slots_busy';
+
 export interface RepairPorts {
   /** The improvement step of the Markdown path; absent when no provider stage is wired. */
   step: PostEngineStep | undefined;
+  /**
+   * The improvement rule flags the string (the engine's answer was refused, or came back unchanged). Only a flagged string
+   * opens the window of the run, takes a repair slot or is counted as not sent: an accepted string is not a candidate.
+   */
+  flagged: boolean;
   held: HeldAttempt;
   jobId: string;
   subjectId: string;
@@ -81,6 +96,8 @@ export interface RepairOutcome {
   notFull: boolean;
   /** The step's record, to be written in the same fenced write as the settlement. */
   inTx?: (tx: QueueFencedTx) => Promise<void>;
+  /** Set when the string was flagged, a model stage is wired, and the string still did not reach the model. */
+  modelNotSent?: NotSentReason;
 }
 
 /** The slots and the clock of one worker's repairs. */
@@ -136,32 +153,38 @@ export const isStale = (error: unknown): boolean => (error as { code?: unknown }
  * One model repair of the whole string. Never throws for a model failure of any kind: a timeout, a refusal, a thrown
  * error all give null. It throws only when the caller's own signal stopped or the attempt went stale.
  */
-async function modelRepair(ports: RepairPorts, startedAt: { value: number | null }): Promise<PostEngineResult | null> {
+async function modelRepair(
+  ports: RepairPorts, startedAt: { value: number | null },
+): Promise<{ step: PostEngineResult | null; notSent?: NotSentReason }> {
   const { step } = ports;
-  if (step === undefined) return null;
+  // No model stage, or a string the improvement rule leaves alone: no clock, no slot, nothing to report.
+  if (step === undefined || !ports.flagged) return { step: null };
   const now = ports.now ?? Date.now;
   startedAt.value ??= now();
   const limits = ports.budget.limits;
   const runEnd = startedAt.value + limits.runBudgetMs;
-  if (now() >= runEnd) return null;
+  if (now() >= runEnd) return { step: null, notSent: 'run_budget' };
   const granted = await ports.budget.acquire(runEnd, ports.signal, now);
   if (!granted) {
     if (ports.signal.aborted) throw ports.signal.reason ?? new Error('aborted');
-    return null;
+    return { step: null, notSent: 'slots_busy' };
   }
   try {
-    if (now() >= runEnd) return null;
+    if (now() >= runEnd) return { step: null, notSent: 'run_budget' };
     const own = AbortSignal.timeout(limits.stringBudgetMs);
     const signal = AbortSignal.any([ports.signal, own]);
     try {
-      return await step({
-        held: ports.held, signal, jobId: ports.jobId, unitId: ports.subjectId, position: ports.position,
-        sourceLanguage: ports.source, targetLanguage: ports.target, sourceText: ports.text,
-        candidate: ports.candidate, failure: ports.failure, check: ports.check, units: ports.units,
-      });
+      return {
+        step: await step({
+          held: ports.held, signal, limit: own, jobId: ports.jobId, unitId: ports.subjectId, position: ports.position,
+          sourceLanguage: ports.source, targetLanguage: ports.target, sourceText: ports.text,
+          candidate: ports.candidate, failure: ports.failure, check: ports.check, units: ports.units,
+        }),
+      };
     } catch (error) {
       if (ports.signal.aborted || isStale(error)) throw error;
-      return null;
+      // The step was called: a request may have gone out, so this is never "not sent" (the real step records its own failures).
+      return { step: null };
     }
   } finally {
     ports.budget.release();
@@ -171,12 +194,14 @@ async function modelRepair(ports: RepairPorts, startedAt: { value: number | null
 export async function repairString(ports: RepairPorts, startedAt: { value: number | null }): Promise<RepairOutcome> {
   const clock = ports.now ?? Date.now;
   const pathEnd = clock() + ports.budget.limits.pathBudgetMs;
-  const step = await modelRepair(ports, startedAt);
+  const { step, notSent } = await modelRepair(ports, startedAt);
   if (step?.text != null && ports.check(step.text).ok) {
     return { text: step.text, improved: true, notFull: false, ...(step.inTx ? { inTx: step.inTx } : {}) };
   }
   const inTx = step?.inTx;
-  const rest = (outcome: Omit<RepairOutcome, 'inTx'>): RepairOutcome => ({ ...outcome, ...(inTx ? { inTx } : {}) });
+  const rest = (outcome: Omit<RepairOutcome, 'inTx' | 'modelNotSent'>): RepairOutcome => ({
+    ...outcome, ...(inTx ? { inTx } : {}), ...(notSent === undefined ? {} : { modelNotSent: notSent }),
+  });
   // An accepted answer that only looked untranslated stands as it is.
   if (ports.failure === null) return rest({ text: ports.candidate, improved: false, notFull: false });
   const { fallback } = ports;

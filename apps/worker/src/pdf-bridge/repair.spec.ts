@@ -1,5 +1,5 @@
 import type { PostEngineStep } from '@document-translator/translate';
-import { Budget, repairString } from './repair';
+import { Budget, repairLimits, repairString } from './repair';
 import type { BySentence, RepairLimits, RepairPorts } from './repair';
 
 const SOURCE = 'One sentence. Another sentence {v1}.';
@@ -22,7 +22,7 @@ const bySentence: BySentence = async ({ text, translateOne, accept, signal }) =>
 function ports(over: Partial<RepairPorts> = {}, limits: RepairLimits = LIMITS): RepairPorts {
   return {
     step: undefined, held: HELD, jobId: 'job', subjectId: 'pdf-1', position: 0, source: 'en', target: 'uk', text: SOURCE,
-    candidate: SOURCE, failure: 'language_mismatch',
+    candidate: SOURCE, failure: 'language_mismatch', flagged: true,
     check: (text) => (text.includes('{v1}') && text !== SOURCE ? { ok: true } : { ok: false, reason: 'bad' }),
     placeholders: (text) => text.includes('{v1}'),
     units: async () => [],
@@ -62,6 +62,17 @@ describe('the repair of a refused string', () => {
     const step: PostEngineStep = async () => { throw new Error('provider exploded'); };
     const out = await repairString(ports({ step }), clock());
     expect(out.text).toBe('T(One sentence.) T(Another sentence {v1}.)');
+    // The step was called, so a request may have gone out: the string is never reported as "not sent".
+    expect(out.modelNotSent).toBeUndefined();
+  });
+
+  it('hands the step the time limit of the string as its own signal, apart from the caller\'s stop', async () => {
+    const seen: Array<{ signal: AbortSignal; limit: AbortSignal | undefined }> = [];
+    const step: PostEngineStep = async (input) => { seen.push({ signal: input.signal, limit: input.limit }); return { text: null }; };
+    await repairString(ports({ step }), clock());
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.limit).toBeInstanceOf(AbortSignal);
+    expect(seen[0]!.limit).not.toBe(seen[0]!.signal);
   });
 
   it('is not hung by a model that never answers: the string budget ends it', async () => {
@@ -171,5 +182,67 @@ describe('the repair of a refused string', () => {
     const seen = jest.fn(async () => ({ text: SOURCE, total: 1, kept: [] as string[] }));
     await repairString(ports({ fallback: { translateOne: async () => null, accept: () => true, bySentence: seen as unknown as BySentence } }), clock());
     expect(seen).toHaveBeenCalledWith(expect.objectContaining({ language: 'en', text: SOURCE }));
+  });
+});
+
+describe('which flagged strings of a run reach the model (virtual time)', () => {
+  const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  /** Every arrival asks for a repair at its time; the model of each takes `modelMs`. Returns the outcomes and the model calls. */
+  async function run(arrivals: Array<{ at: number; flagged: boolean }>, modelMs: number) {
+    // The limits of the worker as deployed: the default budget, which reads `repairLimits` itself.
+    const budget = new Budget();
+    const started = clock();
+    let calls = 0;
+    const step: PostEngineStep = async () => { calls += 1; await sleep(modelMs); return { text: 'Fixed {v1}' }; };
+    const pending = arrivals.map(async ({ at, flagged }) => {
+      await sleep(at);
+      return repairString(
+        flagged ? ports({ step, budget, flagged }) : ports({ step, budget, flagged, failure: null, candidate: 'Accepted {v1}' }),
+        started,
+      );
+    });
+    await jest.advanceTimersByTimeAsync(600_000);
+    return { outs: await Promise.all(pending), calls: () => calls };
+  }
+
+  it('the limits of the worker are pinned (the owner has not decided to change them), and the default budget uses them', () => {
+    expect(repairLimits).toEqual({ runBudgetMs: 120_000, stringBudgetMs: 60_000, pathBudgetMs: 150_000, parallel: 2 });
+    expect(new Budget().limits).toBe(repairLimits);
+  });
+
+  it('45 flagged strings asked together, 45 s of model each: 6 reach the model and the 39 others say they were not sent', async () => {
+    const { outs, calls } = await run(Array.from({ length: 45 }, () => ({ at: 0, flagged: true })), 45_000);
+    expect(calls()).toBe(6);
+    expect(outs.filter((o) => o.improved)).toHaveLength(6);
+    expect(outs.filter((o) => o.modelNotSent === 'slots_busy')).toHaveLength(39);
+    expect(outs.filter((o) => o.improved && o.modelNotSent !== undefined)).toHaveLength(0);
+  });
+
+  it('a flagged string that asks after the window of the run has closed is not sent, and says so', async () => {
+    const { outs, calls } = await run([{ at: 0, flagged: true }, { at: 130_000, flagged: true }], 1000);
+    expect(calls()).toBe(1);
+    expect(outs[0]).toMatchObject({ improved: true });
+    expect(outs[1]).toMatchObject({ improved: false, modelNotSent: 'run_budget' });
+  });
+
+  it('strings the improvement rule does not flag neither start the window of the run nor take a slot', async () => {
+    // 60 accepted strings in the first 99 s, then 45 flagged ones from 130 s on. The window opens with the first flagged one.
+    const arrivals = [
+      ...Array.from({ length: 60 }, (_, i) => ({ at: i * 1650, flagged: false })),
+      ...Array.from({ length: 45 }, (_, i) => ({ at: 130_000 + i * 500, flagged: true })),
+    ];
+    const { outs, calls } = await run(arrivals, 5000);
+    expect(calls()).toBe(45);
+    expect(outs.slice(60).every((o) => o.improved)).toBe(true);
+    expect(outs.slice(0, 60).every((o) => !o.improved && o.modelNotSent === undefined)).toBe(true);
+  });
+
+  it('a string that is not flagged is never reported as not sent, also after the window has closed', async () => {
+    const { outs } = await run([{ at: 0, flagged: true }, { at: 130_000, flagged: false }], 1000);
+    expect(outs[1]).toEqual({ text: 'Accepted {v1}', improved: false, notFull: false });
   });
 });
