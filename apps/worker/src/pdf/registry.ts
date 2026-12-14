@@ -1,4 +1,5 @@
 import type { HeldAttempt } from '@document-translator/queue';
+import type { NotSentReason } from '../pdf-bridge/repair';
 
 /** What the bridge needs to know about the run a translator call belongs to. */
 export interface RegisteredRun {
@@ -32,15 +33,20 @@ export interface RegisteredRun {
   /** The strings of the run in the order they were first asked, and the text each was finally answered with. */
   order: string[];
   results: Map<string, string>;
-  /** When the first model repair of the run began; the run's repair time budget counts from here. */
+  /** When the first flagged string of the run asked for a model repair; the run's repair time budget counts from here. */
   repairStartedAt: number | null;
+  /**
+   * The flagged strings that never reached the model, by text, with the reason (the run's repair window, no free slot,
+   * a failed step). Only the bridge writes it, once per text; the end of the run reports it with the result.
+   */
+  notSent: Map<string, NotSentReason>;
 }
 
 /** A registry entry with nothing counted yet. */
 export function newRun(base: Pick<RegisteredRun, 'held' | 'jobId' | 'source' | 'target'>): RegisteredRun {
   return {
     ...base, unresolved: new Set(), asked: new Set(), retained: new Set(), sent: new Map(), answers: new Map(), order: [], results: new Map(),
-    repairStartedAt: null,
+    repairStartedAt: null, notSent: new Map(),
   };
 }
 

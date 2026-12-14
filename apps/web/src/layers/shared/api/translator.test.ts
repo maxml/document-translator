@@ -95,6 +95,7 @@ describe('what a status says on a screen', () => {
     low_confidence: false,
     low_confidence_count: 0,
     kept_strings: null,
+    flagged_not_sent: null,
     ...over,
   });
 

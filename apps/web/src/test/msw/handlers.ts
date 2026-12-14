@@ -40,6 +40,7 @@ export interface JobFixture {
   low_confidence?: boolean;
   low_confidence_count?: number;
   kept_strings?: { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
+  flagged_not_sent?: { count: number; reasons: Record<string, number> } | null;
 }
 
 export function jobStatus(fixture: JobFixture) {
@@ -55,6 +56,7 @@ export function jobStatus(fixture: JobFixture) {
     low_confidence: fixture.low_confidence ?? false,
     low_confidence_count: fixture.low_confidence_count ?? 0,
     kept_strings: fixture.kept_strings ?? null,
+    flagged_not_sent: fixture.flagged_not_sent ?? null,
     last_event: null,
     links: { self: `/jobs/${fixture.id}`, output: `/jobs/${fixture.id}/output`, improvements: `/jobs/${fixture.id}/improvements` },
   };
