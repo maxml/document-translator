@@ -1,0 +1,7 @@
+{
+  "ticket": "DT-022",
+  "description": "Paths where text in a script other than Latin appears: the spec that checks a provider message carrying Ukrainian document text is never kept.",
+  "paths": [
+    "packages/llm/src/review-echo.spec.ts"
+  ]
+}

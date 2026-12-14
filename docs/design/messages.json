@@ -235,6 +235,12 @@
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/runtime.messages.json"
     },
+    "job_failed": {
+      "message": "The job failed, so it has no translated file and will not get one.",
+      "next_step": "Read the error code of the job to see why it failed, fix the file if the code names a problem with it, and upload it again as a new translation.",
+      "origin": "fragment",
+      "source": "packages/shared-types/src/errors/intake.messages.json"
+    },
     "job_not_found": {
       "message": "There is no such translation job on this account.",
       "next_step": "Check the job number, or start a new translation by uploading the file again.",

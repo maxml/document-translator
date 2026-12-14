@@ -2,15 +2,12 @@ import { defineRouting } from 'next-intl/routing';
 
 // Single source of truth for the app's locales and routing strategy (ADR-0005 §6:
 // next-intl on web). `localePrefix` defaults to `'always'`, so every URL is
-// locale-prefixed (`/en`, `/uk`) and `/` redirects to the default locale — the
-// SEO-friendly, idiomatic next-intl App Router setup (see this segment's
-// `index.ts` for the SEED rationale).
+// locale-prefixed (`/en/...`) and `/` redirects to the default locale.
 //
-// SEED: two locales only. The real translation source (a Loco/next-intl export)
-// is app-specific and out of scope here — wire your translation export to the
-// `./messages/*.json` catalogs in a follow-up.
+// The interface is English only: the font covers Cyrillic so document text and
+// names display correctly, but the interface language is not translated.
 export const routing = defineRouting({
-  locales: ['en', 'uk'],
+  locales: ['en'],
   defaultLocale: 'en',
 });
 

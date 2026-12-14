@@ -13,7 +13,8 @@ const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
   outputFileTracingRoot: join(__dirname, '../../'),
-  transpilePackages: ['@document-translator/shared-types'],
+  // The interface package ships TypeScript sources, so the framework compiles it with the application.
+  transpilePackages: ['@document-translator/shared-types', '@document-translator/ui'],
 };
 
 export default withNextIntl(nextConfig);

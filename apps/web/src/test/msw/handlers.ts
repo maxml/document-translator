@@ -1,61 +1,63 @@
 import { http, HttpResponse } from 'msw';
-import type { CreateUserInput, HealthCheck, User } from '@document-translator/shared-types';
+import { errorText } from '@document-translator/shared-types';
 
-// Shared MSW request handlers for the web test suite (ADR-0005 §8). Shapes mirror the
-// baseline API contract from `@document-translator/shared-types`, so the mocks stay
-// in lockstep with the real envelopes the typed `http` client validates against.
-//
-// Host-agnostic patterns (`*/path`) match regardless of `NEXT_PUBLIC_API_URL`.
-// Exported so other suites can compose/override them — e.g. a WS client
-// suite can add WebSocket mocks alongside these.
+// Shared MSW request handlers for the web test suite (ADR-0005 §8). The default handlers describe a
+// visitor who is not signed in; a test installs what its flow needs with `server.use(...)`.
+export const API = 'http://localhost:4000';
 
-/** Seed users returned by `GET /api/users`. */
-export const seedUsers: User[] = [
-  {
-    id: 'u1',
-    email: 'ada@example.com',
-    name: 'Ada Lovelace',
-    createdAt: new Date('2024-01-01T00:00:00.000Z'),
-  },
-];
+/** A refusal exactly as the API writes it: application/problem+json with the catalogue's message and next step. */
+export function problem(code: string, status: number, init: { headers?: Record<string, string>; detail?: string } = {}) {
+  const text = errorText(code);
+  return HttpResponse.json(
+    {
+      type: `urn:document-translator:problem:${code}`,
+      title: text?.message ?? code,
+      status,
+      code,
+      detail: init.detail ?? `The request was refused with ${code}.`,
+      message: text?.message ?? code,
+      next_step: text?.next_step ?? '',
+      correlation_id: 'corr-1',
+    },
+    { status, headers: { ...init.headers, 'content-type': 'application/problem+json' } },
+  );
+}
 
-/** Healthy `GET /healthz` body matching the shared `HealthCheck` schema. */
-export const seedHealth: HealthCheck = {
-  status: 'ok',
-  uptime: 1234,
-  version: '0.0.1',
-  checks: {
-    database: { status: 'ok', latencyMs: 2 },
-  },
-};
+/** A refusal of the auth routes, which answer with `{ code, message }` only. */
+export function authProblem(code: string, status: number, headers: Record<string, string> = {}) {
+  return HttpResponse.json({ code, message: errorText(code)?.message ?? code }, { status, headers });
+}
 
-export const handlers = [
-  http.get('*/healthz', () => HttpResponse.json(seedHealth)),
+export interface JobFixture {
+  id: string;
+  state: string;
+  percent?: number | null;
+  units?: { done: number; dead: number; total: number };
+  source_language?: string | null;
+  source_language_origin?: 'user' | 'detected' | null;
+  error_code?: string | null;
+  improved_blocks?: number;
+  low_confidence?: boolean;
+  low_confidence_count?: number;
+  kept_strings?: { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
+}
 
-  http.get('*/api/users', () => HttpResponse.json({ users: seedUsers })),
+export function jobStatus(fixture: JobFixture) {
+  return {
+    id: fixture.id,
+    state: fixture.state,
+    percent: fixture.percent ?? null,
+    units: fixture.units ?? { done: 0, dead: 0, total: 0 },
+    source_language: fixture.source_language ?? null,
+    source_language_origin: fixture.source_language_origin ?? null,
+    error_code: fixture.error_code ?? null,
+    improved_blocks: fixture.improved_blocks ?? 0,
+    low_confidence: fixture.low_confidence ?? false,
+    low_confidence_count: fixture.low_confidence_count ?? 0,
+    kept_strings: fixture.kept_strings ?? null,
+    last_event: null,
+    links: { self: `/jobs/${fixture.id}`, output: `/jobs/${fixture.id}/output`, improvements: `/jobs/${fixture.id}/improvements` },
+  };
+}
 
-  // Reference write used by the `user-create` feature. Mirrors the API's 400
-  // validation envelope (Zod `issues`) so the form's field-mapping path is
-  // exercised end to end.
-  http.post('*/api/users', async ({ request }) => {
-    const body = (await request.json()) as Partial<CreateUserInput> | null;
-    const email = body?.email;
-    if (typeof email !== 'string' || !email.includes('@')) {
-      return HttpResponse.json(
-        {
-          message: 'Validation failed',
-          code: 'validation_error',
-          issues: [{ path: ['email'], message: 'Invalid email address' }],
-        },
-        { status: 400 },
-      );
-    }
-    const created: User = {
-      id: 'u-new',
-      email,
-      name: body?.name ?? null,
-      createdAt: new Date('2024-06-01T00:00:00.000Z'),
-    };
-    return HttpResponse.json(created, { status: 201 });
-  }),
-];
+export const handlers = [http.get(`${API}/auth/me`, () => authProblem('unauthenticated', 401))];

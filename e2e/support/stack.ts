@@ -332,6 +332,20 @@ export function slowEngine(delayMs: number): void {
   ]);
 }
 
+/** Removes every scripted delay or failure of the stand-in, so the next `slowEngine` is the one that applies. */
+export function clearEngineScript(): void {
+  compose([
+    'exec', '-T', 'engine-stand-in', 'node', '-e',
+    "fetch('http://127.0.0.1:5000/_stand-in/script',{method:'DELETE'}).then(r=>process.exit(r.ok?0:1))",
+  ]);
+}
+
+/** The regular files under `dir` in the worker container, as paths relative to it, sorted. Starts nothing. */
+export function workerFiles(dir: string): string[] {
+  const out = compose(['exec', '-T', 'worker', 'sh', '-c', `cd '${dir}' && find . -type f | sort`]);
+  return out.split('\n').map((line) => line.trim()).filter((line) => line !== '').map((line) => line.replace(/^\.\//, ''));
+}
+
 /** Rows of a SQL query against the stack's database, as text. */
 export function sql(query: string): string {
   return compose(['exec', '-T', 'postgres', 'sh', '-c', `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "${query}"`]).trim();

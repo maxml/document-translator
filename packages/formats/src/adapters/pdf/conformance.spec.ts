@@ -14,7 +14,21 @@ function pdf(...strings: string[]): Buffer {
 
 describe('pdf adapter', () => {
   it('the PDF adapter passes the four named cases', () => {
-    // The suite below registers its own blocks; the cases here are the ones the suite does not know about.
+    // 1. detect accepts a PDF, by name and by media type, and declines the Markdown and subtitle fixtures.
+    expect(adapter.detect({ name: 'a.pdf', bytes: pdf('Hello') })).toBe(true);
+    expect(adapter.detect({ name: 'upload', mimeType: 'application/pdf', bytes: pdf('Hello') })).toBe(true);
+    expect(adapter.detect({ name: 'README.md', bytes: Buffer.from('# Title\n') })).toBe(false);
+    expect(adapter.detect({ name: 'captions.srt', bytes: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n') })).toBe(false);
+    // 2. the registry lists the type, and a PDF resolves to this adapter.
+    expect(registry.ids()).toContain('pdf');
+    expect(registry.detect({ name: 'a.pdf', bytes: pdf('Hello') })).toBe(adapter);
+    // 3. toDocument gives a valid document of this format; its blocks come from the engine bridge at run time.
+    const document = adapter.toDocument({ name: 'a.pdf', bytes: pdf('Hello') });
+    expect(document.meta.format).toBe('pdf');
+    expect(document.blocks).toHaveLength(0);
+    // 4. in place of write-back, the adapter refuses to write a PDF from a document: the PDF engine writes it, and
+    // the page count and target language of its output are checked end to end (e2e/pdf.e2e.spec.ts).
+    expect(() => adapter.fromDocument(document)).toThrow(FormatError);
   });
   it('the registry lists the type', () => {
     expect(registry.ids()).toContain('pdf');

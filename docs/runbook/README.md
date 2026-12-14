@@ -187,7 +187,7 @@ WHERE job_id = '<job id>'::uuid AND note LIKE 'provider\_%' ORDER BY subject_id;
 
 ## 6. Restart after a crash
 
-What the code is built to do, not yet shown by a run of the whole stack (that run has not been completed): a restart of the worker should be safe at any moment. A killed worker's items return to the queue after their expiry plus the supervision interval, writes by a worker that no longer holds an item are refused, and finished units are found again in the engine memo (`translation_memo`). If the database volume is lost, the job rows and files are lost with it: files live on Docker volumes of one host with no backup.
+A restart of the worker is safe at any moment. The end-to-end suite `e2e/resilience.e2e.spec.ts` shows it on the compose stack (see criterion 2 of the top-level README): a SIGKILL of the worker, of the whole stack with its volumes kept, a restart of PostgreSQL and of the translation engine during a Markdown job, and a SIGKILL of the worker and of the PDF engine during a PDF job, each end with the job succeeded and its repeated engine calls within the calls open at the kill. Not run: a kill of the API alone or of the whole stack during a PDF job, and a kill while the result file is being written. A killed worker's items return to the queue after their expiry plus the supervision interval, writes by a worker that no longer holds an item are refused, and finished units are found again in the engine memo (`translation_memo`). If the database volume is lost, the job rows and files are lost with it: files live on Docker volumes of one host with no backup.
 
 ## 7. The PDF engine
 

@@ -7,7 +7,8 @@ export type ProgressBarStatus = 'active' | 'complete' | 'failed';
 
 export interface ProgressBarProps extends ComponentPropsWithoutRef<'div'> {
   label: string;
-  value: number;
+  /** 0 to 100, or null when the service gives no number: the bar then moves without claiming a percentage. */
+  value: number | null;
   status?: ProgressBarStatus;
 }
 
@@ -24,26 +25,31 @@ export function ProgressBar({
   className,
   ...divProps
 }: ProgressBarProps) {
-  const clamped = Math.round(Math.min(100, Math.max(0, value)));
+  const unknown = value === null || !Number.isFinite(value);
+  const clamped = unknown ? 0 : Math.round(Math.min(100, Math.max(0, value)));
 
   return (
     <div {...divProps} className={cx('w-full', className)}>
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="text-label text-fg">{label}</span>
-        <span className="text-label text-fg-muted">{clamped}%</span>
+        {unknown ? null : <span className="text-label text-fg-muted">{clamped}%</span>}
       </div>
       <div
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={clamped}
+        aria-valuenow={unknown ? undefined : clamped}
         className="h-2 w-full overflow-hidden rounded-pill bg-overlay"
       >
-        <div
-          className={cx('h-full rounded-pill', fillClasses[status])}
-          style={{ width: `${clamped}%` }}
-        />
+        {unknown ? (
+          <div className={cx('h-full w-full rounded-pill animate-pulse', fillClasses[status])} />
+        ) : (
+          <div
+            className={cx('h-full rounded-pill', fillClasses[status])}
+            style={{ width: `${clamped}%` }}
+          />
+        )}
       </div>
       {status === 'failed' ? (
         <span className="mt-1 block text-label text-danger-fg">Failed</span>

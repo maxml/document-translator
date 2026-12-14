@@ -294,8 +294,9 @@ export class TranslatorTools {
         return { content: [inlineView, { type: 'text' as const, text: body.toString('utf8') }] };
       }
       const url = `${baseUrlOf(request)}${view.links.output}`;
-      // --fail: an HTTP refusal writes no file and exits non-zero; --no-clobber: a file already there is never replaced.
-      const command = `curl -sS --fail --no-clobber -H "Authorization: Bearer $${TOKEN_ENV}" -o ${shellQuote(plainFileName(opened.filename))} ${shellQuote(url)}`;
+      // --fail: an HTTP refusal writes no file and exits non-zero. No --no-clobber: it exists only from curl 7.83, and the
+      // stock curl of Ubuntu 22.04 (7.81) refuses the whole command for it; the note says that -o replaces a file.
+      const command = `curl -sS --fail -H "Authorization: Bearer $${TOKEN_ENV}" -o ${shellQuote(plainFileName(opened.filename))} ${shellQuote(url)}`;
       return {
         content: [
           json({
@@ -304,7 +305,7 @@ export class TranslatorTools {
             result: 'download',
             filename: plainFileName(opened.filename),
             content_type: opened.contentType,
-            note: 'If a file with this name already exists, curl keeps it and saves the result under the same name with a number added.',
+            note: 'If a file with this name already exists, curl replaces it; move that file away first to keep it.',
             reason: isText ? `The result is longer than ${limit} bytes.` : 'The result is a binary file.',
             command,
           }),

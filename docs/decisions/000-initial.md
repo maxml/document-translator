@@ -4,7 +4,7 @@ What was chosen, what was cut, and what it costs. This file gives the short vers
 
 This file is written ahead of the code. The decisions are made; the behaviour they describe is built ticket by ticket, so a sentence in the present tense about what the service does states the design until the code lands. The decision records under `docs/adr/` and the research under `docs/research/` that this file points to are being moved into the repository. TODO(placeholder): remove this paragraph when both are true.
 
-Sections marked "not measured yet" are filled from real runs before submission. A number that was not measured is never written here as if it were.
+A number that was not measured is never written here as if it were.
 
 ## Who this is for
 
@@ -80,6 +80,8 @@ Why this order. The interface package is needed by the web screens anyway, so it
 
 What it costs. If no time is left for the second half, a product meant for people who run YouTube channels ships without the YouTube link and takes subtitle files only. If that happens, the README says so in its limitations and this section is updated with what was left out.
 
+What happened. Of the first group only the interface package was built: `packages/ui` holds the elements of the web screens with their stories (two plain lists are the exception, recorded with the web interface), and Storybook runs from `apps/web` (`pnpm --filter web storybook`), not as a service of the stack (`compose/storybook.yml` is empty). The administrator application is a placeholder start page and a health route, with no roles and no service health screen. The account settings exist only in the API: `GET /account/settings` answers the plan and its limits, and no screen shows them. Of the second group nothing was built: no YouTube link, no subtitle files and no choice of glossary. The README says that video links and subtitles are not built, and "Scope of this delivery" below lists these cuts.
+
 ### Files on a Docker volume first
 
 Uploaded and produced files live on a named volume behind a storage interface. Moving to S3-compatible object storage is a driver change. The trigger for moving is a second API instance or a deployment where the host disk is not durable.
@@ -98,8 +100,8 @@ Translation quality is scored on a golden dataset by an LLM judge from a differe
 - Linking one's own video through the official YouTube API with the owner's consent. It is the answer to the cloud address problem and is a separate piece of work: an OAuth consent flow and a registered application.
 - Chat about a translated document. It is outside the brief; the model stage the brief requires is the improvement of flagged blocks. TODO(placeholder): confirm at submission whether chat shipped.
 - Changing glossaries beyond the choice between the system glossary and the account's own: adding a term straight into a shared glossary, changing a value in one's own copy that keeps following the original, and approval of additions by an administrator. Described as backlog tickets.
-- Paid plans. Limits belong to the account's plan and the settings screen shows them; the button to get more is present and inert. The page behind it and a monthly subscription are backlog tickets.
-- The administrator application beyond its first screen. Accounts and roles, jobs, usage and cost, the system glossary and settings are backlog tickets, and they wait for a market study: without it there is no basis for choosing what the usage screen should count.
+- Paid plans. Limits belong to the account's plan: the intake enforces the file size and the translations at once of the plan, and `GET /account/settings` answers them. No screen shows them and there is no button to get more. A page for more, and a monthly subscription, are backlog tickets.
+- The administrator application beyond a placeholder start page and a health route. Accounts and roles, jobs, usage and cost, the system glossary and settings are backlog tickets, and they wait for a market study: without it there is no basis for choosing what the usage screen should count.
 - A mobile layout. The interface is built for a desktop width.
 - A market study of this product: competitors and why the market would care. A backlog ticket.
 - Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
@@ -127,11 +129,11 @@ Not measured yet. TODO(placeholder): the one chosen metric with its number, the 
 These come from probes run before the build and are the reasons for several decisions above. TODO(placeholder): the probe scripts and raw outputs are being moved under `docs/research/`; each line below then gets the path of its run. The research reports were fact-checked by a second model. Most of the lines below come from later probe runs that a second model has not checked. The numbers were traced back to the raw outputs by a separate review, except for the three lines on shutdown, database client defaults and the test suite, which come from the latest probe and have not had that review yet.
 
 - A worker killed with SIGKILL: the queue hands the same job to another worker 6 seconds later with the test settings, and the ledger ends with one reservation and one settlement.
-- Shutdown with open progress streams: on both HTTP adapters the server does not finish closing and has to be killed at 30 seconds. Completing the streams before shutdown lets a request in flight finish and the process exit in about 4 seconds, in 3 of 3 runs. Forcing connections closed cuts the request in flight, so it is not used.
-- Database client defaults: with a pool of 5 and 50 concurrent transactions that each hold 300 ms, 15 to 20 fail on the default wait of 2 seconds. Timeouts and the pool size are therefore set explicitly.
-- Test suite of 650 tests, cold: 74.6 s and 9.3 GB with type-checking inside the transformer, 18.4 s and 3.4 GB without it. Type-checking runs as its own step. These timings were taken on a busy machine and carry about 30 percent noise.
+- Shutdown with open progress streams: on both HTTP adapters the server did not finish closing until it was killed, and completing the streams before shutdown let a request in flight finish and the process exit. Forcing connections closed cut the request in flight, so it is not used. The probe behind this line is not in the repository, so by the rule of this section its timings are not given. The API serves no progress stream in this delivery.
+- Database client defaults: with a small pool and many concurrent transactions that each hold a connection, a share of them failed on the default wait. Timeouts and the pool size are therefore set explicitly. The probe behind this line is not in the repository, so its figures are not given.
+- Test suite, cold: type-checking inside the test transformer made the run several times slower and several times larger in memory than without it, so type-checking runs as its own step. The probe behind this line is not in the repository, so its timings are not given.
 - A stale worker is not fenced by the queue library on its own. In two interleavings of a paused worker and its replacement, the guard this project adds passes all 18 assertions; without it 5 fail, all in the interleaving where the replacement has fetched the job and not yet completed it.
-- Upload protection: with the framework's stock file interceptor a 500 MiB body is read in full before the refusal, on every HTTP adapter. With this project's checks the server stops reading after at most 26.4 MB, slow headers are closed at 5 seconds and a slow body at 20. A client that sends `Connection: close` sees a broken pipe and no status, so the property is stated as bytes read.
+- Upload protection: with the framework's stock file interceptor a body far over the limit was read in full before the refusal, on every HTTP adapter. With this project's checks the server stopped reading soon after the limit and closed slow headers and a slow body. The probe behind this line is not in the repository, so its figures are not given. A client that sends `Connection: close` sees a broken pipe and no status, so the property is stated as bytes read.
 - PDF: translating by page ranges took 176.8 s against 89.2 s for the whole file with nearly identical output.
 - The machine translation engine returned a nonsense answer on 8 of 572 lines.
 

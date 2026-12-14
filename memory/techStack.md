@@ -123,6 +123,7 @@ Package: web
 | Package | Version | Kind |
 | --- | --- | --- |
 | @document-translator/shared-types | workspace:^1.0.0 | runtime |
+| @document-translator/ui | workspace:^0.1.0 | runtime |
 | @hookform/resolvers | ^7.0.13 | runtime |
 | @playwright/test | ^1.65.2 | development |
 | @storybook/addon-a11y | ^11.0.3 | development |

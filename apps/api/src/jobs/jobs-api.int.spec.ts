@@ -188,6 +188,22 @@ describe('the REST API for jobs, started as it ships, against a real database', 
     expect(res.json.detail).toContain('pdf');
   });
 
+  test('a failed job has no output and the download says so, with its error code, instead of asking to wait', async () => {
+    const gina = await s.register();
+    const mine = await newJob(gina);
+    await s.fixture.moveJob(mine.jobId, 'failed');
+    const res = await s.http('GET', `/jobs/${mine.jobId}/output`, { cookie: gina.cookie });
+    expect(res.status).toBe(409);
+    expect(res.json.code).toBe('job_failed');
+    expect(res.json.detail).toContain('seeded_failure');
+    expect(res.json.next_step).not.toMatch(/wait/i);
+    expect(res.json.message).not.toMatch(/not ready/i);
+    // a job still on its way keeps the waiting refusal
+    const running = await newJob(gina);
+    const early = await s.http('GET', `/jobs/${running.jobId}/output`, { cookie: gina.cookie });
+    expect(early.json.code).toBe('output_not_ready');
+  });
+
   test('a hostile stored name cannot break the download header', async () => {
     const frank = await s.register();
     const mine = await newJob(frank);
