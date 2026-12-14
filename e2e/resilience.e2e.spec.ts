@@ -5,10 +5,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { missingEmails, missingNumbers } from './support/pdf-checks';
 import {
+  type Probe,
   type User,
-  clearEngineScript, engineRequests, expectedOutput, kill, makeDoc, output, outputBytes, pdfText, raw, registerUser,
-  restart, slowEngine, sleep, sql, start, startStack, status, stopStack, submit, upAll, upload, waitTerminal, waitUnits,
-  workerFiles,
+  clearEngineScript, engineRequests, expectedOutput, isRunning, kill, killRecorded, makeDoc, output, outputBytes, pdfText,
+  probeStatus, raw, recordContainers, registerUser, restart, slowEngine, sleep, sql, start, startRecorded, startStack, status,
+  stopStack, submit, upAll, upload, waitTerminal, waitUnits, workerFiles,
 } from './support/stack';
 
 const UNITS = 24;
@@ -318,6 +319,110 @@ describe('a PDF killed in the middle of its translation', () => {
     expect(orphanResults()).toEqual([]);
     expectNothingLeft(id, label);
   }, FIRST_STRINGS_MS + PDF_FINISH_MS + 120000);
+
+  /** Waits until the API answers its liveness endpoint again. */
+  async function waitApiUp(deadlineMs = 90000): Promise<void> {
+    const end = Date.now() + deadlineMs;
+    for (;;) {
+      try {
+        if ((await raw('/healthz/live')).status === 200) return;
+      } catch {
+        // still down
+      }
+      if (Date.now() > end) throw new Error(`the API did not answer /healthz/live within ${deadlineMs} ms\n${logs(['api'])}`);
+      await sleep(500);
+    }
+  }
+
+  /** The job's state changes in order, from its history rows (each state once, in the lifecycle order). */
+  const historyStates = (id: string): string[] =>
+    sql(`select state from job_events where job_id = '${id}' and state is not null order by seq`).split('\n').filter((s) => s !== '');
+
+  /** One output object named by the job, the store holds nothing nobody names, nothing is charged or queued twice. */
+  function expectOneResult(id: string, resultsBefore: string[]): void {
+    const keys = sql(`select output_key from documents where job_id = '${id}' and output_key is not null`).split('\n').filter((k) => k !== '');
+    expect(keys).toHaveLength(1);
+    expect(resultFiles().filter((file) => !resultsBefore.includes(file))).toContain(keys[0]);
+    expect(orphanResults()).toEqual([]);
+  }
+
+  it('API killed (SIGKILL) while the PDF is translated: the worker goes on, polling gets connection errors only, the restarted API serves the one valid PDF', async () => {
+    const label = 'pdfkillapi';
+    recordContainers('api');
+    const resultsBefore = resultFiles();
+    const { id, from } = await submitAndWaitForStrings(label, 'fr', 3);
+    const beforeKill = await status(alice, id);
+    expect(beforeKill?.state).toBe('running');
+    const settledAtKill = engineSettled(id);
+    killRecorded('api');
+    expect(isRunning('api')).toBe(false);
+    // The outage: the client keeps asking. Every answer must be a connection error: no half answer, no invented state.
+    // Meanwhile the worker must keep settling strings (the API is not part of the translation).
+    const probes: Probe[] = [];
+    const outageEnd = Date.now() + 60000;
+    while (engineSettled(id) < settledAtKill + 3 && Date.now() < outageEnd) {
+      probes.push(await probeStatus(alice, id));
+      await sleep(400);
+    }
+    const settledDuringOutage = engineSettled(id);
+    const stateDuringOutage = sql(`select state from jobs where id = '${id}'`);
+    console.log(`${label}: probes during the outage=${probes.length}, kinds=${[...new Set(probes.map((p) => JSON.stringify(p)))].join(' ')}, settled at kill=${settledAtKill}, at restart=${settledDuringOutage}, job state in the database=${stateDuringOutage}`);
+    expect(probes.length).toBeGreaterThan(0);
+    expect(probes.every((p) => p.kind === 'network')).toBe(true);
+    expect(settledDuringOutage).toBeGreaterThan(settledAtKill);
+    expect(stateDuringOutage).toBe('running');
+    startRecorded('api');
+    await waitApiUp();
+    // The same session cookie works against the restarted API (sessions are server-side), and the count never goes back.
+    const after = await probeStatus(alice, id);
+    expect(after.kind).toBe('http');
+    if (after.kind === 'http') {
+      expect(after.status).toBe(200);
+      expect(after.done ?? 0).toBeGreaterThanOrEqual(beforeKill!.units.done);
+    }
+    const end = await waitTerminal(alice, id, PDF_FINISH_MS);
+    expect({ state: end.state, error_code: end.error_code }).toEqual({ state: 'succeeded', error_code: null });
+    expect(Date.now()).toBeLessThan(deadlineOf(id));
+    await expectValidPdf(id); // status and download both went through the restarted API
+    const total = requestsSince(from);
+    console.log(`${label}: engine requests total=${total.total}, repeated=${total.repeats}, history=${historyStates(id).join('>')}`);
+    // The worker never stopped: no string is asked for twice, no unit is processed a second time.
+    expect(total.repeats).toBe(0);
+    expect(historyStates(id)).toEqual([...new Set(historyStates(id))]);
+    expect(historyStates(id).at(-1)).toBe('succeeded');
+    expectOneResult(id, resultsBefore);
+    expectNothingLeft(id, label);
+    // No queue item was retried: nobody but the worker touches the queue.
+    expect(sql(`select count(*) from pgboss.job where data->>'jobId' = '${id}' and retry_count > 0`)).toBe('0');
+  }, FIRST_STRINGS_MS + PDF_FINISH_MS + 180000);
+
+  it('API, worker and PDF engine killed together (SIGKILL) while the PDF is translated, PostgreSQL kept: all started again, one valid PDF, no duplicate output', async () => {
+    const label = 'pdfkillall';
+    recordContainers('api', 'worker', 'pdf-engine');
+    const resultsBefore = resultFiles();
+    const { id, from } = await submitAndWaitForStrings(label, 'pl', 3);
+    killRecorded('api', 'worker', 'pdf-engine');
+    for (const service of ['api', 'worker', 'pdf-engine']) expect(isRunning(service)).toBe(false);
+    // The app host is down; the job is in the database, running, with strings settled and strings to come.
+    expect(sql(`select state from jobs where id = '${id}'`)).toBe('running');
+    const settled = engineSettled(id);
+    expect(settled).toBeGreaterThan(0);
+    const before = requestsSince(from).total;
+    const killedAt = Date.now();
+    startRecorded('pdf-engine', 'worker', 'api');
+    await waitApiUp();
+    const end = await waitTerminal(alice, id, PDF_FINISH_MS);
+    const after = requestsSince(from);
+    console.log(`${label}: ended ${end.state} ${String(end.error_code)} ${Date.now() - killedAt} ms after the kill, settled at kill=${settled}, engine requests before kill=${before}, total=${after.total}, repeated=${after.repeats}, allowed(in flight)=${before - settled}, history=${historyStates(id).join('>')}`);
+    expect({ state: end.state, error_code: end.error_code }).toEqual({ state: 'succeeded', error_code: null });
+    expect(Date.now()).toBeLessThan(deadlineOf(id));
+    expect(after.total).toBeGreaterThan(before);
+    expect(after.repeats).toBeLessThanOrEqual(Math.max(before - settled, 0));
+    await expectValidPdf(id);
+    expect(historyStates(id).at(-1)).toBe('succeeded');
+    expectOneResult(id, resultsBefore);
+    expectNothingLeft(id, label);
+  }, FIRST_STRINGS_MS + PDF_FINISH_MS + 180000);
 });
 
 describe('concurrent and repeated submissions', () => {
