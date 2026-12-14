@@ -86,9 +86,9 @@ What happened. Of the first group only the interface package was built: `package
 
 Uploaded and produced files live on a named volume behind a storage interface. Moving to S3-compatible object storage is a driver change. The trigger for moving is a second API instance or a deployment where the host disk is not durable.
 
-### An uncalibrated judge
+### Quality is measured by chrF alone, with no judge
 
-Translation quality is scored on a golden dataset by an LLM judge from a different model family than the model it scores. The judge is not calibrated against human labels, so its score is a diagnostic for comparing two versions of the pipeline on the same data. It is not an absolute quality grade.
+Translation quality is scored on a golden dataset by one number: chrF against a reference translation (`tools/eval/measure.mjs`), with the chrF of the untranslated input beside it as a baseline. There is no LLM judge in the code: no grader, no rubric and no model call from the runner. The runner also does not print the pass rate of the numbers check; it prints only how many blocks fell back to the source text. chrF is a closeness measure, not a calibrated quality grade, and the references were written by an AI executor and not checked by a fluent human reader, so the score is a diagnostic for comparing two versions of the pipeline on the same data. A judge and its calibration against human labels are future work (see the list at the end).
 
 ## What was cut or left outside
 

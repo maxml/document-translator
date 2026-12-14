@@ -65,8 +65,17 @@ describe('the guard function resolvePrincipal and the sign-in/sign-out functions
     expect(await code(auth.resolvePrincipal(token, 'user'))).toBe('account_blocked');
   });
 
+  test('with no interval configured a block is seen on the very next call (the default is 0)', async () => {
+    const account = await newAccount(base);
+    const token = (await base.auth.signIn({ email: account.email, password: account.password, audience: 'user' })).token;
+    await expect(base.auth.resolvePrincipal(token, 'user')).resolves.toBeDefined();
+    await setAccount(base, account.accountId, { blocked_at: base.clock.now() });
+    // No clock advance: a default that caches for seconds would still serve this call.
+    expect(await code(base.auth.resolvePrincipal(token, 'user'))).toBe('account_blocked');
+  });
+
   test.each([15000, 60000])('a block is seen after the configured interval at the latest (%i ms)', async (interval) => {
-    const auth = interval === 15000 ? base.auth : base.extraAuth({ blockCheckIntervalMs: interval });
+    const auth = base.extraAuth({ blockCheckIntervalMs: interval });
     const account = await newAccount(base);
     const token = (await auth.signIn({ email: account.email, password: account.password, audience: 'user' })).token;
     await auth.resolvePrincipal(token, 'user');
