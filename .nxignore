@@ -2,3 +2,5 @@
 # package.json files as projects, so `pnpm typecheck`, `pnpm build` and `pnpm test` would run them too.
 tools/archify/
 vendor/
+# Each probe installs its own pinned dependencies with its own command (see its record); they are not workspace projects.
+tools/probes/
