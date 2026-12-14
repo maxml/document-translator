@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for pdfinfo: a stand-in PDF has one line per page.
+[[ -f "$1" ]] || { echo "no file $1" >&2; exit 1; }
+echo "Pages: $(wc -l < "$1" | tr -d ' ')"

@@ -1,0 +1,26 @@
+{
+  "engine_unavailable": {
+    "message": "The translation service could not be reached or is too busy right now.",
+    "next_step": "Please try again in a moment."
+  },
+  "engine_timeout": {
+    "message": "The translation service took too long to answer.",
+    "next_step": "Try again, or split the text into smaller parts."
+  },
+  "engine_invalid_request": {
+    "message": "The translation service refused the request as invalid.",
+    "next_step": "Check the text and the chosen languages."
+  },
+  "engine_bad_output": {
+    "message": "The translation service returned an answer that cannot be used.",
+    "next_step": "Try again, and report the problem if it keeps happening."
+  },
+  "aborted": {
+    "message": "The translation was cancelled before it finished.",
+    "next_step": "Start it again if you still need it."
+  },
+  "unsupported_language_pair": {
+    "message": "The translation service has no model for this pair of languages.",
+    "next_step": "Choose another source or target language."
+  }
+}

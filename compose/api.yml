@@ -4,6 +4,7 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    networks: [default, engine-internal]
     env_file:
       - path: ../.env.example
       - path: ../.env
@@ -13,6 +14,10 @@ services:
       NODE_ENV: development
       PORT: '4000'
       CORS_ORIGIN: 'http://localhost:${WEB_PORT:-3000},http://localhost:${ADMIN_PORT:-3100}'
+      USER_APP_ORIGIN: 'http://localhost:${WEB_PORT:-3000}'
+      ADMIN_APP_ORIGIN: 'http://localhost:${ADMIN_PORT:-3100}'
+      # FIRST_ADMIN_EMAIL and FIRST_ADMIN_PASSWORD reach the container through env_file (.env.example, then .env).
+      # They are not repeated here: a ${...} reference would warn on every start when .env is absent.
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:

@@ -1,0 +1,63 @@
+{
+  "note": "Clause banks the probe draws from with a seeded generator. No clause holds punctuation. Placeholders: {int} an integer, {dec} a decimal, {thou} a number with a thousands separator, {id} an identifier with letters and digits. Each placeholder is replaced with the form the language writes.",
+  "en": {
+    "connectors": ["and", "so", "and then", "but", "because"],
+    "clauses": [
+      "today we are going to look at how the service splits a long transcript into short sections",
+      "each section is translated on its own and put back in the same place",
+      "if a request fails it is tried again later so nothing is lost",
+      "version {id} of the part weighs {thou} grams",
+      "the new model costs {dec} dollars per month for each seat",
+      "you open the settings page and choose the target language",
+      "after about {int} minutes the file is ready to download",
+      "the tool keeps the timing of every caption line",
+      "please check the table on page {int} before you continue",
+      "the report {id} lists {int} open items for the team",
+      "most creators publish the same video in several languages",
+      "the battery lasts {dec} hours on a full charge",
+      "we will not change the name of the product in the text",
+      "the order {id} was shipped to the warehouse yesterday",
+      "then you press the green button and wait for the result"
+    ]
+  },
+  "de": {
+    "connectors": ["und", "also", "und dann", "aber", "weil"],
+    "clauses": [
+      "heute schauen wir uns an wie der dienst ein langes transkript in kurze abschnitte teilt",
+      "jeder abschnitt wird einzeln übersetzt und an dieselbe stelle zurückgesetzt",
+      "wenn eine anfrage fehlschlägt wird sie später erneut versucht damit nichts verloren geht",
+      "die version {id} des teils wiegt {thou} gramm",
+      "das neue modell kostet {dec} euro pro monat für jeden platz",
+      "sie öffnen die einstellungen und wählen die zielsprache",
+      "nach etwa {int} minuten ist die datei zum herunterladen bereit",
+      "das werkzeug behält die zeitangaben jeder untertitelzeile",
+      "bitte prüfen sie die tabelle auf seite {int} bevor sie weitermachen",
+      "der bericht {id} listet {int} offene punkte für das team auf",
+      "die meisten kanäle veröffentlichen dasselbe video in mehreren sprachen",
+      "der akku hält {dec} stunden bei voller ladung",
+      "wir ändern den namen des produkts im text nicht",
+      "die bestellung {id} wurde gestern an das lager geschickt",
+      "dann drücken sie die grüne taste und warten auf das ergebnis"
+    ]
+  },
+  "uk": {
+    "connectors": ["і", "тому", "а потім", "але", "бо"],
+    "clauses": [
+      "сьогодні ми подивимось як сервіс ділить довгу розшифровку на короткі розділи",
+      "кожен розділ перекладається окремо і повертається на своє місце",
+      "якщо запит не вдався його повторюють пізніше щоб нічого не загубилось",
+      "версія {id} цієї деталі важить {thou} грамів",
+      "нова модель коштує {dec} долара на місяць за одне місце",
+      "ви відкриваєте сторінку налаштувань і вибираєте мову перекладу",
+      "приблизно через {int} хвилин файл буде готовий до завантаження",
+      "інструмент зберігає час кожного рядка субтитрів",
+      "будь ласка перевірте таблицю на сторінці {int} перш ніж продовжити",
+      "у звіті {id} перелічено {int} відкритих питань для команди",
+      "більшість авторів публікують те саме відео кількома мовами",
+      "акумулятор тримає {dec} години на повному заряді",
+      "ми не змінюємо назву продукту в тексті",
+      "замовлення {id} учора відправили на склад",
+      "потім ви натискаєте зелену кнопку і чекаєте на результат"
+    ]
+  }
+}

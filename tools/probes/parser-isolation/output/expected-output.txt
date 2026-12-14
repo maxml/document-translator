@@ -1,0 +1,10 @@
+service: read-only root, all capabilities dropped, no-new-privileges, user 65534, 64 processes, 256 MiB, internal network, no docker socket
+inspect: ReadonlyRootfs=true CapDrop=[ALL] SecurityOpt=[no-new-privileges:true] User=65534:65534 PidsLimit=64 Memory=268435456 BindMountsAndVolumes=0
+CONTAINED network | as claimed | tcp 1.1.1.1:53 error ENETUNREACH; lookup example.com error EAI_AGAIN
+CONTAINED root-write | as claimed | /etc error EROFS; /app error EROFS
+CONTAINED fork-bomb | as claimed | 42 processes started, then refused with EAGAIN
+CONTAINED memory-overrun | as claimed | child ended by signal SIGKILL, kernel oom_kill count 0 -> 1
+DEADLINE wall-clock | as claimed | run with a 1500 ms deadline ended by signal SIGKILL, timedOut true
+REAP recorded-child | as claimed | caller killed (killed); run alive after the caller died: true; reap of pid 253 start 8199729: killed; run alive after reap: false
+REAP reused-pid | as claimed | record pid 321 start 8199729, live process with that pid started at 8199970: left-alone; that process alive afterwards: true
+exit code of the rows: 0

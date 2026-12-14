@@ -4,8 +4,10 @@
 import { tracingHandle } from './instrument';
 import 'reflect-metadata';
 import { appServiceName, createLogger, defineMessages } from '@document-translator/logger';
+import { assertDeadlines, loadDeadlines, HANDLER_KINDS } from '@document-translator/config';
 import { loadConfig } from './config';
-import { getAuthService } from './auth';
+import { createAuth } from './auth';
+import { createPlans } from '@document-translator/plans';
 import { getDatabase, disconnectDatabase } from './db';
 import { buildServer, getAppMetrics } from './server';
 import { reportError } from './error-reporter';
@@ -21,14 +23,32 @@ defineMessages(['listening', 'shutdown', 'fatal bootstrap error'] as const);
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
+  // Check deadline relations before accepting requests.
+  try {
+    const deadlines = loadDeadlines(process.env);
+    assertDeadlines(deadlines, HANDLER_KINDS, { pages: 3 });
+    assertDeadlines(deadlines, HANDLER_KINDS, { pages: deadlines.base.PAGE_CEILING });
+  } catch (error) {
+    // The structured logger hides error messages; the operator needs both values of the relation.
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    throw error;
+  }
 
   const database = getDatabase();
   await database.connect();
+  const auth = createAuth({ databaseUrl: cfg.DATABASE_URL });
+  const plans = createPlans({ databaseUrl: cfg.DATABASE_URL });
+  const origins = {
+    user: process.env.USER_APP_ORIGIN ?? 'http://localhost:3000',
+    admin: process.env.ADMIN_APP_ORIGIN ?? 'http://localhost:3100',
+  };
 
   const app = await buildServer({
     database,
-    auth: getAuthService(database),
-    corsOrigin: cfg.CORS_ORIGIN,
+    auth,
+    plans,
+    origins,
+    corsOrigin: `${origins.user},${origins.admin}`,
     logLevel: cfg.LOG_LEVEL,
     logger,
   });
@@ -41,6 +61,8 @@ async function main(): Promise<void> {
     await app.close();
     // Flush and stop the metrics exporter (no-op when metrics are disabled).
     await getAppMetrics(app)?.shutdown();
+    await auth.close();
+    await plans.close();
     await disconnectDatabase();
     // Flush buffered spans before exit (no-op when tracing is disabled).
     await tracingHandle?.shutdown();

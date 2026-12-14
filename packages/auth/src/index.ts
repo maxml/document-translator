@@ -1,3 +1,13 @@
+export { AuthError, FirstAdminEmailTakenError } from './auth-error';
+export { defaultPasswordHasher, type PasswordHasher } from './password-hasher';
+export type { LoginRateOptions } from './login-rate';
+export type { Audience, AccountRole } from './account-store';
+export { bindPrincipal, requireAdministrator, assertAdministratorRole } from './principal';
+export type { Principal, RoleReader } from './principal';
+export { createAuth, type Auth, type CreateAuthOptions } from './auth';
+export { createOwnedQueries } from './owned-queries';
+export type { OwnedQueries, JobRecord, DocumentRecord, JobEventRecord } from './owned-queries';
+
 export interface AuthUser {
   id: string;
   email?: string;

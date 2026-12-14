@@ -1,0 +1,10 @@
+[
+  { "name": "interface-package", "ticket": "DT-076" },
+  { "name": "intake-request", "ticket": "DT-045" },
+  { "name": "job-events", "ticket": "DT-044" },
+  { "name": "mcp-tools", "ticket": "DT-042" },
+  { "name": "pdf-translator-bridge", "ticket": "DT-038" },
+  { "name": "rest-api", "ticket": "DT-040" },
+  { "name": "run-protocol", "ticket": "DT-059" },
+  { "name": "translation-engine", "ticket": "DT-028" }
+]

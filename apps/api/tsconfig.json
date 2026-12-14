@@ -23,6 +23,8 @@
     "node_modules",
     "**/__tests__/**",
     "**/test-support/**",
+    "src/auth/test-helpers.ts",
+    "src/account-settings/test-helpers.ts",
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/*.spec.ts",

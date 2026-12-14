@@ -1,0 +1,5 @@
+{
+  "ticket": "DT-028",
+  "description": "Answers recorded from the pinned engine, which include text in another script.",
+  "paths": ["packages/engine/src/fixtures/"]
+}

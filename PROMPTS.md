@@ -22,6 +22,58 @@ Models and what each does:
 - Six research packages run in parallel, each with a brief written before any search: translation engine, PDF translation project, YouTube transcript source, untrusted uploads with attack and load testing, technology choices, Stark branding. Search engines with model answers were used for leads only. A claim counts as verified only if the author opened the primary source or ran the thing; anything else stays in the report marked as unverified.
 - Drafting the backlog tickets and the ADRs.
 
+### PDF engine probes and record 0023
+
+Delegated: the five probe scripts and their shared library, the logging translator command, the generator of the synthetic fixtures, the report helpers with their tests, and the first drafts of record 0023 and of the research report, each from a brief that listed the exact numbers and the format rules of the record checker.
+
+Written by hand: the choice to drive the engine as an unmodified container through its command translator, the rule that a PDF is one unit of recovery, and the wording of what the runs do not show: the call to the telemetry host, scanned input, other language pairs, and the comparison of candidates on the same files.
+
+Constrained in the briefs: every number in the record is quoted from the committed output of one run and cited to its lines in the results table, and a checker compares them; a merged page-range output is not called the same translation as the whole run, because the committed run covers one fixture only; the licence section is worded as a belief about aggregation and as not legal advice; the engine's timeout is described as the engine's own setting, read from the running engine, not as the one-second tick the probe observed, which is a lower bound.
+
+### Translation engine and memo records
+
+Delegated: the comparison runs of three self-hosted engines, the duplicate-block counter, and the first drafts of ADR 0016 and ADR 0017, each from a brief that listed the facts and the checker's format rules. Written by hand: the decision itself (a deterministic engine for the draft, a model only for the improvement) and the wording of what the runs do not show.
+
+Constrained in the briefs: the determinism claim is limited to the same image digest, model files and input on one machine, because the second call to the server often returned in about 3 ms, which points to a cache; the runs were repeated in fresh containers.
+
+Constrained in the briefs: the duplicate-block count is not called the benefit of the memo. It counts repeats inside one document, and the benefit is left to the kill-and-restart run.
+
+### Translation units
+
+Delegated: the units package (splitter, unit constructor, placeholder handling, joiner, error catalogue), the config slice with the hard maximum and the specs to one executor from the ticket text and the unit size record.
+
+Carried over from earlier work: nothing. The code was written for this repository from the ticket.
+
+Constrained in the briefs: the hard maximum comes from the recorded run and is configuration, defined once; the constructor of a unit is the place that refuses an oversized one; protected spans stay out of the engine text and come back exactly; splitting and joining reproduce the source text exactly when nothing is translated.
+
+### Internal document structure
+
+Delegated: the whole package (types, constructor and validation, block ids, translations, serialisation, row mapping, error catalogue, specs, the reader test and the migration) to one executor from the ticket text.
+
+Carried over from earlier work: nothing. The code was written for this repository from the ticket; no file of the author's earlier work was copied.
+
+Constrained in the briefs: the structure must carry a Markdown document with headings, paragraphs, lists, code blocks, links and inline code without loss, because the Markdown adapter, the translation units and the accepted-translation check build on it. A spec reads a Markdown fixture into a document, stores it, and writes it back byte for byte.
+
+### Engine container and adapter
+
+Delegated: the adapter modules (transport with timeout, retry and abort, response check, health cache, fake engine), the Dockerfile with the model installer, the verification and offline-start scripts and the compose fragment, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the words the package may not contain. Written by hand: the recorded model checksums, the contract fragment and this record.
+
+The briefs carried the rules of the response check as two separate rules, because a first reading of the ticket assumed the garbage answer could be recognised from the language names alone, and the recording of the real engine showed it cannot.
+
+### Memoized engine requests
+
+Delegated: the key module, the error codes with their catalogue and the claim statements, the memo factory with its three functions, the migration with the Prisma models, the cleanup command and the package manifest, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the statements the code had to run. Written by hand: the package index, the lockfile entry produced by the package manager, the regenerated technology table and this record.
+
+The briefs fixed the points the ticket left open: the order of the key fields, what a whitespace-only text answers, that the boundary whitespace is kept in the claim row, and that the fence check goes through the ledger's public function.
+
+### Accepted translation check
+
+Delegated: the whole package (token extraction, the number convention table, the length-ratio guard, the error catalogue, the single constructor and the attach helper, the specs and fixtures), the config slice with its variables and the decision text, to one executor from the ticket text and the research record of the unit-size sweep.
+
+Carried over from earlier work: nothing. The code was written for this repository from the ticket.
+
+Constrained in the briefs: a rejected answer is never stored as a translation; the check is deterministic and uses no model; fixtures are engine-like outputs written by hand from the research records, including the loss of a digit; and each check has a mutation that turns its test red.
+
 ## What I decided myself
 
 - Who the product is for: people who run the same YouTube channel in several languages.
@@ -71,6 +123,24 @@ TODO(placeholder): written at submission, from the record of the build: which te
 
 7. The documents themselves. The README, this file and DECISIONS.md were written ahead of the code and then given to a hostile reviewer with the raw probe outputs. It found 23 problems. The ones worth remembering: "18 of 18 interleavings" was 18 assertions over two interleavings; the YouTube refusals were reported without the retry that succeeded; the first acceptance criterion promised that every name and date is checked when the planned check covers numbers, units, links and identifiers; and the README's status note said only untrue sections carried a marker while whole sections of design were written in the present tense with none.
 8. "The options are about the same." After I refused to replace the adapter, the data layer and the test runner on thin evidence, the AI swung the other way and reported that the alternatives barely differ. I did not believe that either and asked for deeper probes. They found real differences the narrow ones had missed: a server with open progress streams hangs on shutdown on both HTTP adapters until the streams are completed first; Prisma's default transaction timeouts fail 15 to 20 of 50 concurrent transactions on a pool of 5, and its rename flow drops the column; the slow part of the test suite was the type-checking transformer, not the runner (74.6 s against 18.4 s for 650 tests). An earlier figure for image sizes did not match the built images. The choices stayed, each with a mitigation that is now an acceptance line with a test.
+
+### The first stale-worker run no longer counted
+
+The first run of a worker paused past its expiry reported 18 passing assertions with a guard around completion. I voided it as evidence for three reasons and had the probe rebuilt: its ledger was keyed on unit and event, while the ledger of this project keys on the call, the attempt number and the event, so a stale worker writes under its own attempt and no unique key refuses it; it guarded the completing write only, while a handler also writes before it completes; and it tested the guard as one piece. The rebuilt probe fences every write of the handler and removes the lock, the check and the affected-row count in combinations. Four of the five combinations went red and the count alone stayed green, which I record as a second fence and not as a part pinned by its own mutation.
+
+### The probe judged an end state that does not hold
+
+The first live run of the rebuilt probe was red with the fence on. The assertion that the item ends completed was wrong: after the stale worker's write the queue can return the item to retry, because the worker outlived its expiry. The assertion was replaced by one that counts settled rows, and the end state is printed as a fact.
+
+### The record drafts
+
+The two records were drafted by AI coders from briefs that quoted the committed output rows and the checker's rules, and each draft was read against the output. The corrections I made were mechanical and each came from the checker or from a quoted row: a required heading renamed so the checker finds it, output rows that had lost their key or gained a prefix inside the quote marks, and the name of the option put back on lines that listed a difference without it. A draft that rejected the event store only because it was not run was rewritten to give the difference that rejects it.
+
+### The probe script and the record drafts
+
+The probe script and record 0010 were drafted by AI coders from written briefs. The brief for the script fixed the printed lines, the kill by signal on a recorded container id and the bounded polling; the brief for the record quoted the committed output rows and the checker's rules. Each draft was read against the live run and against the checker before it was committed.
+
+The run was done live before any number was written into the record: the sizes at the kill (138412032 and 145752064 bytes) differ from run to run, so the record quotes only the rows of the committed run, and the checker compares every number in the results table with that output.
 
 ## Failures worth recording
 

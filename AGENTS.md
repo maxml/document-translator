@@ -37,3 +37,7 @@ Write a module mock with `jest.unstable_mockModule` before a dynamic `import()` 
 ## Where to look
 
 `README.md` is the product description and the start commands. `DECISIONS.md` is the decision log. `docs/backlog/INDEX.md` lists the work and `docs/backlog/` holds one file per ticket with its acceptance criteria. `docs/Stark_Future_SE_Assessment.md` is the assessment brief. `compose/` holds one fragment per service.
+
+[docs/README.md](docs/README.md) is the index of the project documents. It says which document answers which question, with the table of which source answers which question, and this file links to it instead of copying it.
+
+The durable facts are in `memory/projectBrief.md`, `memory/systemPatterns.md`, `memory/techStack.md` and the architecture onboarding `memory/architecture/README.md`. `CONTRACTS.md` holds the meaning of each contract between components, and `docs/adr/README.md` lists the decision records. `OVERVIEW.md`, `CONTRACTS.md` and `memory/techStack.md` are generated: change their inputs and run `node tools/docs/overview.mjs`, `node tools/docs/contracts.mjs` or `node tools/docs/tech-stack.mjs`. The check of these roles is `node tools/docs/check.mjs`, and `pnpm run check:product` runs it.

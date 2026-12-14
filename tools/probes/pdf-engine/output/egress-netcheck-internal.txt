@@ -1,0 +1,6 @@
+dns example.com: FAIL gaierror: [Errno -3] Temporary failure in name resolution
+dns huggingface.co: FAIL gaierror: [Errno -3] Temporary failure in name resolution
+dns lt: OK
+tcp 1.1.1.1:443: FAIL OSError: [Errno 101] Network is unreachable
+tcp 8.8.8.8:53: FAIL OSError: [Errno 101] Network is unreachable
+tcp lt:5000: OK

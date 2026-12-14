@@ -1,0 +1,6 @@
+{
+  "conventions": [
+    { "id": "worker-handlers", "pattern": "apps/worker/src/{n}/handler.ts", "output": "apps/worker/src/generated/handlers.ts", "name": "workerHandlers" },
+    { "id": "worker-startup", "pattern": "apps/worker/src/{n}/startup.ts", "output": "apps/worker/src/generated/startup-hooks.ts", "name": "workerStartupHooks", "ordered": true }
+  ]
+}

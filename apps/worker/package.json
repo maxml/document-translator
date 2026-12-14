@@ -12,6 +12,11 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests"
   },
   "dependencies": {
+    "@document-translator/config": "workspace:^1.0.0",
+    "@document-translator/db": "workspace:^1.0.0",
+    "@document-translator/plans": "workspace:^1.0.0",
+    "@document-translator/queue": "workspace:^1.0.0",
+    "@document-translator/translate": "workspace:^1.0.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-fastify": "^12.6.3",

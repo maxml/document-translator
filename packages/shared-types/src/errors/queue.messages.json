@@ -1,0 +1,54 @@
+{
+  "unknown_kind": {
+    "message": "An item was enqueued with a kind that no worker handler has registered.",
+    "next_step": "Register a handler for this kind in the worker, or enqueue one of the registered kinds."
+  },
+  "invalid_item": {
+    "message": "The item data is malformed, or its kind may not be enqueued by a handler.",
+    "next_step": "Fix the item data and do not enqueue finalize from a handler, because finalize items are enqueued by completion only."
+  },
+  "duplicate_kind": {
+    "message": "Two handlers export the same item kind, so the worker refuses to start.",
+    "next_step": "Rename or remove one of the handlers so that each item kind is exported only once."
+  },
+  "stale_attempt": {
+    "message": "The worker no longer holds this item because another attempt took it or it already ended, so nothing was written.",
+    "next_step": "Stop work on this attempt and discard its result, since the current holder of the item will continue."
+  },
+  "fenced_batch_too_large": {
+    "message": "A fenced write declared more rows than one transaction may write.",
+    "next_step": "Split the write into smaller batches, each within the row limit of a single transaction."
+  },
+  "fenced_write_timeout": {
+    "message": "A fenced transaction ran past its timeout and was rolled back, and the item will be delivered again without counting a failure.",
+    "next_step": "No action is required for the redelivery, but shorten the write if it keeps timing out."
+  },
+  "connection_wait_timeout": {
+    "message": "No database connection was free within the wait time, so nothing was written.",
+    "next_step": "Retry later, and check for connection pool exhaustion or long running transactions."
+  },
+  "startup_hook_failed": {
+    "message": "A worker startup hook threw an error, so the worker did not start.",
+    "next_step": "Check the worker logs for the hook error, fix its cause, and start the worker again."
+  },
+  "invalid_rows": {
+    "message": "The row count passed to a fenced write is not a non-negative integer.",
+    "next_step": "Pass a whole number of rows that is zero or greater."
+  },
+  "not_fenced": {
+    "message": "A write that needs a fenced transaction received a different kind of transaction.",
+    "next_step": "Run the write inside the fenced transaction provided by the worker."
+  },
+  "not_a_transaction": {
+    "message": "Enqueue needs the caller's open interactive transaction but received the database client.",
+    "next_step": "Call enqueue inside an interactive transaction and pass that transaction instead of the client."
+  },
+  "isolation_not_supported": {
+    "message": "The queue needs a transaction with READ COMMITTED isolation.",
+    "next_step": "Open the transaction with READ COMMITTED isolation, or remove the stricter isolation setting."
+  },
+  "unit_after_finalize": {
+    "message": "A unit was enqueued for a job whose finalize item already exists.",
+    "next_step": "Enqueue all units before the job is finalized, and do not add units to a finished job."
+  }
+}

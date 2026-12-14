@@ -1,5 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import { uniqueViolation } from '@document-translator/db/errors';
 import type { CreateUserInput, User } from '@document-translator/shared-types';
 import { databaseUrlFromParts } from '../config';
 
@@ -230,5 +231,5 @@ export async function disconnectDatabase(): Promise<void> {
 }
 
 function isUniqueConstraintError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002';
+  return uniqueViolation(err) !== undefined;
 }

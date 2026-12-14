@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { buildServer } from '../server';
 import type { AppDatabase } from '../db';
-import type { AuthService } from '../auth';
+import { AuthError, type Auth } from '../auth';
 
 // DT-001 Must not: "Add product behaviour: the three applications answer health checks and nothing else."
 // The API carries a users endpoint that lists every account and creates accounts for anyone who asks, and
@@ -26,16 +26,19 @@ function database(): AppDatabase {
 }
 
 const auth = {
-  verifyToken: jest.fn(async () => null),
-} as unknown as AuthService;
+  resolvePrincipal: jest.fn(async () => {
+    throw new AuthError('unauthenticated');
+  }),
+} as unknown as Auth;
+const origins = { user: 'http://localhost:3000', admin: 'http://localhost:3100' };
 
 describe('accounts without a session', () => {
   it('GET /api/users with no session does not return the accounts', async () => {
-    const app = await buildServer({ database: database(), auth, corsOrigin: '*', logLevel: 'silent' });
+    const app = await buildServer({ database: database(), auth, origins, corsOrigin: '*', logLevel: 'silent' });
     try {
       const res = await app.getHttpAdapter().getInstance().inject({ method: 'GET', url: '/api/users' });
       expect(res.body).not.toContain('someone@example.com');
-      expect(res.statusCode).not.toBe(200);
+      expect(res.statusCode).toBe(401);
     } finally {
       await app.close();
     }
@@ -43,7 +46,7 @@ describe('accounts without a session', () => {
 
   it('POST /api/users with no session creates no account', async () => {
     const db = database();
-    const app = await buildServer({ database: db, auth, corsOrigin: '*', logLevel: 'silent' });
+    const app = await buildServer({ database: db, auth, origins, corsOrigin: '*', logLevel: 'silent' });
     try {
       const res = await app.getHttpAdapter().getInstance().inject({
         method: 'POST',
@@ -51,7 +54,7 @@ describe('accounts without a session', () => {
         payload: { email: 'new@example.com', name: 'New' },
       });
       expect(db.createUser).not.toHaveBeenCalled();
-      expect(res.statusCode).not.toBe(201);
+      expect(res.statusCode).toBe(401);
     } finally {
       await app.close();
     }

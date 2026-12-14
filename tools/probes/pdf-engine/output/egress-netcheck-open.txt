@@ -1,0 +1,6 @@
+dns example.com: OK
+dns huggingface.co: OK
+dns lt: OK
+tcp 1.1.1.1:443: OK
+tcp 8.8.8.8:53: OK
+tcp lt:5000: OK

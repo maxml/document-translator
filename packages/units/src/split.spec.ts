@@ -1,0 +1,93 @@
+import { describe, expect, it } from '@jest/globals';
+import { translatableBlocks } from '@document-translator/document-model';
+import { splitDocument } from './index';
+import { checkSplit } from './invariants';
+import { blockWith, documentOf, generateDocument } from './test-support';
+
+const SENTENCE = 'The quick brown fox jumps over the lazy dog today.';
+
+describe('splitting', () => {
+  it('unit texts concatenate to the translatable text and cuts follow the boundary order', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const doc = generateDocument(seed);
+      const units = splitDocument(doc);
+      expect(checkSplit(doc, units, 150)).toEqual([]);
+      expect(units.map((u) => u.text).join('')).toBe(translatableBlocks(doc).map((b) => b.text).join(''));
+    }
+  });
+
+  it('cuts a paragraph with punctuation over the limit only after a sentence end', () => {
+    const text = Array.from({ length: 12 }, (_, i) => `${SENTENCE.replace('today', `day ${i}`)}`).join(' ');
+    const units = splitDocument(documentOf([blockWith('0', 'paragraph', [text])]));
+    expect(units.length).toBeGreaterThan(1);
+    for (const u of units.slice(0, -1)) expect(u.text.trimEnd().endsWith('.')).toBe(true);
+    for (const u of units.slice(1)) expect(u.text[0]).toMatch(/[A-Z]/);
+  });
+
+  it('never cuts a block under the limit and keeps each block apart', () => {
+    const doc = documentOf([
+      blockWith('0', 'heading', ['Title.']),
+      blockWith('1', 'paragraph', [SENTENCE, ' ', SENTENCE]),
+      blockWith('2', 'list_item', ['x'.repeat(150)]),
+    ]);
+    const units = splitDocument(doc);
+    expect(units.map((u) => [u.index, u.count])).toEqual([[0, 1], [0, 1], [0, 1]]);
+  });
+
+  it('cuts a caption block without punctuation between words and divides its interval in order', () => {
+    const text = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
+    const doc = documentOf([blockWith('0', 'caption_segment', [text], { timing: { startMs: 1000, endMs: 61000 } })]);
+    const units = splitDocument(doc);
+    expect(units.length).toBeGreaterThan(3);
+    for (const u of units) expect(u.engineText.length).toBeLessThanOrEqual(150);
+    const original = text.split(' ');
+    const words = units.flatMap((u) => u.engineText.split(' '));
+    expect(words).toEqual(original);
+    expect(units[0]!.timing!.startMs).toBe(1000);
+    expect(units[units.length - 1]!.timing!.endMs).toBe(61000);
+    units.slice(1).forEach((u, i) => expect(u.timing!.startMs).toBe(units[i]!.timing!.endMs));
+    const total = units.reduce((sum, u) => sum + (u.timing!.endMs - u.timing!.startMs), 0);
+    expect(total).toBe(60000);
+  });
+
+  it('uses a word boundary for a sentence longer than the limit and then goes on with sentences', () => {
+    const long = Array.from({ length: 60 }, (_, i) => `w${i}`).join(' ') + '.';
+    const units = splitDocument(documentOf([blockWith('0', 'paragraph', ['Short one. ', long, ' Last one.'])]));
+    expect(units[0]!.text).toBe('Short one. ');
+    expect(units[units.length - 1]!.text.endsWith('. Last one.')).toBe(true);
+    for (const u of units) expect(u.engineText.length).toBeLessThanOrEqual(150);
+  });
+
+  it('cuts text in a script without spaces at a grapheme boundary and loses nothing', () => {
+    const text = String.fromCodePoint(0x1f600).repeat(200) + 'e' + String.fromCodePoint(0x301);
+    const doc = documentOf([blockWith('0', 'paragraph', [text])]);
+    const units = splitDocument(doc);
+    expect(units.map((u) => u.text).join('')).toBe(text);
+    for (const u of units) {
+      expect(u.text.codePointAt(0)).not.toBe(0x301);
+      expect(u.text.charCodeAt(0)).not.toBeGreaterThanOrEqual(0xdc00);
+    }
+  });
+
+  it('does not cut inside a number written with digits', () => {
+    const text = 'a'.repeat(148) + '123456789 and more';
+    const units = splitDocument(documentOf([blockWith('0', 'paragraph', [text])]));
+    expect(units.map((u) => u.text).join('')).toBe(text);
+    expect(units[0]!.text).not.toMatch(/\d$/);
+  });
+
+  it('leaves code blocks out and keeps surrounding whitespace out of the engine text', () => {
+    const doc = documentOf([
+      blockWith('0', 'code', ['const a = 1; '.repeat(40)]),
+      blockWith('1', 'paragraph', ['  padded text \n']),
+      blockWith('2', 'paragraph', ['   ']),
+      blockWith('3', 'paragraph', ['']),
+    ]);
+    const units = splitDocument(doc);
+    expect(units.map((u) => u.blockId)).toEqual(doc.blocks.slice(1).map((b) => b.id));
+    expect(units[0]!.engineText).toBe('padded text');
+    expect(units[0]!.assemble('Translated')).toBe('  Translated \n');
+    expect(units[1]!.needsEngine).toBe(false);
+    expect(units[2]!.needsEngine).toBe(false);
+  });
+});

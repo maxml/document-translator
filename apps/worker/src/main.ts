@@ -1,0 +1,106 @@
+import { createDbClient } from '@document-translator/db';
+import { assertDeadlines, loadDeadlines } from '@document-translator/config';
+import { createQueue, QueueError } from '@document-translator/queue';
+import type { HandlerEntry, Queue } from '@document-translator/queue';
+import { workerHandlers } from './generated/handlers';
+import { workerStartupHooks } from './generated/startup-hooks';
+import { startRuntime } from './runtime';
+
+export interface StartupHookEntry {
+  id: string;
+  path: string;
+  module: { order: number; run(): void | Promise<void> };
+}
+
+export interface StartWorkerOptions {
+  databaseUrl: string;
+  handlers?: readonly HandlerEntry[];
+  hooks?: readonly StartupHookEntry[];
+}
+
+export interface RunningWorker {
+  queue: Queue;
+  stop(): Promise<void>;
+}
+
+export async function startWorker(options: StartWorkerOptions): Promise<RunningWorker> {
+  const handlers: readonly HandlerEntry[] = options.handlers ?? workerHandlers;
+  const hooks: readonly StartupHookEntry[] = options.hooks ?? workerStartupHooks;
+  // Deadline check runs first, errors propagate unchanged
+  const deadlines = loadDeadlines(process.env);
+  const kinds = [...new Set(handlers.map((entry) => entry.module.kind))];
+  assertDeadlines(deadlines, kinds, { pages: 3 });
+  assertDeadlines(deadlines, kinds, { pages: deadlines.base.PAGE_CEILING });
+  const db = createDbClient({ url: options.databaseUrl });
+  let queue: Queue;
+  let runtime: { stop(): Promise<void> } | undefined;
+
+  try {
+    queue = createQueue({ db, databaseUrl: options.databaseUrl, handlers, deadlines });
+  } catch (error) {
+    try {
+      await db.$disconnect();
+    } catch {}
+    throw error;
+  }
+
+  try {
+    for (const hook of hooks) {
+      try {
+        await hook.module.run();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown error';
+        throw new QueueError(
+          'startup_hook_failed',
+          `Startup hook "${hook.path}" failed: ${message}`,
+          { hook: hook.path, cause: error },
+        );
+      }
+    }
+    await queue.start({ work: false });
+    runtime = startRuntime({ queue, db, handlers, deadlines });
+  } catch (error) {
+    try {
+      await runtime?.stop();
+    } catch {}
+    try {
+      await queue.stop();
+    } catch {}
+    try {
+      await db.$disconnect();
+    } catch {}
+    throw error;
+  }
+
+  const running = runtime;
+  const onTerm = (): void => {
+    void running.stop().then(() => process.exit(0));
+  };
+  process.once('SIGTERM', onTerm);
+
+  const stop = async (): Promise<void> => {
+    let failed = false;
+    let firstError: unknown;
+    process.off('SIGTERM', onTerm);
+    try {
+      await running.stop();
+    } catch {}
+    try {
+      await queue.stop();
+    } catch (error) {
+      failed = true;
+      firstError = error;
+    }
+    try {
+      await db.$disconnect();
+    } catch (error) {
+      if (!failed) {
+        failed = true;
+        firstError = error;
+      }
+    }
+    if (failed) throw firstError;
+  };
+
+  return { queue, stop };
+}
