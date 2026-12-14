@@ -9,17 +9,21 @@ import { createDbClient, type DbClient } from '@document-translator/db';
 import { createFileStore, newStorageKey, type FileStore } from '@document-translator/storage';
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
+import { ProblemError } from '../problem';
 import { intakeHolder } from './intake.holder';
-import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor } from './intake.port';
-import { readStatus } from './real-intake';
+import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor, RecentJob } from './intake.port';
+import { listRecentJobs, readStatus } from './real-intake';
 
 export interface Account { accountId: string; email: string; password: string; cookie: string }
 
 /** The stand-in for the intake package: it stores uploads on a real file store and writes real job rows. */
 export class FakeIntake implements IntakePort {
   readonly uploads: { accountId: string; bytes: Buffer; name: string; type: string | undefined }[] = [];
-  readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string }>();
+  readonly jobs = new Map<string, { accountId: string; outputKey?: string; outputName?: string; outputType?: string }>();
   readonly calls = { submit: 0 };
+  readonly keys = new Map<string, { body: string; jobId: string }>();
+  /** When set, `submit` waits for it before reading the file. */
+  gate: Promise<void> | undefined;
   readonly requests: { request: Omit<IntakeFileRequest, 'stream'>; account: string }[] = [];
 
   constructor(
@@ -32,24 +36,36 @@ export class FakeIntake implements IntakePort {
     this.calls.submit += 1;
     const { stream, ...rest } = request;
     this.requests.push({ request: rest, account: account.accountId });
+    // A test sets a gate to make the intake stall, as a database or the store can.
+    if (this.gate !== undefined) await this.gate;
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    // As the real intake does: the same key with the same request answers the job already made.
+    const replayKey = `${account.accountId}|${request.idempotencyKey}`;
+    const bodyKey = `${request.declaredName}|${request.targetLanguage}|${request.sourceLanguage ?? ''}|${Buffer.concat(chunks).toString('base64')}`;
+    const earlier = this.keys.get(replayKey);
+    if (earlier !== undefined) {
+      if (earlier.body !== bodyKey) throw new ProblemError('idempotency_conflict', 'The key was used for another request.');
+      return { jobId: earlier.jobId, created: false };
+    }
     this.uploads.push({ accountId: account.accountId, bytes: Buffer.concat(chunks), name: request.declaredName, type: request.declaredType });
     const client = await this.fixture.appClient();
     // admitJob throws the plan's limit refusal exactly as the real intake would.
     const jobId = await this.fixture.admitAndInsert(client, account.accountId);
     this.jobs.set(jobId, { accountId: account.accountId });
+    this.keys.set(replayKey, { body: bodyKey, jobId });
     return { jobId, created: true };
   }
 
   /** The worker's part: the job runs to the end and its output is stored. */
-  async finish(jobId: string, output: Buffer, filename: string): Promise<void> {
+  async finish(jobId: string, output: Buffer, filename: string, contentType = 'text/markdown; charset=utf-8'): Promise<void> {
     const key = newStorageKey();
     await this.results.put(key, Readable.from([output]));
     const job = this.jobs.get(jobId);
     if (job === undefined) throw new Error('unknown job');
     job.outputKey = key.value;
     job.outputName = filename;
+    job.outputType = contentType;
     await this.fixture.moveJob(jobId, 'succeeded');
   }
 
@@ -67,10 +83,14 @@ export class FakeIntake implements IntakePort {
     if (as !== undefined && as !== 'md') {
       return { refusal: { code: 'unsupported_rendition', detail: `No rendition is named "${as}".` } };
     }
-    return { storageKey: job.outputKey, filename: job.outputName ?? 'out.md', contentType: 'text/markdown; charset=utf-8' };
+    return { storageKey: job.outputKey, filename: job.outputName ?? 'out.md', contentType: job.outputType ?? 'text/markdown; charset=utf-8' };
   }
 
-  readonly statusCalls: { account: string; jobId: string }[] = [];
+  listRecent(account: IntakeAccount, limit: number): Promise<RecentJob[]> {
+    return listRecentJobs(this.db, account.accountId, limit);
+  }
+
+  readonly statusCalls:{ account: string; jobId: string }[] = [];
 
   /** The status of the stored rows, read by the same function the real port uses. */
   async getStatus(account: IntakeAccount, jobId: string): Promise<IntakeStatus | null> {

@@ -3,7 +3,9 @@ import * as entry0 from '../account-settings/account-settings.module';
 import * as entry1 from '../auth/auth.module';
 import * as entry2 from '../health/health.module';
 import * as entry3 from '../jobs/jobs.module';
-import * as entry4 from '../users/users.module';
+import * as entry4 from '../mcp/mcp.module';
+import * as entry5 from '../tokens/tokens.module';
+import * as entry6 from '../users/users.module';
 
 export const featureModules = [
   {
@@ -27,8 +29,18 @@ export const featureModules = [
     module: entry3,
   },
   {
+    id: 'mcp',
+    path: 'apps/api/src/mcp/mcp.module.ts',
+    module: entry4,
+  },
+  {
+    id: 'tokens',
+    path: 'apps/api/src/tokens/tokens.module.ts',
+    module: entry5,
+  },
+  {
     id: 'users',
     path: 'apps/api/src/users/users.module.ts',
-    module: entry4,
+    module: entry6,
   },
 ] as const;

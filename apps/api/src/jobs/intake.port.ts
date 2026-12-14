@@ -59,6 +59,19 @@ export interface IntakePort {
   /** The job of this account, or null when there is none; another account's job is null as well. */
   getStatus(account: IntakeAccount, jobId: string): Promise<IntakeStatus | null>;
   getOutput(account: IntakeAccount, jobId: string, as?: string): Promise<OutputDescriptor | IntakeRefusal>;
+  /** The most recent jobs of this account, newest first; the jobs of other accounts are never in the list. */
+  listRecent(account: IntakeAccount, limit: number): Promise<RecentJob[]>;
+}
+
+export interface RecentJob {
+  jobId: string;
+  state: string;
+  targetLanguage: string;
+  sourceLanguage: string | null;
+  errorCode: string | null;
+  /** How many blocks of a finished translation stayed in the source language. */
+  lowConfidenceCount: number;
+  createdAt: Date;
 }
 
 export function isRefusal(value: object): value is IntakeRefusal {

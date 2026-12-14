@@ -10,6 +10,8 @@ export const Audience = (audience: 'user' | 'admin'): CustomDecorator<string> =>
 // Fields of the Fastify request that the guards and controllers rely on.
 export interface AuthenticatedRequest {
   principal?: Principal;
+  /** How the guard resolved the principal; token management needs a session, not a token. */
+  credential?: 'session' | 'token';
   ip: string;
   body?: unknown;
   headers: Record<string, string | string[] | undefined>;

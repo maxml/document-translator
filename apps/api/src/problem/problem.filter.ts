@@ -65,7 +65,10 @@ function classify(exception: unknown): Classified {
   if (exception instanceof AuthError) {
     return {
       code: exception.code,
-      headers: exception.retryAfterSeconds === undefined ? {} : { 'Retry-After': String(exception.retryAfterSeconds) },
+      headers: {
+        ...(exception.retryAfterSeconds === undefined ? {} : { 'Retry-After': String(exception.retryAfterSeconds) }),
+        ...(exception.code === 'unauthenticated' ? { 'WWW-Authenticate': 'Bearer' } : {}),
+      },
     };
   }
   if (exception instanceof HttpException) {
@@ -92,6 +95,16 @@ function classify(exception: unknown): Classified {
   return { code: 'internal_error', report: true };
 }
 
+/**
+ * The problem an error becomes, for any door: REST renders it as application/problem+json and the MCP door as the
+ * text of a tool error, so both give the same code, message and next step for the same refusal.
+ */
+export function problemOf(exception: unknown, correlationId: string): { problem: Problem; headers: Record<string, string> } {
+  const classified = classify(exception);
+  if (classified.report === true) reportError(exception, { correlationId });
+  return { problem: problemFor(classified.code, classified.detail, correlationId), headers: classified.headers ?? {} };
+}
+
 /** The one place that turns an error of the jobs routes into application/problem+json. */
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
@@ -100,11 +113,9 @@ export class ProblemFilter implements ExceptionFilter {
     const reply = http.getResponse<ReplyLike>();
     const request = http.getRequest<{ id?: unknown }>();
     const correlationId = typeof request.id === 'string' ? request.id : randomUUID();
-    const classified = classify(exception);
-    if (classified.report === true) reportError(exception, { correlationId });
-    const problem: Problem = problemFor(classified.code, classified.detail, correlationId);
+    const { problem, headers } = problemOf(exception, correlationId);
     let out = reply.status(problem.status);
-    for (const [name, value] of Object.entries(classified.headers ?? {})) out = out.header(name, value);
+    for (const [name, value] of Object.entries(headers)) out = out.header(name, value);
     out.header('content-type', 'application/problem+json').send(JSON.stringify(problem));
   }
 }
