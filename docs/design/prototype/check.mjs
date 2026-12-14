@@ -1,5 +1,9 @@
 // Checks of the screen prototype against its inventory and against the application it describes (apps/web).
 //
+// The pages are the real components of apps/web rendered in each state by apps/web/src/test/prototype/pages.test.tsx
+// (that suite is the check that a page is what the application renders). This script reads what the suite wrote and
+// what the application is, and fails when they part.
+//
 //   node docs/design/prototype/check.mjs --inventory
 //   node docs/design/prototype/check.mjs --links --prototype DT-004
 //   node docs/design/prototype/check.mjs --states job
@@ -9,17 +13,16 @@
 //   node docs/design/prototype/check.mjs --product
 //   node docs/design/prototype/check.mjs --tokens
 //   node docs/design/prototype/check.mjs --all
-// `--root <dir>` checks another tree with the same layout (the spec uses a temporary copy). Exit 0: every check
-// that was asked for passed; 1: a finding (each is printed); 2: the check could not run.
+// `--root <dir>` checks another tree with the same layout. Exit 0: every check that was asked for passed; 1: a finding
+// (each is printed); 2: the check could not run.
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { outputs, readmeTable, tokensCss } from './build.mjs';
+import { outputs } from './build.mjs';
+import { PROTO, collapse, productFiles, productHash, sha, stripComments, walk } from './lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PROTO = 'docs/design/prototype';
-
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const value = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -32,83 +35,82 @@ const fail = (message) => problems.push(message);
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(root, rel));
 const json = (rel) => JSON.parse(read(rel));
-const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-const collapse = (s) => s.replace(/\s+/g, ' ').trim();
-const pageText = (html) => collapse(unescape(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ')));
+const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&');
+// The text a person reads on a page, and the words of the attributes a screen reader reads.
+const pageText = (html) =>
+  collapse(
+    unescape(
+      html
+        .replace(/<(head|script|style|aside)[\s\S]*?<\/\1>/g, ' ')
+        .replace(/<[^>]+>/g, (tag) => ` ${[...tag.matchAll(/(?:aria-label|alt|title|placeholder)="([^"]*)"/g)].map((m) => m[1]).join(' ')} `),
+    ),
+  );
 
-function walk(rel, keep) {
-  const out = [];
-  const full = path.join(root, rel);
-  if (!fs.existsSync(full)) return out;
-  for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === '.next') continue;
-    const child = path.posix.join(rel, entry.name);
-    if (entry.isDirectory()) out.push(...walk(child, keep));
-    else if (keep(child)) out.push(child);
-  }
-  return out;
-}
-const isTest = (f) => /\.(test|spec)\.tsx?$/.test(f) || f.includes('/test/') || f.includes('/e2e/');
-const productFiles = () =>
-  ['apps/web/src', 'apps/web/app', 'apps/web/lib'].flatMap((d) => walk(d, (f) => /\.(ts|tsx)$/.test(f) && !isTest(f) && !f.endsWith('.d.ts')));
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-
+const config = () => json(`${PROTO}/screens.config.json`);
+const manifest = () => json(`${PROTO}/states.json`);
 const inv = () => json('docs/design/screens.json');
-const allStates = (i) => i.screens.flatMap((s) => s.states.map((st) => ({ screen: s, ...st })));
 const pageOf = (st) => (exists(`${PROTO}/${st.page}`) ? read(`${PROTO}/${st.page}`) : null);
+const allStates = (i) => i.screens.flatMap((s) => s.states.map((st) => ({ screen: s, ...st })));
+const TICKET_ID = /^DT-\d{3}$/;
+
+/** A ticket id names a file of docs/backlog whose text calls the screen by `keyword`. */
+function ticketNames(ticket, keyword, label) {
+  if (!TICKET_ID.test(ticket ?? '')) {
+    fail(`inventory: ${label} has built_by ${JSON.stringify(ticket)}, which is neither a ticket id nor api-only with a route`);
+    return false;
+  }
+  const file = walk(root, 'docs/backlog', (f) => path.posix.basename(f).startsWith(`${ticket}-`))[0];
+  if (!file) {
+    fail(`inventory: ${label} is built by ${ticket}, and docs/backlog has no such ticket`);
+    return false;
+  }
+  if (!read(file).toLowerCase().includes(keyword.toLowerCase())) {
+    fail(`inventory: ${label} is built by ${ticket}, and that ticket never mentions "${keyword}"`);
+    return false;
+  }
+  return true;
+}
 
 // ------------------------------------------------------------------------------------------------ --inventory
 
 function checkInventory() {
+  const c = config();
+  const m = manifest();
   const i = inv();
-  const builders = new Map();
-  const count = (builder, kind) => {
-    const entry = builders.get(builder) ?? { screens: new Set(), states: 0 };
-    builders.set(builder, entry);
-    return entry;
+  const counts = new Map();
+  const bump = (builder, screen, states) => {
+    const e = counts.get(builder) ?? { screens: new Set(), states: 0 };
+    counts.set(builder, e);
+    if (screen) e.screens.add(screen);
+    e.states += states;
   };
-  const validBuilder = (entry, label) => {
-    if (entry.built_by === 'api-only') {
-      if (typeof entry.route !== 'string' || entry.route === '') fail(`inventory: ${label} is api-only and names no route`);
-      return true;
-    }
-    if (typeof entry.built_by !== 'string' || !/^DT-\d{3}$/.test(entry.built_by)) {
-      fail(`inventory: ${label} has built_by ${JSON.stringify(entry.built_by)}, which is neither a ticket id nor api-only with a route`);
-      return false;
-    }
-    return true;
-  };
-  for (const s of i.screens) {
-    if (!s.states?.length) fail(`inventory: screen ${s.id} lists no state`);
-    for (const st of s.states ?? []) {
-      const label = `${s.id}/${st.id}`;
-      if (!st.data) fail(`inventory: ${label} says nothing about the data it shows`);
-      if (!('prototype' in st)) fail(`inventory: ${label} has no prototype field`);
-      if (validBuilder(st, label)) {
-        const e = count(st.built_by);
-        e.screens.add(s.id);
-        e.states += 1;
-      }
-    }
+  const known = new Set(c.built.map((s) => s.id));
+  for (const s of c.built) {
+    const states = m.states.filter((st) => st.screen === s.id);
+    if (!states.length) fail(`inventory: screen ${s.id} has no rendered state`);
+    if (ticketNames(s.built_by, s.keyword, `screen ${s.id}`)) bump(s.built_by, s.id, states.length);
   }
-  for (const a of i.api_only ?? []) {
-    if (validBuilder(a, `api-only ${a.id}`)) count('api-only').states += 1;
+  for (const st of m.states) if (!known.has(st.screen)) fail(`inventory: state ${st.screen}/${st.id} belongs to a screen that is not in screens.config.json`);
+  for (const a of c.api_only) {
+    if (typeof a.route !== 'string' || !a.route) fail(`inventory: api-only ${a.id} names no route`);
+    else bump('api-only', null, 1);
   }
-  for (const n of i.not_built ?? []) validBuilder(n, `not built ${n.id}`);
-  for (const [builder, e] of [...builders].sort()) notes.push(`inventory: ${builder}: ${e.screens.size} screens, ${e.states} states`);
-  const readme = read('docs/design/README.md');
-  if (!readme.includes(readmeTable(i))) fail('inventory: docs/design/README.md does not present the same list as screens.json (run node docs/design/prototype/build.mjs)');
+  for (const n of c.not_built) ticketNames(n.ticket, n.keyword, `not built ${n.id}`);
+  for (const [builder, e] of [...counts].sort()) notes.push(`inventory: ${builder}: ${e.screens.size} screens, ${e.states} states`);
+  // The inventory file, the index page and the README table are what the build writes from those inputs.
+  for (const [rel, content] of outputs(root)) if (!exists(rel) || read(rel) !== content) fail(`inventory: ${rel} is not what build.mjs writes (run node docs/design/prototype/build.mjs)`);
+  for (const s of i.screens) for (const st of s.states) if (!TICKET_ID.test(st.built_by) && st.built_by !== 'api-only') fail(`inventory: ${s.id}/${st.id} has built_by ${JSON.stringify(st.built_by)}`);
 }
 
 // ------------------------------------------------------------------------------------------------ --links
 
 function checkLinks(ticket) {
   const i = inv();
-  const pages = new Set(walk(PROTO, (f) => f.endsWith('.html')).map((f) => path.posix.basename(f)));
+  const pages = new Set(walk(root, PROTO, (f) => f.endsWith('.html')).map((f) => path.posix.basename(f)));
   for (const st of allStates(i)) {
     if (st.prototype === ticket && !pages.has(st.page)) fail(`links: ${st.screen.id}/${st.id} names ${ticket} in prototype but ${st.page} does not exist`);
   }
-  const listed = new Set(['index.html', 'messages.html', ...allStates(i).map((st) => st.page)]);
+  const listed = new Set(['index.html', ...allStates(i).map((st) => st.page)]);
   for (const p of pages) if (!listed.has(p)) fail(`links: ${p} is a page of no state of the inventory`);
   let links = 0;
   for (const p of pages) {
@@ -120,11 +122,21 @@ function checkLinks(ticket) {
       if (!exists(path.posix.join(PROTO, target.split('#')[0]))) fail(`links: ${p} links to ${target}, which does not exist`);
     }
   }
-  notes.push(`links: ${pages.size} pages, ${links} links followed`);
-  // The pages, the inventory and the table are what the build writes.
-  for (const [rel, content] of outputs(root)) {
-    if (!exists(rel) || read(rel) !== content) fail(`links: ${rel} is not what build.mjs writes (run node docs/design/prototype/build.mjs)`);
+  if (!exists(`${PROTO}/app.css`)) fail('links: app.css is missing');
+  else
+    for (const m of read(`${PROTO}/app.css`).matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) {
+      if (/^(data:|https?:)/.test(m[1])) continue;
+      links += 1;
+      if (!exists(path.posix.join(PROTO, m[1]))) fail(`links: app.css refers to ${m[1]}, which does not exist`);
+    }
+  // A page is what the renderer wrote: a hand edit, a page that was added and a state that was dropped all differ.
+  const m = manifest();
+  for (const st of m.states) {
+    const html = pageOf(st);
+    if (html !== null && sha(html) !== st.sha) fail(`links: ${st.page} is not what the renderer wrote (edited by hand?)`);
   }
+  if (exists(`${PROTO}/app.css`) && sha(read(`${PROTO}/app.css`)) !== m.css_sha) fail('links: app.css is not what the renderer wrote');
+  notes.push(`links: ${pages.size} pages, ${links} links followed`);
 }
 
 // ------------------------------------------------------------------------------------------------ --states
@@ -138,6 +150,7 @@ const STATE_OF_LABEL = {
   failed: 'failed',
   cancelled: 'cancelled',
 };
+const IN_FLIGHT = new Set(['received', 'checking', 'queued', 'running']);
 
 function productLabels() {
   const text = read('apps/web/src/layers/shared/api/translator.ts');
@@ -159,50 +172,42 @@ function stateHtml(i, screenId, id) {
 
 function checkJob(i) {
   const labels = productLabels();
-  // A job in flight shows its label on its own page; a finished one is an alert, and its label is the one the list of
-  // recent translations shows for it.
-  const recentPage = stateHtml(i, 'translate', 'recent-jobs');
-  const recentText = recentPage === null ? '' : pageText(recentPage);
+  const recent = stateHtml(i, 'translate', 'recent-jobs');
+  const recentText = recent === null ? '' : pageText(recent);
   for (const [state, id] of Object.entries(STATE_OF_LABEL)) {
     const html = stateHtml(i, 'job', id);
     if (html === null) continue;
-    const inFlight = ['received', 'checking', 'queued', 'running'].includes(state);
     if (!labels[state]) fail(`states: the application has no label for job state ${state}`);
-    else if (!(inFlight ? pageText(html) : recentText).includes(labels[state])) fail(`states: the application's label "${labels[state]}" of the job state ${state} is not shown by ${inFlight ? `job/${id}` : 'translate/recent-jobs'}`);
+    else if (!(IN_FLIGHT.has(state) ? pageText(html) : recentText).includes(labels[state]))
+      fail(`states: the application's label "${labels[state]}" of the job state ${state} is not shown by ${IN_FLIGHT.has(state) ? `job/${id}` : 'translate/recent-jobs'}`);
   }
   for (const state of Object.keys(labels)) if (!(state in STATE_OF_LABEL)) fail(`states: the application has job state "${state}" that the prototype does not show`);
-  for (const id of ['loading', 'running-percent', 'running-unknown-total', 'reconnecting', 'succeeded-kept', 'nothing-translated', 'cancelled', 'not-found']) stateHtml(i, 'job', id);
+  for (const id of ['loading', 'running-unknown-total', 'running-slow', 'reconnecting', 'succeeded-kept', 'nothing-translated', 'not-found', 'session-expired', 'failed-no-reason']) stateHtml(i, 'job', id);
   const percent = stateHtml(i, 'job', 'running-percent');
-  if (percent && !/data-progress="\d+"/.test(percent)) fail('states: job/running-percent shows no percent');
-  const unknown = stateHtml(i, 'job', 'running-unknown-total');
-  if (unknown && !/data-progress="unknown"/.test(unknown)) fail('states: job/running-unknown-total shows a percent for a total that is not final');
-  const re = stateHtml(i, 'job', 'reconnecting');
-  if (re && !/data-code="connection_lost"/.test(re)) fail('states: job/reconnecting does not show the connection_lost alert');
+  if (percent && !/role="progressbar"[^>]*aria-valuenow="\d+"|aria-valuenow="\d+"[^>]*role="progressbar"/.test(percent)) fail('states: job/running-percent shows no percent');
   const failed = stateHtml(i, 'job', 'failed');
-  if (failed && !/data-severity="error"[^>]*data-code="[a-z_]+"/.test(failed)) fail('states: job/failed shows no error code');
+  if (failed && !/<code[^>]*>[a-z_]+<\/code>/.test(failed)) fail('states: job/failed shows no error code');
   const kept = stateHtml(i, 'job', 'succeeded-kept');
-  if (kept && !kept.includes('data-kept')) fail('states: job/succeeded-kept lists no kept parts');
+  if (kept && !pageText(kept).includes('Parts of the text that stayed in the source language')) fail('states: job/succeeded-kept lists no kept parts');
 }
 
 function checkNewTranslationAndResult(i, which) {
   if (which.has('new-translation')) {
     const html = stateHtml(i, 'translate', 'empty');
     if (html) {
-      const form = /<form[^>]*data-form="new-translation"[\s\S]*?<\/form>/.exec(html)?.[0] ?? '';
+      const form = /<form[\s\S]*?<\/form>/.exec(html)?.[0] ?? '';
       const a = form.indexOf('name="sourceLanguage"');
       const b = form.indexOf('name="targetLanguage"');
       if (a === -1 || b === -1) fail('states: the new translation form lacks the source or the target language field');
       else if (a > b) fail('states: the target language field is before the source language field');
-      if (!form.includes('data-drop')) fail('states: the new translation form has no file field');
+      if (!/type="file"/.test(form)) fail('states: the new translation form has no file field');
+      if (/row-reverse|column-reverse|[ "]order-/.test(form)) fail('states: the new translation form reverses or reorders a row');
     }
-    const css = read(`${PROTO}/prototype.css`);
-    if (/row-reverse|column-reverse|\border\s*:/.test(css)) fail('states: prototype.css reverses or reorders a row');
     for (const st of allStates(i).filter((s) => s.screen.id === 'translate')) {
       const page = pageOf(st);
       if (page === null) continue;
-      const outsideAlerts = page.replace(/<div class="alert[\s\S]*?<\/code><\/div>|<div class="alert[\s\S]*?<\/div><\/div>/g, ' ');
-      if (/data-limit|class="[^"]*limit/.test(page)) fail(`states: translate/${st.id} has a limit card`);
-      if (/\blimits?\b/i.test(pageText(outsideAlerts))) fail(`states: translate/${st.id} shows a limit outside an error message`);
+      const outside = page.replace(/<div[^>]*role="(?:alert|status)"[\s\S]*?<\/code><\/div>|<div[^>]*role="(?:alert|status)"[\s\S]*?<\/div><\/div>/g, ' ');
+      if (/\blimits?\b/i.test(pageText(outside))) fail(`states: translate/${st.id} shows a limit outside an error message`);
     }
   }
   if (which.has('result')) {
@@ -211,25 +216,24 @@ function checkNewTranslationAndResult(i, which) {
       const page = pageOf(st);
       if (page === null) continue;
       checked += 1;
-      const row = /<td>Source language<\/td><td>([^<]*)<\/td>/.exec(page)?.[1];
-      if (!row || !/\((chosen by you|detected automatically|origin not reported)\)$/.test(unescape(row)))
+      const text = pageText(page);
+      if (!/Source language (?:[A-Z][a-z]+ \((?:chosen by you|detected automatically|origin not reported)\)|Not reported)/.test(text))
         fail(`states: job/${st.id} does not show the language used and whether it was chosen or detected`);
-      if (!/<td>Parts of the text improved by the model<\/td><td>\d+<\/td>/.test(page)) fail(`states: job/${st.id} does not show the count of parts the model improved`);
+      if (!/Parts of the text improved by the model \d+/.test(text)) fail(`states: job/${st.id} does not show the count of parts the model improved`);
     }
     if (checked === 0) fail('states: no finished job state to check');
   }
 }
 
-function checkNotBuilt(i, ids) {
-  const byId = new Map((i.not_built ?? []).map((n) => [n.id, n]));
+function checkNotBuilt(ids) {
+  const byId = new Map(config().not_built.map((n) => [n.id, n]));
+  const drawn = new Set(manifest().states.map((s) => s.screen));
   for (const id of ids) {
-    const entry = byId.get(id);
-    if (!entry) fail(`states: ${id} is neither drawn nor listed as not built`);
-    else if (!/^DT-\d{3}$/.test(entry.built_by)) fail(`states: ${id} is not built and no ticket builds it`);
-    if (allStates(i).some((st) => st.screen.id === id)) fail(`states: ${id} is listed as not built but also drawn`);
+    if (!byId.has(id)) fail(`states: ${id} is neither drawn nor listed as not built`);
+    if (drawn.has(id)) fail(`states: ${id} is listed as not built but also drawn`);
   }
-  for (const p of walk(PROTO, (f) => f.endsWith('.html'))) {
-    if (/href="[^"]*admin/i.test(read(p))) fail(`states: ${path.posix.basename(p)} links to the administrator application`);
+  for (const p of walk(root, PROTO, (f) => f.endsWith('.html'))) {
+    if (/href="(?:[^"]*\/)?admin(?:\/|\.html)/i.test(read(p))) fail(`states: ${path.posix.basename(p)} links to the administrator application`);
   }
 }
 
@@ -241,165 +245,178 @@ function checkStates(list) {
   if (which.has('job')) checkJob(i);
   checkNewTranslationAndResult(i, which);
   const unbuilt = ['settings', 'admin-sign-in', 'admin-overview'].filter((w) => which.has(w));
-  if (unbuilt.length) checkNotBuilt(i, unbuilt);
+  if (unbuilt.length) checkNotBuilt(unbuilt);
   notes.push(`states: checked ${[...which].join(', ')}`);
 }
 
 // ------------------------------------------------------------------------------------------------ --messages
 
-const GENERIC = /^(something went wrong|an error occurred|an error has occurred|error|unknown error|an unknown error occurred|try again( later)?|request failed|failed|oops[^.]*)\.?$/i;
+const GENERIC = /^(something went wrong|an error occurred|an error has occurred|an unexpected error( occurred| has occurred)?|error|unknown error|an unknown error occurred|try again( later)?|request failed|failed|operation failed|oops[^.]*)\.?( please try again( later)?\.?)?$/i;
 
 function checkMessages() {
-  // Reads the committed copy and the pages; never docs/design/messages.json.
-  const snapshot = json(`${PROTO}/messages.snapshot.json`).codes;
-  const html = read(`${PROTO}/messages.html`);
-  const cards = new Map();
-  for (const m of html.matchAll(/<article class="card" data-code="([^"]+)">[\s\S]*?<p class="msg" data-message>([\s\S]*?)<\/p><p class="next muted" data-next-step>([\s\S]*?)<\/p><\/article>/g))
-    cards.set(m[1], { message: unescape(m[2]), next_step: unescape(m[3]) });
-  for (const [code, entry] of Object.entries(snapshot)) {
-    const card = cards.get(code);
-    if (!card) fail(`messages: ${code} is in the committed copy and no page shows it`);
+  // The catalogue as it is generated now: a code added or removed by any ticket changes what this asks of the pages.
+  const table = json('docs/design/messages.json').codes;
+  const html = read(`${PROTO}/errors--all-codes.html`);
+  const parts = html.split('data-error-code="').slice(1);
+  const shown = new Map();
+  for (const part of parts) shown.set(part.slice(0, part.indexOf('"')), pageText(part.slice(part.indexOf('>') + 1)));
+  const pairs = new Map();
+  for (const [code, entry] of Object.entries(table)) {
+    const text = shown.get(code);
+    if (text === undefined) fail(`messages: ${code} is in docs/design/messages.json and the errors page does not show it`);
     else {
-      if (card.message !== entry.message) fail(`messages: ${code} is shown with other wording than the committed copy`);
-      if (card.next_step !== entry.next_step) fail(`messages: ${code} is shown with another next step than the committed copy`);
+      // The segment of a code runs to the end of the page: the next code's block follows, so look at the head of it.
+      const head = text.slice(0, collapse(entry.message).length + collapse(entry.next_step).length + code.length + 400);
+      if (!head.includes(collapse(entry.message))) fail(`messages: ${code} is shown with other wording than docs/design/messages.json`);
+      if (!head.includes(collapse(entry.next_step))) fail(`messages: ${code} is shown without its next step`);
+      if (!head.includes(code)) fail(`messages: ${code} is shown without its code`);
     }
-    if (GENERIC.test(entry.message.trim())) fail(`messages: ${code} has a generic message`);
+    if (GENERIC.test(entry.message.trim()) || entry.message.trim().length < 15) fail(`messages: ${code} has a generic message`);
     if (!entry.next_step.trim() || entry.next_step === entry.message) fail(`messages: ${code} has no next step of its own`);
+    const pair = `${entry.message}\n${entry.next_step}`;
+    if (pairs.has(pair)) fail(`messages: ${code} and ${pairs.get(pair)} have the same message and next step`);
+    pairs.set(pair, code);
   }
-  for (const code of cards.keys()) if (!(code in snapshot)) fail(`messages: the page shows ${code}, which is not in the committed copy`);
-  // The pages that show a core error in place use the same wording.
+  for (const code of shown.keys()) if (!(code in table)) fail(`messages: the errors page shows ${code}, which docs/design/messages.json does not have`);
+  // Every code of a domain a screen can show has a state on that screen (the domains are named in screens.config.json).
+  const states = allStates(inv());
+  for (const [screenId, domains] of Object.entries(config().code_screens ?? {})) {
+    const shownHere = new Set(states.filter((st) => st.screen.id === screenId).flatMap((st) => st.codes ?? []));
+    for (const [code, entry] of Object.entries(table)) {
+      const domain = path.posix.basename(entry.source ?? '').replace('.messages.json', '');
+      if (domains.includes(domain) && !shownHere.has(code)) fail(`messages: ${code} (${domain}) can be shown by the ${screenId} screen and no state of it shows it`);
+    }
+  }
+  // Every alert on every page that carries a code of the catalogue shows that code's wording.
   let inPlace = 0;
-  const i = inv();
-  for (const st of allStates(i)) {
+  for (const st of allStates(inv())) {
     const page = pageOf(st);
-    if (page === null) continue;
-    for (const m of page.matchAll(/data-code="([^"]+)"><div class="alert-title">([^<]*)<\/div>(?:<div class="alert-body">([^<]*)<\/div>)?/g)) {
-      const entry = snapshot[m[1]];
+    if (page === null || st.screen.id === 'errors') continue;
+    const text = pageText(page);
+    for (const code of st.codes ?? []) {
+      const entry = table[code];
       if (!entry) continue;
       inPlace += 1;
-      if (unescape(m[2]) !== entry.message) fail(`messages: ${st.screen.id}/${st.id} shows ${m[1]} with other wording than the committed copy`);
-      if (!unescape(m[3] ?? '').startsWith(entry.next_step)) fail(`messages: ${st.screen.id}/${st.id} shows ${m[1]} without its next step`);
+      if (!text.includes(collapse(entry.message))) fail(`messages: ${st.screen.id}/${st.id} shows ${code} with other wording than docs/design/messages.json`);
+      if (!text.includes(collapse(entry.next_step))) fail(`messages: ${st.screen.id}/${st.id} shows ${code} without its next step`);
     }
   }
-  notes.push(`messages: ${Object.keys(snapshot).length} entries of the committed copy shown, ${inPlace} in-place alerts match`);
+  notes.push(`messages: ${Object.keys(table).length} codes of the generated catalogue shown, ${inPlace} in-place alerts match`);
 }
 
 // ------------------------------------------------------------------------------------------------ --product
 
 function routesOfProduct() {
-  return walk('apps/web/app', (f) => /\/page\.tsx$/.test(f))
+  return walk(root, 'apps/web/app', (f) => /\/page\.(tsx|jsx|ts|js)$/.test(f))
     .map((f) => {
-      const p = f.slice('apps/web/app'.length, -'/page.tsx'.length).replace('[locale]', 'en').replace(/\[(\w+)\]/g, '{$1}');
+      const p = f.slice('apps/web/app'.length).replace(/\/page\.\w+$/, '').replace('[locale]', 'en').replace(/\[(\w+)\]/g, '{$1}');
       return p === '' ? '/en' : p;
     })
     .sort();
 }
 
-// The literal title and code of each <Alert ...> element of the application.
-function alertsOfProduct(files) {
-  const out = [];
-  for (const f of files) {
-    const src = read(f);
-    for (const start of src.matchAll(/<Alert\b/g)) {
-      let depth = 0;
-      let end = start.index + 6;
-      for (; end < src.length; end += 1) {
-        const c = src[end];
-        if (c === '{') depth += 1;
-        else if (c === '}') depth -= 1;
-        else if (c === '>' && depth === 0) break;
-      }
-      const tag = src.slice(start.index, end);
-      out.push({ file: f, title: /\btitle="([^"]*)"/.exec(tag)?.[1], code: /\bcode="([^"]*)"/.exec(tag)?.[1] });
-    }
-  }
-  return out;
+/** The sentences a person can read in a source file: JSX text and string or template literals, not class lists. */
+export function literalsOf(source) {
+  const src = stripComments(source)
+    .split('\n')
+    .filter((l) => !/^\s*(import|export)\b.*\bfrom\b/.test(l))
+    .join('\n');
+  const out = new Set();
+  const add = (raw) => {
+    const t = collapse(raw);
+    if (t.length < 8 || !/[A-Za-z]{3}/.test(t) || !t.includes(' ')) return;
+    if (/^[a-z0-9\s:\-/[\]()_.%#!]+$/.test(t) && t.split(' ').some((w) => /[-:/[]/.test(w))) return;
+    if (/^(use client|https?:|\/|@)/.test(t)) return;
+    out.add(t);
+  };
+  // JSX text: sentences between tags, never code that happens to sit between a `>` and a `<`.
+  for (const m of src.matchAll(/>([^<>{}]*[A-Za-z][^<>{}]*)</g)) if (!/[;(){}=]|&&|\|\|/.test(m[1])) add(m[1]);
+  for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) add(m[1].replace(/\\'/g, "'"));
+  for (const m of src.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) add(m[1]);
+  for (const m of src.matchAll(/`((?:[^`\\]|\\.)*)`/g)) for (const part of m[1].split(/\$\{[^}]*\}/)) add(part);
+  return [...out];
 }
 
 function checkProduct() {
+  const c = config();
+  const m = manifest();
   const i = inv();
-  const files = productFiles();
-  const corpus = new Map(files.map((f) => [f, collapse(read(f))]));
-  // 1. The routes of the application and the screens of the inventory are the same set.
+  // 1. The pages are what the application rendered: its files have not changed since.
+  const hash = productHash(root);
+  if (m.source_hash !== hash) fail(`product: apps/web changed since the pages were rendered (hash ${hash}, pages ${m.source_hash}); run PROTOTYPE_WRITE=1 npx vitest run src/test/prototype in apps/web, then node docs/design/prototype/build.mjs, and read the diff`);
+  // 2. The routes of the application and the screens of the inventory are the same set.
   const built = routesOfProduct();
-  const listed = i.screens.map((s) => s.route).filter((r) => r.startsWith('/')).sort();
+  const listed = c.built.map((s) => s.route).filter((r) => r.startsWith('/')).sort();
   for (const r of built) if (!listed.includes(r)) fail(`product: the application has the route ${r}, which the inventory does not list`);
   for (const r of listed) if (!built.includes(r)) fail(`product: the inventory lists the route ${r}, which the application does not have`);
-  // 2. The texts of each state are in the application's files of that screen and on the page.
-  const anchorSet = new Set();
-  const codeSet = new Set();
-  let anchors = 0;
-  for (const s of i.screens) {
-    for (const f of s.source) if (!corpus.has(f)) fail(`product: ${s.id} names the source file ${f}, which the application does not have`);
-    const screenText = s.source.map((f) => corpus.get(f) ?? '').join(' ');
-    for (const st of s.states) {
-      for (const code of st.codes ?? []) codeSet.add(code);
-      const page = pageOf(st);
-      const text = page === null ? '' : pageText(page);
-      for (const a of st.anchors) {
-        anchors += 1;
-        anchorSet.add(a);
-        if (!screenText.includes(collapse(a))) fail(`product: "${a}" of ${s.id}/${st.id} is not in the source of the screen`);
-        if (!text.includes(collapse(a))) fail(`product: "${a}" of ${s.id}/${st.id} is not on its page`);
-      }
+  // 3. Every sentence of a screen's source is on a page of that screen: a state that shows it must exist.
+  // A file that two screens list (the credentials form) is read against the pages of both.
+  const textOfFile = (file) =>
+    allStates(i)
+      .filter((st) => c.built.some((s) => s.id === st.screen.id && s.source.includes(file)))
+      .map((st) => pageOf(st))
+      .filter(Boolean)
+      .map(pageText)
+      .join(' ');
+  const everything = allStates(i).map((st) => pageOf(st)).filter(Boolean).map(pageText).join(' ');
+  const excluded = new Set((c.literal_exclusions ?? []).map((e) => `${e.file}\n${collapse(e.text)}`));
+  let sentences = 0;
+  const check = (file, pool, where) => {
+    if (!exists(file)) return fail(`product: ${where} names the source file ${file}, which the application does not have`);
+    for (const lit of literalsOf(read(file))) {
+      sentences += 1;
+      if (excluded.has(`${file}\n${lit}`)) continue;
+      if (!pool.includes(lit)) fail(`product: "${lit}" of ${file} is shown on no page of ${where}: the prototype lacks the state that shows it`);
     }
-  }
-  // 3. Every alert the application renders is in the inventory.
-  for (const a of alertsOfProduct(files)) {
-    if (a.title !== undefined && !anchorSet.has(a.title)) fail(`product: ${a.file} renders an alert titled "${a.title}" that no state of the prototype shows`);
-    if (a.code !== undefined && !codeSet.has(a.code)) fail(`product: ${a.file} renders an alert with the code ${a.code} that no state of the prototype shows`);
-  }
-  // 4. The codes a state names are in the generated table, or are the application's own.
+  };
+  for (const s of c.built) for (const f of s.source) check(f, textOfFile(f), `the screens that list it (${s.id})`);
+  for (const f of c.shared_sources ?? []) check(f, everything, 'any screen');
+  // 4. A code a state shows is in the generated catalogue or is the application's own.
   const table = json('docs/design/messages.json').codes;
-  const snapshot = json(`${PROTO}/messages.snapshot.json`).codes;
-  const productText = [...corpus.values()].join(' ');
-  for (const s of i.screens)
-    for (const st of s.states)
-      for (const code of st.codes ?? []) {
-        if (code in table) continue;
-        if (code in snapshot) fail(`product: ${s.id}/${st.id} shows ${code}, which was removed from docs/design/messages.json`);
-        else if (!productText.includes(`'${code}'`) && !productText.includes(`"${code}"`)) fail(`product: ${s.id}/${st.id} shows the code ${code}, which neither the message table nor the application has`);
-      }
-  const removed = Object.keys(snapshot).filter((c) => !(c in table));
-  for (const c of removed) fail(`product: ${c} is in the committed copy of the message table and no longer in docs/design/messages.json`);
-  const added = Object.keys(table).filter((c) => !(c in snapshot)).length;
-  const drifted = Object.keys(snapshot).filter((c) => c in table && (table[c].message !== snapshot[c].message || table[c].next_step !== snapshot[c].next_step)).length;
-  // 5. What the ticket specified and the application does not have must stay absent from it.
-  const bare = files.map((f) => stripComments(read(f))).join('\n');
-  for (const n of i.not_built ?? [])
-    for (const s of n.absent_in_product ?? []) if (bare.includes(s)) fail(`product: the application now contains "${s}" (${n.id}, ${n.built_by}): draw it in the prototype and move it out of not_built`);
-  notes.push(`product: ${built.length} routes, ${anchors} texts, ${[...codeSet].length} codes; table has ${added} codes more and ${drifted} reworded since the copy (not a failure: the copy is the prototype's wording)`);
+  const productText = productFiles(root).map((f) => read(f)).join(' ');
+  const codes = new Set();
+  for (const st of allStates(i))
+    for (const code of st.codes ?? []) {
+      codes.add(code);
+      const byStatus = /^http_\d{3}$/.test(code) && productText.includes('`http_${');
+      const fallback = (c.fallback_states ?? []).includes(`${st.screen.id}/${st.id}`);
+      if (!(code in table) && !byStatus && !fallback && !productText.includes(`'${code}'`) && !productText.includes(`"${code}"`))
+        fail(`product: ${st.screen.id}/${st.id} shows the code ${code}, which neither docs/design/messages.json nor the application has`);
+    }
+  notes.push(`product: ${built.length} routes, ${sentences} sentences of the source found on pages, ${codes.size} codes shown`);
 }
 
 // ------------------------------------------------------------------------------------------------ --tokens
 
 const NAMED = 'white|black|red|green|blue|yellow|orange|purple|pink|grey|gray|silver|gold|navy|teal|cyan|magenta|brown|maroon|lime|olive|aqua|fuchsia|coral|crimson|indigo|violet';
-const RAW_COLOUR = new RegExp(`#[0-9a-fA-F]{3,8}\\b|\\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\\(|(?:color|background(?:-color)?|border(?:-[a-z]+)*|fill|stroke|outline(?:-color)?|box-shadow)\\s*:[^;{}]*\\b(?:${NAMED})\\b`, 'i');
+const RAW_COLOUR = new RegExp(`#[0-9a-fA-F]{3,8}\\b|\\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\\(|(?:color|background(?:-color)?|border(?:-[a-z]+)*|fill|stroke|outline(?:-color)?|box-shadow)\\s*:[^;{}]*\\b(?:${NAMED})\\b`, 'i');
 
 function checkTokens() {
-  const css = read(`${PROTO}/prototype.css`);
-  if (RAW_COLOUR.test(css)) fail(`tokens: prototype.css holds a raw colour value (${RAW_COLOUR.exec(css)[0]})`);
-  const tokens = read(`${PROTO}/tokens.css`);
-  if (tokens !== tokensCss(root)) fail('tokens: tokens.css is not generated from packages/ui/src/styles.css (run node docs/design/prototype/build.mjs)');
-  const defined = new Set([...tokens.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]));
-  for (const m of css.matchAll(/var\((--[a-z0-9-]+)\)/g)) if (!defined.has(m[1])) fail(`tokens: prototype.css uses ${m[1]}, which is not a token`);
-  const i = inv();
+  // app.css is the application's own stylesheet: its colours are the declarations of the token variables, nothing else.
+  const css = read(`${PROTO}/app.css`);
+  // The conditions of @supports name colour functions to test for them; they paint nothing.
+  // A utility with an opacity (`bg-header/80`) is compiled with the token's value written into it: that value is the
+  // token's, so a colour that equals a declared token value is allowed and any other one is not. `initial-value` of an
+  // @property rule is the framework's own default.
+  const tokenValues = [...new Set([...css.matchAll(/--color-[a-z0-9-]+\s*:\s*([^;}]+);/g)].map((m) => m[1].trim()))];
+  let body = css.replace(/@supports[^{]*/g, '@supports ').replace(/(^|[;{\s])--[a-z0-9-]+\s*:[^;}]*;?/g, '$1').replace(/initial-value\s*:[^;}]*;?/g, '');
+  for (const v of tokenValues) body = body.split(v).join('var(--token)');
+  const raw = RAW_COLOUR.exec(body);
+  if (raw) fail(`tokens: app.css holds a raw colour value outside a token declaration (${raw[0]})`);
+  const index = read(`${PROTO}/index.css`);
+  if (RAW_COLOUR.test(index)) fail('tokens: index.css holds a raw colour value');
+  const defined = new Set([...css.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]));
+  for (const m of index.matchAll(/var\((--[a-z0-9-]+)\)/g)) if (!defined.has(m[1])) fail(`tokens: index.css uses ${m[1]}, which is not a token`);
   let content = 0;
-  for (const p of walk(PROTO, (f) => f.endsWith('.html'))) {
+  for (const p of walk(root, PROTO, (f) => f.endsWith('.html'))) {
     const html = read(p);
     const name = path.posix.basename(p);
-    for (const m of html.matchAll(/style="([^"]*)"/g)) if (!/^width: \d+%$/.test(m[1])) fail(`tokens: ${name} has the inline style "${m[1]}"; pages are styled by the tokens only`);
-    if (/#[0-9a-fA-F]{3,8}\b/.test(html.replace(/&#\d+;/g, '')) || /\b(?:rgb|hsl)a?\(/i.test(html)) fail(`tokens: ${name} holds a raw colour value`);
-    const flagged = / data-shows-content/.test(html);
-    if (/data-kept|data-recent|class="drop-file"/.test(html) && !flagged) fail(`tokens: ${name} shows document content and is not marked as such`);
-    if (flagged) {
+    if (/style="[^"]*"/.test(html.replace(/style="width:\s*\d+%;?"/g, '')) || /#[0-9a-fA-F]{3,8}\b/.test(html.replace(/&#\d+;|&#x[0-9a-f]+;/gi, ''))) fail(`tokens: ${name} holds an inline style or a raw colour value`);
+    const text = pageText(html);
+    if (name !== 'index.html' && /\.(?:md|pdf)\b|stayed in the source language|Parts of the text that stayed/.test(text)) {
       content += 1;
-      if (!/[Ѐ-ӿ]/.test(pageText(html))) fail(`tokens: ${name} shows document content with no Ukrainian sample text`);
+      if (!/[\u0400-\u04FF]/.test(text)) fail(`tokens: ${name} shows document content with no Ukrainian sample text`);
     }
-  }
-  for (const st of allStates(i)) {
-    const page = pageOf(st);
-    if (page !== null && (st.shows_content === true) !== / data-shows-content/.test(page)) fail(`tokens: ${st.screen.id}/${st.id} is marked differently in the inventory and on its page`);
   }
   notes.push(`tokens: no raw colour value; ${content} pages with document content have Ukrainian sample text`);
 }

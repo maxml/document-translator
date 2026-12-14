@@ -1,25 +1,28 @@
 # Screen prototype and inventory
 
-This is the prototype of the screens of the web application (`apps/web`), one static page for each state of each screen, and the inventory that says which ticket builds each one. It is ticket DT-004, taken after the screens were built: the order the ticket asked for (prototype first) no longer held, so the prototype describes what is built and a check keeps it that way. The record of that decision is `docs/decisions/DT-004.md`.
+This is the prototype of the screens of the web application (`apps/web`), one static page for each state of each screen, and the inventory that says which ticket builds each one. It is ticket DT-004, taken after the screens were built: the order the ticket asked for (prototype first) no longer held. So every page here is the application itself, not a drawing of it, and checks keep it that way. What was met of the ticket and what was not is recorded in `docs/decisions/DT-004.md`.
 
-Open `prototype/index.html` from the file system. No build step and no server are needed. The pages are styled only with the token variables of `prototype/tokens.css`, which is generated from the theme of `packages/ui/src/styles.css`. Nothing under `apps/` or `packages/` imports from the prototype.
+Open `prototype/index.html` from the file system. No build step and no server are needed. The pages use `prototype/app.css`, which is the stylesheet of the application compiled from the tokens of `packages/ui`. Nothing under `apps/` or `packages/` imports from the prototype.
+
+## How a page is made
+
+A page is the HTML that the real components of `apps/web` render in one state. `apps/web/src/test/prototype/pages.test.tsx` mounts the real pages (sign in, register, translate, job, the error boundaries) against a mocked API, drives each one into a state the way a person does (types, presses, a request that fails, a job that is queued, running, finished, failed), and writes what the components rendered. Nothing on a page is typed by hand. The errors page renders every code of the generated catalogue `docs/design/messages.json` through the application's own failure alert.
+
+- `cd apps/web && npx vitest run src/test/prototype --maxWorkers=2` compares the pages with what the components render now and fails on any difference.
+- `cd apps/web && PROTOTYPE_WRITE=1 npx vitest run src/test/prototype --maxWorkers=2` writes the pages, `states.json` and `app.css`; then `node docs/design/prototype/build.mjs` writes `screens.json`, `index.html` and the table below from `states.json` and `prototype/screens.config.json`.
 
 ## What is checked
 
-The prototype is a description of the product, and `prototype/check.mjs` fails when the two drift apart in either direction.
+`node docs/design/prototype/check.mjs --all` runs these; the suite of the check is `docs/design/prototype/check.spec.mjs` (run by `pnpm test:tools`).
 
-- `--inventory`: every screen and state of `screens.json` has a ticket in `built_by` (or `api-only` with a route); prints the counts per builder.
-- `--links --prototype DT-004`: every state that names DT-004 has a page, every link of the pages resolves, and the pages are the ones `build.mjs` writes.
-- `--states job`, `--states new-translation,result`, `--states settings,admin-sign-in,admin-overview`: the states of the job, of the new translation and result screens (the source field before the target field, no limit value, the language used and where it came from) and the specified-but-unbuilt screens, which must stay absent from the product until a ticket builds them.
-- `--messages`: every entry of the committed copy of the message table (`prototype/messages.snapshot.json`) is shown with its wording and a specific message and next step. It reads the copy only, so a code a later ticket adds cannot turn it red.
-- `--product`: the routes of `apps/web/app` are the screens of the inventory and the other way round; the literal texts of each state are found in the screen's source files and on its page; every alert the application renders (its title and its code) is in the inventory; every code a state names is in the generated `docs/design/messages.json`.
-- `--tokens`: no raw colour value outside `tokens.css`, and Ukrainian sample text on every page that shows document content.
+- `--inventory`: each screen and each not-built item names a ticket that exists in `docs/backlog` and whose text calls it by the screen's keyword; an api-only entry names a route; `screens.json`, `index.html` and this table are what `build.mjs` writes. Prints the counts per builder.
+- `--links --prototype DT-004`: every state that names DT-004 has a page, no page belongs to no state, every link resolves, and every page and `app.css` are byte for byte what the renderer wrote (a hand edit, an added page or a dropped state fails).
+- `--states job`, `--states new-translation,result`, `--states settings,admin-sign-in,admin-overview`: every job state of the application (read from its `STATE_LABEL`) has a page, the new translation form has the source field before the target field and no limit outside an error message, a finished job shows the language used and where it came from and the improved count, and what is specified and not built is listed with its ticket and is not drawn.
+- `--messages`: every code of the generated `docs/design/messages.json` is shown on the errors page with its message, its next step and its code; no page shows a code the catalogue lacks; no message is generic, no next step is missing, no two codes share both. It reads the catalogue as it is now, so a code added or removed by any ticket turns it red until the pages are rendered again.
+- `--product`: the pages were rendered from the files of `apps/web` as they are now (a hash), the routes of `apps/web/app` and the screens of the inventory are the same set, every sentence in the source of a screen (JSX text and string literals) is on a page of that screen, and every code a state shows is in the catalogue or is the application's own.
+- `--tokens`: no raw colour value outside a declaration of a token variable, and Ukrainian sample text on every page that shows document content.
 
-`node docs/design/prototype/check.mjs --all` runs all of them. `node docs/design/prototype/build.mjs` rewrites the pages, `screens.json`, `tokens.css` and the table below from the definitions in `build.mjs`; `--check` only reports what would change. The suite of the check is `docs/design/prototype/check.spec.mjs`, run by `pnpm test:tools`.
-
-## Messages
-
-`messages.json` is generated by `tools/gen/messages.mjs` from the message fragments next to the error catalogues and is not edited by hand. `prototype/messages.snapshot.json` is a copy of it taken when the prototype was written, and `prototype/messages.html` shows every entry of that copy. The ticket also asked for a hand-written `messages.draft.json` for codes whose domain ticket had not landed; every code now has a fragment, so there is no draft file.
+The consequence is that a change to `apps/web` turns `--product` red until the pages are rendered again and the diff of the pages is read. That is the point; it is also a gate on later tickets, which the ticket text (A4) wanted to avoid. `docs/decisions/DT-004.md` says why the delivery keeps the gate.
 
 ## Inventory
 
@@ -30,49 +33,140 @@ The prototype is a description of the product, and `prototype/check.mjs` fails w
 | sign-in (`/en/sign-in`) | default | Empty form with a link to Register. | [sign-in--default.html](prototype/sign-in--default.html) | DT-041 |
 | sign-in (`/en/sign-in`) | incomplete | The form was sent with a field empty: a warning and a message under each field. | [sign-in--incomplete.html](prototype/sign-in--incomplete.html) | DT-041 |
 | sign-in (`/en/sign-in`) | signing-in | The request is in flight: the button is busy. | [sign-in--signing-in.html](prototype/sign-in--signing-in.html) | DT-041 |
-| sign-in (`/en/sign-in`) | refused | The service refused the email and password, with the catalogue message and next step. | [sign-in--refused.html](prototype/sign-in--refused.html) | DT-041 |
-| sign-in (`/en/sign-in`) | rate-limited | Too many attempts: the message, the next step and the wait. | [sign-in--rate-limited.html](prototype/sign-in--rate-limited.html) | DT-041 |
+| sign-in (`/en/sign-in`) | refused | The service refused the email and password. | [sign-in--refused.html](prototype/sign-in--refused.html) | DT-041 |
+| sign-in (`/en/sign-in`) | blocked | The account is blocked: the message and next step where the request failed. | [sign-in--blocked.html](prototype/sign-in--blocked.html) | DT-041 |
+| sign-in (`/en/sign-in`) | rate-limited | Too many attempts: the message, the next step and the wait the service asked for. | [sign-in--rate-limited.html](prototype/sign-in--rate-limited.html) | DT-041 |
 | sign-in (`/en/sign-in`) | connection-lost | The request got no answer: a warning, not an error. | [sign-in--connection-lost.html](prototype/sign-in--connection-lost.html) | DT-041 |
+| sign-in (`/en/sign-in`) | refused-admin_role_required | Signing in was refused with admin_role_required. | [sign-in--refused-admin_role_required.html](prototype/sign-in--refused-admin_role_required.html) | DT-041 |
+| sign-in (`/en/sign-in`) | refused-email_taken | Signing in was refused with email_taken. | [sign-in--refused-email_taken.html](prototype/sign-in--refused-email_taken.html) | DT-041 |
+| sign-in (`/en/sign-in`) | refused-invalid_input | Signing in was refused with invalid_input. | [sign-in--refused-invalid_input.html](prototype/sign-in--refused-invalid_input.html) | DT-041 |
+| sign-in (`/en/sign-in`) | refused-origin_not_allowed | Signing in was refused with origin_not_allowed. | [sign-in--refused-origin_not_allowed.html](prototype/sign-in--refused-origin_not_allowed.html) | DT-041 |
+| sign-in (`/en/sign-in`) | refused-unauthenticated | Signing in was refused with unauthenticated. | [sign-in--refused-unauthenticated.html](prototype/sign-in--refused-unauthenticated.html) | DT-041 |
 | register (`/en/register`) | default | Empty form with a link to Sign in. | [register--default.html](prototype/register--default.html) | DT-041 |
 | register (`/en/register`) | incomplete | A field left empty. | [register--incomplete.html](prototype/register--incomplete.html) | DT-041 |
 | register (`/en/register`) | registering | The request is in flight. | [register--registering.html](prototype/register--registering.html) | DT-041 |
 | register (`/en/register`) | email-taken | The email is already registered. | [register--email-taken.html](prototype/register--email-taken.html) | DT-041 |
+| register (`/en/register`) | form-only | The credentials form of the register page on its own. | [register--form-only.html](prototype/register--form-only.html) | DT-041 |
 | translate (`/en`) | checking-session | The session is being checked; nothing else is shown. | [translate--checking-session.html](prototype/translate--checking-session.html) | DT-041 |
 | translate (`/en`) | session-unreachable | The session check failed: the failure and a Try again button. | [translate--session-unreachable.html](prototype/translate--session-unreachable.html) | DT-041 |
 | translate (`/en`) | empty | The form with nothing chosen. The source language field is on the left, the target language on the right. | [translate--empty.html](prototype/translate--empty.html) | DT-041 |
 | translate (`/en`) | ready | A file and both languages are chosen. | [translate--ready.html](prototype/translate--ready.html) | DT-041 |
 | translate (`/en`) | incomplete | Translate was pressed with fields missing: a warning and a message under each empty field. | [translate--incomplete.html](prototype/translate--incomplete.html) | DT-041 |
+| translate (`/en`) | incomplete-languages | Translate was pressed with a file and no languages: the warning asks to fix the fields marked below. | [translate--incomplete-languages.html](prototype/translate--incomplete-languages.html) | DT-041 |
 | translate (`/en`) | uploading | The request is in flight: every field is locked and the button is busy. | [translate--uploading.html](prototype/translate--uploading.html) | DT-041 |
 | translate (`/en`) | pdf-corrupt | The upload was refused: the PDF is damaged. | [translate--pdf-corrupt.html](prototype/translate--pdf-corrupt.html) | DT-041 |
 | translate (`/en`) | storage-full | The upload was refused: the service has no space to store the file. | [translate--storage-full.html](prototype/translate--storage-full.html) | DT-041 |
 | translate (`/en`) | file-too-large | The upload was refused: the file is larger than the service accepts. This is where a limit appears, inside its message. | [translate--file-too-large.html](prototype/translate--file-too-large.html) | DT-041 |
-| translate (`/en`) | rate-limited | Too many requests: the message and the wait. | [translate--rate-limited.html](prototype/translate--rate-limited.html) | DT-041 |
-| translate (`/en`) | unexpected-error | A step failed with something that is not an answer of the service: a generic alert with the reason and a reload. | [translate--unexpected-error.html](prototype/translate--unexpected-error.html) | DT-041 |
+| translate (`/en`) | plan-pages-limit | The upload was refused: the PDF has more pages than the plan allows. | [translate--plan-pages-limit.html](prototype/translate--plan-pages-limit.html) | DT-041 |
+| translate (`/en`) | at-once-limit | The upload was refused: as many translations in progress as the plan allows. | [translate--at-once-limit.html](prototype/translate--at-once-limit.html) | DT-041 |
+| translate (`/en`) | rate-limited | Too many requests: the message and the wait the service asked for. | [translate--rate-limited.html](prototype/translate--rate-limited.html) | DT-041 |
+| translate (`/en`) | upload-too-large | The web server refused the body before the API did: read by its status as upload_too_large. | [translate--upload-too-large.html](prototype/translate--upload-too-large.html) | DT-041 |
+| translate (`/en`) | unreadable-response | The service answered with something that is not JSON. | [translate--unreadable-response.html](prototype/translate--unreadable-response.html) | DT-041 |
+| translate (`/en`) | unknown-status | An answer with no code of its own, read by its status. | [translate--unknown-status.html](prototype/translate--unknown-status.html) | DT-041 |
+| translate (`/en`) | unknown-code-no-text | A refusal with a code the catalogue does not know and no text of its own: the status and the generic next step. | [translate--unknown-code-no-text.html](prototype/translate--unknown-code-no-text.html) | DT-041 |
 | translate (`/en`) | session-expired | The session ended while the form was open: the refusal and a link to sign in again. | [translate--session-expired.html](prototype/translate--session-expired.html) | DT-041 |
-| translate (`/en`) | recent-jobs | The list of translations this browser started, shown under the form. | [translate--recent-jobs.html](prototype/translate--recent-jobs.html) | DT-041 |
+| translate (`/en`) | recent-jobs | The list of translations this browser started, shown under the form with the state of each. | [translate--recent-jobs.html](prototype/translate--recent-jobs.html) | DT-041 |
+| translate (`/en`) | sign-out-failed | Signing out failed for a reason that is not the session: the button says so and the person stays signed in. | [translate--sign-out-failed.html](prototype/translate--sign-out-failed.html) | DT-041 |
+| translate (`/en`) | refused-binary_in_text | The upload was refused with binary_in_text. | [translate--refused-binary_in_text.html](prototype/translate--refused-binary_in_text.html) | DT-041 |
+| translate (`/en`) | refused-empty_file | The upload was refused with empty_file. | [translate--refused-empty_file.html](prototype/translate--refused-empty_file.html) | DT-041 |
+| translate (`/en`) | refused-idempotency_conflict | The upload was refused with idempotency_conflict. | [translate--refused-idempotency_conflict.html](prototype/translate--refused-idempotency_conflict.html) | DT-041 |
+| translate (`/en`) | refused-idempotency_key_in_use | The upload was refused with idempotency_key_in_use. | [translate--refused-idempotency_key_in_use.html](prototype/translate--refused-idempotency_key_in_use.html) | DT-041 |
+| translate (`/en`) | refused-idempotency_key_invalid | The upload was refused with idempotency_key_invalid. | [translate--refused-idempotency_key_invalid.html](prototype/translate--refused-idempotency_key_invalid.html) | DT-041 |
+| translate (`/en`) | refused-idempotency_key_required | The upload was refused with idempotency_key_required. | [translate--refused-idempotency_key_required.html](prototype/translate--refused-idempotency_key_required.html) | DT-041 |
+| translate (`/en`) | refused-idempotency_key_reused | The upload was refused with idempotency_key_reused. | [translate--refused-idempotency_key_reused.html](prototype/translate--refused-idempotency_key_reused.html) | DT-041 |
+| translate (`/en`) | refused-input_too_large | The upload was refused with input_too_large. | [translate--refused-input_too_large.html](prototype/translate--refused-input_too_large.html) | DT-041 |
+| translate (`/en`) | refused-intake_unavailable | The upload was refused with intake_unavailable. | [translate--refused-intake_unavailable.html](prototype/translate--refused-intake_unavailable.html) | DT-041 |
+| translate (`/en`) | refused-internal_error | The upload was refused with internal_error. | [translate--refused-internal_error.html](prototype/translate--refused-internal_error.html) | DT-041 |
+| translate (`/en`) | refused-invalid_format_document | The upload was refused with invalid_format_document. | [translate--refused-invalid_format_document.html](prototype/translate--refused-invalid_format_document.html) | DT-041 |
+| translate (`/en`) | refused-invalid_intake_request | The upload was refused with invalid_intake_request. | [translate--refused-invalid_intake_request.html](prototype/translate--refused-invalid_intake_request.html) | DT-041 |
+| translate (`/en`) | refused-invalid_storage_key | The upload was refused with invalid_storage_key. | [translate--refused-invalid_storage_key.html](prototype/translate--refused-invalid_storage_key.html) | DT-041 |
+| translate (`/en`) | refused-invalid_utf8 | The upload was refused with invalid_utf8. | [translate--refused-invalid_utf8.html](prototype/translate--refused-invalid_utf8.html) | DT-041 |
+| translate (`/en`) | refused-job_failed | The upload was refused with job_failed. | [translate--refused-job_failed.html](prototype/translate--refused-job_failed.html) | DT-041 |
+| translate (`/en`) | refused-job_not_found | The upload was refused with job_not_found. | [translate--refused-job_not_found.html](prototype/translate--refused-job_not_found.html) | DT-041 |
+| translate (`/en`) | refused-nesting_too_deep | The upload was refused with nesting_too_deep. | [translate--refused-nesting_too_deep.html](prototype/translate--refused-nesting_too_deep.html) | DT-041 |
+| translate (`/en`) | refused-output_not_ready | The upload was refused with output_not_ready. | [translate--refused-output_not_ready.html](prototype/translate--refused-output_not_ready.html) | DT-041 |
+| translate (`/en`) | refused-parse_timeout | The upload was refused with parse_timeout. | [translate--refused-parse_timeout.html](prototype/translate--refused-parse_timeout.html) | DT-041 |
+| translate (`/en`) | refused-pdf_encrypted | The upload was refused with pdf_encrypted. | [translate--refused-pdf_encrypted.html](prototype/translate--refused-pdf_encrypted.html) | DT-041 |
+| translate (`/en`) | refused-pdf_engine_failed | The upload was refused with pdf_engine_failed. | [translate--refused-pdf_engine_failed.html](prototype/translate--refused-pdf_engine_failed.html) | DT-041 |
+| translate (`/en`) | refused-pdf_engine_timeout | The upload was refused with pdf_engine_timeout. | [translate--refused-pdf_engine_timeout.html](prototype/translate--refused-pdf_engine_timeout.html) | DT-041 |
+| translate (`/en`) | refused-pdf_engine_unavailable | The upload was refused with pdf_engine_unavailable. | [translate--refused-pdf_engine_unavailable.html](prototype/translate--refused-pdf_engine_unavailable.html) | DT-041 |
+| translate (`/en`) | refused-pdf_output_invalid | The upload was refused with pdf_output_invalid. | [translate--refused-pdf_output_invalid.html](prototype/translate--refused-pdf_output_invalid.html) | DT-041 |
+| translate (`/en`) | refused-pdf_scanned | The upload was refused with pdf_scanned. | [translate--refused-pdf_scanned.html](prototype/translate--refused-pdf_scanned.html) | DT-041 |
+| translate (`/en`) | refused-pdf_size_limit | The upload was refused with pdf_size_limit. | [translate--refused-pdf_size_limit.html](prototype/translate--refused-pdf_size_limit.html) | DT-041 |
+| translate (`/en`) | refused-pdf_too_many_pages | The upload was refused with pdf_too_many_pages. | [translate--refused-pdf_too_many_pages.html](prototype/translate--refused-pdf_too_many_pages.html) | DT-041 |
+| translate (`/en`) | refused-protected_content_changed | The upload was refused with protected_content_changed. | [translate--refused-protected_content_changed.html](prototype/translate--refused-protected_content_changed.html) | DT-041 |
+| translate (`/en`) | refused-same_language | The upload was refused with same_language. | [translate--refused-same_language.html](prototype/translate--refused-same_language.html) | DT-041 |
+| translate (`/en`) | refused-source_language_required | The upload was refused with source_language_required. | [translate--refused-source_language_required.html](prototype/translate--refused-source_language_required.html) | DT-041 |
+| translate (`/en`) | refused-storage_not_found | The upload was refused with storage_not_found. | [translate--refused-storage_not_found.html](prototype/translate--refused-storage_not_found.html) | DT-041 |
+| translate (`/en`) | refused-storage_write_failed | The upload was refused with storage_write_failed. | [translate--refused-storage_write_failed.html](prototype/translate--refused-storage_write_failed.html) | DT-041 |
+| translate (`/en`) | refused-text_size_limit | The upload was refused with text_size_limit. | [translate--refused-text_size_limit.html](prototype/translate--refused-text_size_limit.html) | DT-041 |
+| translate (`/en`) | refused-unsupported_language | The upload was refused with unsupported_language. | [translate--refused-unsupported_language.html](prototype/translate--refused-unsupported_language.html) | DT-041 |
+| translate (`/en`) | refused-unsupported_rendition | The upload was refused with unsupported_rendition. | [translate--refused-unsupported_rendition.html](prototype/translate--refused-unsupported_rendition.html) | DT-041 |
+| translate (`/en`) | refused-unsupported_type | The upload was refused with unsupported_type. | [translate--refused-unsupported_type.html](prototype/translate--refused-unsupported_type.html) | DT-041 |
+| translate (`/en`) | refused-upload_missing | The upload was refused with upload_missing. | [translate--refused-upload_missing.html](prototype/translate--refused-upload_missing.html) | DT-041 |
+| translate (`/en`) | refused-upload_too_large | The upload was refused with upload_too_large. | [translate--refused-upload_too_large.html](prototype/translate--refused-upload_too_large.html) | DT-041 |
 | job (`/en/jobs/{id}`) | loading | No answer yet. | [job--loading.html](prototype/job--loading.html) | DT-041 |
-| job (`/en/jobs/{id}`) | received | The service has the job and has not started on it: the state is called Received. | [job--received.html](prototype/job--received.html) | DT-041 |
-| job (`/en/jobs/{id}`) | checking | The file is being checked: the state is called Checking the file. | [job--checking.html](prototype/job--checking.html) | DT-041 |
+| job (`/en/jobs/{id}`) | received | The service has the job and has not started on it. | [job--received.html](prototype/job--received.html) | DT-041 |
+| job (`/en/jobs/{id}`) | checking | The file is being checked. | [job--checking.html](prototype/job--checking.html) | DT-041 |
 | job (`/en/jobs/{id}`) | queued | Waiting for a free worker. | [job--queued.html](prototype/job--queued.html) | DT-041 |
 | job (`/en/jobs/{id}`) | running-percent | Translating, with the percent and the parts done. | [job--running-percent.html](prototype/job--running-percent.html) | DT-041 |
 | job (`/en/jobs/{id}`) | running-unknown-total | Translating while the total is not final: no percent, the parts done are counted without "of". | [job--running-unknown-total.html](prototype/job--running-unknown-total.html) | DT-041 |
 | job (`/en/jobs/{id}`) | running-slow | After 45 seconds on screen the page says the job keeps running on the server. | [job--running-slow.html](prototype/job--running-slow.html) | DT-041 |
-| job (`/en/jobs/{id}`) | reconnecting | The connection to the service was lost while the job runs: a warning; the page tries again by itself. | [job--reconnecting.html](prototype/job--reconnecting.html) | DT-041 |
-| job (`/en/jobs/{id}`) | service-trouble | The service answered with an error while the job runs: its message and next step, and the page tries again by itself. | [job--service-trouble.html](prototype/job--service-trouble.html) | DT-041 |
-| job (`/en/jobs/{id}`) | succeeded | Finished with nothing left in the source language: the download and the table of the language and the improved count. | [job--succeeded.html](prototype/job--succeeded.html) | DT-041 |
+| job (`/en/jobs/{id}`) | reconnecting | The connection to the service was lost while the job runs: a warning above the last status; the page tries again by itself. | [job--reconnecting.html](prototype/job--reconnecting.html) | DT-041 |
+| job (`/en/jobs/{id}`) | service-trouble | The service answered with an error before any status: its message and next step, and the page tries again by itself. | [job--service-trouble.html](prototype/job--service-trouble.html) | DT-041 |
+| job (`/en/jobs/{id}`) | succeeded | Finished: the download and the table of the language and the improved count. | [job--succeeded.html](prototype/job--succeeded.html) | DT-041 |
 | job (`/en/jobs/{id}`) | succeeded-detected | Finished; the source language was detected, not chosen. | [job--succeeded-detected.html](prototype/job--succeeded-detected.html) | DT-041 |
-| job (`/en/jobs/{id}`) | succeeded-kept | Finished, but some parts stayed in the source language: a warning, the parts quoted from the document, and how many more are not listed. | [job--succeeded-kept.html](prototype/job--succeeded-kept.html) | DT-041 |
+| job (`/en/jobs/{id}`) | succeeded-origin-unknown | Finished; the service did not say where the language came from. | [job--succeeded-origin-unknown.html](prototype/job--succeeded-origin-unknown.html) | DT-041 |
+| job (`/en/jobs/{id}`) | succeeded-language-unknown | Finished; the service did not report the language. | [job--succeeded-language-unknown.html](prototype/job--succeeded-language-unknown.html) | DT-041 |
+| job (`/en/jobs/{id}`) | succeeded-kept | Finished, but some parts stayed in the source language: a warning, the parts quoted from the document (long ones cut and marked), and how many more are not listed. | [job--succeeded-kept.html](prototype/job--succeeded-kept.html) | DT-041 |
 | job (`/en/jobs/{id}`) | succeeded-low-confidence | Finished with a high share of parts left in the source language: the stronger low-confidence warning. | [job--succeeded-low-confidence.html](prototype/job--succeeded-low-confidence.html) | DT-041 |
+| job (`/en/jobs/{id}`) | succeeded-low-confidence-only | Finished and flagged as low confidence with no part counted as kept. | [job--succeeded-low-confidence-only.html](prototype/job--succeeded-low-confidence-only.html) | DT-041 |
 | job (`/en/jobs/{id}`) | nothing-translated | Every part stayed in the source language: the page does not present the file as a translation. | [job--nothing-translated.html](prototype/job--nothing-translated.html) | DT-041 |
+| job (`/en/jobs/{id}`) | download-loading | The download was pressed and the file is on its way: the button is busy. | [job--download-loading.html](prototype/job--download-loading.html) | DT-041 |
 | job (`/en/jobs/{id}`) | download-failed | The download was refused: the failure is shown above the button. | [job--download-failed.html](prototype/job--download-failed.html) | DT-041 |
-| job (`/en/jobs/{id}`) | failed | The job failed with a code: the catalogue message and next step, the code, and a link to start again. | [job--failed.html](prototype/job--failed.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed | The job failed with a code: the catalogue message and next step, the code, how many parts failed, and a link to start again. | [job--failed.html](prototype/job--failed.html) | DT-041 |
 | job (`/en/jobs/{id}`) | failed-pdf-scanned | A PDF job failed because the file is a scan. | [job--failed-pdf-scanned.html](prototype/job--failed-pdf-scanned.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-unknown-code | The job failed with a code the catalogue does not know: the generic message names the code. | [job--failed-unknown-code.html](prototype/job--failed-unknown-code.html) | DT-041 |
 | job (`/en/jobs/{id}`) | failed-no-reason | The job failed and the service gave no code. | [job--failed-no-reason.html](prototype/job--failed-no-reason.html) | DT-041 |
 | job (`/en/jobs/{id}`) | cancelled | The job was cancelled. | [job--cancelled.html](prototype/job--cancelled.html) | DT-041 |
 | job (`/en/jobs/{id}`) | not-found | The job is not on this account (or is gone): the refusal and a link to start a new translation. | [job--not-found.html](prototype/job--not-found.html) | DT-041 |
-| job (`/en/jobs/{id}`) | session-expired | The session ended: the refusal and a Sign in link that returns to this job. | [job--session-expired.html](prototype/job--session-expired.html) | DT-041 |
-| route-error (`error boundary of the locale segment`) | default | The page chrome stays around the fallback. | [route-error--default.html](prototype/route-error--default.html) | DT-041 |
-| global-error (`error boundary of the root layout`) | default | Shown instead of the whole document. | [global-error--default.html](prototype/global-error--default.html) | DT-041 |
+| job (`/en/jobs/{id}`) | session-expired | The session ended while the job was open: the refusal and a Sign in link that returns to this job. | [job--session-expired.html](prototype/job--session-expired.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-aborted | The job failed with aborted. | [job--failed-aborted.html](prototype/job--failed-aborted.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-delivery_limit | The job failed with delivery_limit. | [job--failed-delivery_limit.html](prototype/job--failed-delivery_limit.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-document_breaks_engine | The job failed with document_breaks_engine. | [job--failed-document_breaks_engine.html](prototype/job--failed-document_breaks_engine.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-empty_document | The job failed with empty_document. | [job--failed-empty_document.html](prototype/job--failed-empty_document.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-engine_bad_output | The job failed with engine_bad_output. | [job--failed-engine_bad_output.html](prototype/job--failed-engine_bad_output.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-engine_invalid_request | The job failed with engine_invalid_request. | [job--failed-engine_invalid_request.html](prototype/job--failed-engine_invalid_request.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-engine_timeout | The job failed with engine_timeout. | [job--failed-engine_timeout.html](prototype/job--failed-engine_timeout.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-engine_unavailable | The job failed with engine_unavailable. | [job--failed-engine_unavailable.html](prototype/job--failed-engine_unavailable.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-handler_deadline_exceeded | The job failed with handler_deadline_exceeded. | [job--failed-handler_deadline_exceeded.html](prototype/job--failed-handler_deadline_exceeded.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-handler_failed | The job failed with handler_failed. | [job--failed-handler_failed.html](prototype/job--failed-handler_failed.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-invalid_config | The job failed with invalid_config. | [job--failed-invalid_config.html](prototype/job--failed-invalid_config.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-job_deadline_exceeded | The job failed with job_deadline_exceeded. | [job--failed-job_deadline_exceeded.html](prototype/job--failed-job_deadline_exceeded.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_corrupt | The job failed with pdf_corrupt. | [job--failed-pdf_corrupt.html](prototype/job--failed-pdf_corrupt.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_encrypted | The job failed with pdf_encrypted. | [job--failed-pdf_encrypted.html](prototype/job--failed-pdf_encrypted.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_engine_failed | The job failed with pdf_engine_failed. | [job--failed-pdf_engine_failed.html](prototype/job--failed-pdf_engine_failed.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_engine_timeout | The job failed with pdf_engine_timeout. | [job--failed-pdf_engine_timeout.html](prototype/job--failed-pdf_engine_timeout.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_engine_unavailable | The job failed with pdf_engine_unavailable. | [job--failed-pdf_engine_unavailable.html](prototype/job--failed-pdf_engine_unavailable.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_output_invalid | The job failed with pdf_output_invalid. | [job--failed-pdf_output_invalid.html](prototype/job--failed-pdf_output_invalid.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-pdf_too_many_pages | The job failed with pdf_too_many_pages. | [job--failed-pdf_too_many_pages.html](prototype/job--failed-pdf_too_many_pages.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_aborted | The job failed with provider_aborted. | [job--failed-provider_aborted.html](prototype/job--failed-provider_aborted.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_invalid_request | The job failed with provider_invalid_request. | [job--failed-provider_invalid_request.html](prototype/job--failed-provider_invalid_request.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_not_configured | The job failed with provider_not_configured. | [job--failed-provider_not_configured.html](prototype/job--failed-provider_not_configured.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_quota | The job failed with provider_quota. | [job--failed-provider_quota.html](prototype/job--failed-provider_quota.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_refused | The job failed with provider_refused. | [job--failed-provider_refused.html](prototype/job--failed-provider_refused.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_timeout | The job failed with provider_timeout. | [job--failed-provider_timeout.html](prototype/job--failed-provider_timeout.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-provider_unavailable | The job failed with provider_unavailable. | [job--failed-provider_unavailable.html](prototype/job--failed-provider_unavailable.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-stage_not_allowed | The job failed with stage_not_allowed. | [job--failed-stage_not_allowed.html](prototype/job--failed-stage_not_allowed.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-translation_output_failed | The job failed with translation_output_failed. | [job--failed-translation_output_failed.html](prototype/job--failed-translation_output_failed.html) | DT-041 |
+| job (`/en/jobs/{id}`) | failed-unsupported_language_pair | The job failed with unsupported_language_pair. | [job--failed-unsupported_language_pair.html](prototype/job--failed-unsupported_language_pair.html) | DT-041 |
+| route-error (`error boundary of the locale segment`) | default | A render or data error inside a page: the message of the error and a retry; the page chrome stays. | [route-error--default.html](prototype/route-error--default.html) | DT-041 |
+| global-error (`error boundary of the root layout`) | default | An error in the root layout: the message of the error and a retry, shown instead of the whole document. | [global-error--default.html](prototype/global-error--default.html) | DT-041 |
+| failure-alert (`component shown inside the screens above`) | unexpected | Something that is not an answer of the service stopped a step: the reason and a reload. | [failure-alert--unexpected.html](prototype/failure-alert--unexpected.html) | DT-041 |
+| failure-alert (`component shown inside the screens above`) | thrown-without-message | Something that is not an Error stopped a step: the generic sentence. | [failure-alert--thrown-without-message.html](prototype/failure-alert--thrown-without-message.html) | DT-041 |
+| failure-alert (`component shown inside the screens above`) | wait-and-detail | A refusal that names a wait and a detail. | [failure-alert--wait-and-detail.html](prototype/failure-alert--wait-and-detail.html) | DT-041 |
+| failure-alert (`component shown inside the screens above`) | connection | A request that got no answer: a warning. | [failure-alert--connection.html](prototype/failure-alert--connection.html) | DT-041 |
+| errors (`the message of each code of docs/design/messages.json as the application shows it`) | all-codes | Each code of docs/design/messages.json as a failure alert, built the way the application builds it from a refusal: the catalogue message, the next step and the code. | [errors--all-codes.html](prototype/errors--all-codes.html) | DT-041 |
 | download (`GET /jobs/{id}/output`) | - | The translated file. The Download button of the job screen calls it and saves the file. | none: API only | api-only |
 
 Specified and not built, so not drawn:
@@ -80,12 +174,18 @@ Specified and not built, so not drawn:
 | Item | What it is | Ticket |
 | --- | --- | --- |
 | youtube-link | A choice between a file and a YouTube link on the new translation screen. | DT-041 |
-| optional-source-language | The source language as an optional field, detected when left empty. The form requires it, and the API answers source_language_required. | DT-041 |
-| improvement-stage | The improvement stage on the job screen with flagged blocks handled, and each improved block with the engine's translation, the improved translation and the reason. The job screen shows only the count of improved parts. | DT-041 |
+| optional-source-language | The source language as an optional field, detected when left empty. The form requires it and the API answers source_language_required. | DT-041 |
+| improvement-stage | The improvement stage on the job screen with the flagged blocks handled. | DT-041 |
+| improved-blocks | The result lists each improved block with the engine's translation, the improved translation and the reason. The job screen shows only the count of improved parts. | DT-041 |
 | upgrade-button | The upgrade button marked as not available yet, on the new translation screen and on Settings. | DT-079 |
 | settings | The Settings screen with the plan name and its four limits. | DT-079 |
-| admin-sign-in | The administrator application: sign-in with the states signed out, wrong password and role refused. | DT-087 |
-| admin-overview | The administrator overview: service health, accounts summary, five menu entries that do not navigate. | DT-087 |
-| suspended-account | A page for a suspended account. The API answers account_blocked and the web application shows it where the request failed, as a message. | DT-041 |
+| admin-sign-in | The administrator application: sign-in with the states signed out, wrong password and role refused. | DT-077 |
+| admin-overview | The administrator overview: service health, accounts summary, five menu entries that do not navigate. | DT-077 |
+| suspended-account | A page for a blocked account. The API answers account_blocked and the web application shows it as a message where the request failed. | DT-053 |
+| history | The history of translations. | DT-048 |
+| access-tokens | The access tokens screen. | DT-048 |
+| glossary | The glossary screen and the glossary choice on the form. | DT-097 |
+| chat | The chat panel. | DT-082 |
+| purchase | The purchase page the upgrade button leads to. | DT-085 |
 
 <!-- inventory:end -->

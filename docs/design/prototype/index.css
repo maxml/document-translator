@@ -1,0 +1,10 @@
+/* The index of the prototype. Styled only with the token variables that app.css defines. */
+@import url('app.css');
+html { font-family: var(--font-body); font-size: var(--text-body); color: var(--color-fg); background-color: var(--color-page); }
+body { margin: 0; }
+main { max-width: var(--size-content-max); margin: 0 auto; padding: var(--space-8); }
+h1 { font-family: var(--font-display); font-size: var(--text-h2); font-weight: var(--font-weight-medium); }
+h2 { font-family: var(--font-display); font-size: var(--text-body); font-weight: var(--font-weight-semibold); margin-top: var(--space-8); }
+a { color: var(--color-fg); }
+small { color: var(--color-fg-muted); font-size: var(--text-label); }
+ul { padding-left: var(--space-6); }

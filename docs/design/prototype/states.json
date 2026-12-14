@@ -1,0 +1,1409 @@
+{
+  "_note": "Written by apps/web/src/test/prototype/pages.test.tsx. Do not edit by hand.",
+  "source_hash": "ffff200d6cd67745",
+  "css_sha": "3e6bc6d9c034200e",
+  "states": [
+    {
+      "screen": "sign-in",
+      "id": "default",
+      "data": "Empty form with a link to Register.",
+      "page": "sign-in--default.html",
+      "codes": [],
+      "sha": "44957225982e9f47"
+    },
+    {
+      "screen": "sign-in",
+      "id": "incomplete",
+      "data": "The form was sent with a field empty: a warning and a message under each field.",
+      "page": "sign-in--incomplete.html",
+      "codes": [
+        "form_incomplete"
+      ],
+      "sha": "bef29ea28ef805a7"
+    },
+    {
+      "screen": "sign-in",
+      "id": "signing-in",
+      "data": "The request is in flight: the button is busy.",
+      "page": "sign-in--signing-in.html",
+      "codes": [],
+      "sha": "6e54df6b9da58459"
+    },
+    {
+      "screen": "sign-in",
+      "id": "refused",
+      "data": "The service refused the email and password.",
+      "page": "sign-in--refused.html",
+      "codes": [
+        "invalid_credentials"
+      ],
+      "sha": "90bfb5b5c03b841c"
+    },
+    {
+      "screen": "sign-in",
+      "id": "blocked",
+      "data": "The account is blocked: the message and next step where the request failed.",
+      "page": "sign-in--blocked.html",
+      "codes": [
+        "account_blocked"
+      ],
+      "sha": "4001d20f1c2855fe"
+    },
+    {
+      "screen": "sign-in",
+      "id": "rate-limited",
+      "data": "Too many attempts: the message, the next step and the wait the service asked for.",
+      "page": "sign-in--rate-limited.html",
+      "codes": [
+        "rate_limited"
+      ],
+      "sha": "c257037126916210"
+    },
+    {
+      "screen": "sign-in",
+      "id": "connection-lost",
+      "data": "The request got no answer: a warning, not an error.",
+      "page": "sign-in--connection-lost.html",
+      "codes": [
+        "connection_lost"
+      ],
+      "sha": "9ac2e3da2bf1697b"
+    },
+    {
+      "screen": "register",
+      "id": "default",
+      "data": "Empty form with a link to Sign in.",
+      "page": "register--default.html",
+      "codes": [],
+      "sha": "cc3e1dc4572cf3e0"
+    },
+    {
+      "screen": "register",
+      "id": "incomplete",
+      "data": "A field left empty.",
+      "page": "register--incomplete.html",
+      "codes": [
+        "form_incomplete"
+      ],
+      "sha": "7deb8c296893a9cc"
+    },
+    {
+      "screen": "register",
+      "id": "registering",
+      "data": "The request is in flight.",
+      "page": "register--registering.html",
+      "codes": [],
+      "sha": "edf4f27441763fca"
+    },
+    {
+      "screen": "register",
+      "id": "email-taken",
+      "data": "The email is already registered.",
+      "page": "register--email-taken.html",
+      "codes": [
+        "email_taken"
+      ],
+      "sha": "1668ce3a7affb07c"
+    },
+    {
+      "screen": "register",
+      "id": "form-only",
+      "data": "The credentials form of the register page on its own.",
+      "page": "register--form-only.html",
+      "codes": [],
+      "sha": "04b9c652ef489e6b"
+    },
+    {
+      "screen": "translate",
+      "id": "checking-session",
+      "data": "The session is being checked; nothing else is shown.",
+      "page": "translate--checking-session.html",
+      "codes": [],
+      "sha": "8f69078775c88008"
+    },
+    {
+      "screen": "translate",
+      "id": "session-unreachable",
+      "data": "The session check failed: the failure and a Try again button.",
+      "page": "translate--session-unreachable.html",
+      "codes": [
+        "intake_unavailable"
+      ],
+      "sha": "78476020a6775995"
+    },
+    {
+      "screen": "translate",
+      "id": "empty",
+      "data": "The form with nothing chosen. The source language field is on the left, the target language on the right.",
+      "page": "translate--empty.html",
+      "codes": [],
+      "sha": "edc739d1f6186774"
+    },
+    {
+      "screen": "translate",
+      "id": "ready",
+      "data": "A file and both languages are chosen.",
+      "page": "translate--ready.html",
+      "codes": [],
+      "sha": "824c6ea4d1aa623a"
+    },
+    {
+      "screen": "translate",
+      "id": "incomplete",
+      "data": "Translate was pressed with fields missing: a warning and a message under each empty field.",
+      "page": "translate--incomplete.html",
+      "codes": [
+        "form_incomplete"
+      ],
+      "sha": "c006c41ade8acbb7"
+    },
+    {
+      "screen": "translate",
+      "id": "incomplete-languages",
+      "data": "Translate was pressed with a file and no languages: the warning asks to fix the fields marked below.",
+      "page": "translate--incomplete-languages.html",
+      "codes": [
+        "form_incomplete"
+      ],
+      "sha": "49066b3592cd5229"
+    },
+    {
+      "screen": "translate",
+      "id": "uploading",
+      "data": "The request is in flight: every field is locked and the button is busy.",
+      "page": "translate--uploading.html",
+      "codes": [],
+      "sha": "9d2edff2524838ca"
+    },
+    {
+      "screen": "translate",
+      "id": "pdf-corrupt",
+      "data": "The upload was refused: the PDF is damaged.",
+      "page": "translate--pdf-corrupt.html",
+      "codes": [
+        "pdf_corrupt"
+      ],
+      "sha": "9809e735dc39bcbd"
+    },
+    {
+      "screen": "translate",
+      "id": "storage-full",
+      "data": "The upload was refused: the service has no space to store the file.",
+      "page": "translate--storage-full.html",
+      "codes": [
+        "storage_full"
+      ],
+      "sha": "7678099e71ddd1b8"
+    },
+    {
+      "screen": "translate",
+      "id": "file-too-large",
+      "data": "The upload was refused: the file is larger than the service accepts. This is where a limit appears, inside its message.",
+      "page": "translate--file-too-large.html",
+      "codes": [
+        "file_too_large"
+      ],
+      "sha": "8e5fc34911b582fd"
+    },
+    {
+      "screen": "translate",
+      "id": "plan-pages-limit",
+      "data": "The upload was refused: the PDF has more pages than the plan allows.",
+      "page": "translate--plan-pages-limit.html",
+      "codes": [
+        "pdf_pages_limit"
+      ],
+      "sha": "5f66ff7ca0205512"
+    },
+    {
+      "screen": "translate",
+      "id": "at-once-limit",
+      "data": "The upload was refused: as many translations in progress as the plan allows.",
+      "page": "translate--at-once-limit.html",
+      "codes": [
+        "translations_at_once_limit"
+      ],
+      "sha": "9790d49376e3b3a8"
+    },
+    {
+      "screen": "translate",
+      "id": "rate-limited",
+      "data": "Too many requests: the message and the wait the service asked for.",
+      "page": "translate--rate-limited.html",
+      "codes": [
+        "rate_limited"
+      ],
+      "sha": "e35dece221b171e7"
+    },
+    {
+      "screen": "translate",
+      "id": "upload-too-large",
+      "data": "The web server refused the body before the API did: read by its status as upload_too_large.",
+      "page": "translate--upload-too-large.html",
+      "codes": [
+        "http_413"
+      ],
+      "sha": "f086cda7d55773b9"
+    },
+    {
+      "screen": "translate",
+      "id": "unreadable-response",
+      "data": "The service answered with something that is not JSON.",
+      "page": "translate--unreadable-response.html",
+      "codes": [
+        "unreadable_response"
+      ],
+      "sha": "09f6a1785e59b9f4"
+    },
+    {
+      "screen": "translate",
+      "id": "unknown-status",
+      "data": "An answer with no code of its own, read by its status.",
+      "page": "translate--unknown-status.html",
+      "codes": [
+        "http_418"
+      ],
+      "sha": "9a3be40eba91a4db"
+    },
+    {
+      "screen": "translate",
+      "id": "unknown-code-no-text",
+      "data": "A refusal with a code the catalogue does not know and no text of its own: the status and the generic next step.",
+      "page": "translate--unknown-code-no-text.html",
+      "codes": [
+        "weird_code"
+      ],
+      "sha": "2944474c0aabfde7"
+    },
+    {
+      "screen": "translate",
+      "id": "session-expired",
+      "data": "The session ended while the form was open: the refusal and a link to sign in again.",
+      "page": "translate--session-expired.html",
+      "codes": [
+        "unauthenticated"
+      ],
+      "sha": "98a62dbffab42762"
+    },
+    {
+      "screen": "translate",
+      "id": "recent-jobs",
+      "data": "The list of translations this browser started, shown under the form with the state of each.",
+      "page": "translate--recent-jobs.html",
+      "codes": [],
+      "sha": "1c3725694220d5ff"
+    },
+    {
+      "screen": "translate",
+      "id": "sign-out-failed",
+      "data": "Signing out failed for a reason that is not the session: the button says so and the person stays signed in.",
+      "page": "translate--sign-out-failed.html",
+      "codes": [],
+      "sha": "056a61225485a2d0"
+    },
+    {
+      "screen": "job",
+      "id": "loading",
+      "data": "No answer yet.",
+      "page": "job--loading.html",
+      "codes": [],
+      "sha": "9f676e55b9f15fac"
+    },
+    {
+      "screen": "job",
+      "id": "received",
+      "data": "The service has the job and has not started on it.",
+      "page": "job--received.html",
+      "codes": [],
+      "sha": "0ec353f81983c80c"
+    },
+    {
+      "screen": "job",
+      "id": "checking",
+      "data": "The file is being checked.",
+      "page": "job--checking.html",
+      "codes": [],
+      "sha": "cb7191af546bf0a1"
+    },
+    {
+      "screen": "job",
+      "id": "queued",
+      "data": "Waiting for a free worker.",
+      "page": "job--queued.html",
+      "codes": [],
+      "sha": "0bd5a8882ec78643"
+    },
+    {
+      "screen": "job",
+      "id": "running-percent",
+      "data": "Translating, with the percent and the parts done.",
+      "page": "job--running-percent.html",
+      "codes": [],
+      "sha": "c5bf96a61c3ffdf2"
+    },
+    {
+      "screen": "job",
+      "id": "running-unknown-total",
+      "data": "Translating while the total is not final: no percent, the parts done are counted without \"of\".",
+      "page": "job--running-unknown-total.html",
+      "codes": [],
+      "sha": "7046d8156699fe36"
+    },
+    {
+      "screen": "job",
+      "id": "running-slow",
+      "data": "After 45 seconds on screen the page says the job keeps running on the server.",
+      "page": "job--running-slow.html",
+      "codes": [],
+      "sha": "12e078e171da4f5f"
+    },
+    {
+      "screen": "job",
+      "id": "reconnecting",
+      "data": "The connection to the service was lost while the job runs: a warning above the last status; the page tries again by itself.",
+      "page": "job--reconnecting.html",
+      "codes": [
+        "connection_lost"
+      ],
+      "sha": "53e11db6661a2c73"
+    },
+    {
+      "screen": "job",
+      "id": "service-trouble",
+      "data": "The service answered with an error before any status: its message and next step, and the page tries again by itself.",
+      "page": "job--service-trouble.html",
+      "codes": [
+        "intake_unavailable"
+      ],
+      "sha": "be9b1dfab64f0975"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded",
+      "data": "Finished: the download and the table of the language and the improved count.",
+      "page": "job--succeeded.html",
+      "codes": [],
+      "sha": "292b375471f40407"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded-detected",
+      "data": "Finished; the source language was detected, not chosen.",
+      "page": "job--succeeded-detected.html",
+      "codes": [],
+      "sha": "b0450b6711d38a75"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded-origin-unknown",
+      "data": "Finished; the service did not say where the language came from.",
+      "page": "job--succeeded-origin-unknown.html",
+      "codes": [],
+      "sha": "e885b88159efa904"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded-language-unknown",
+      "data": "Finished; the service did not report the language.",
+      "page": "job--succeeded-language-unknown.html",
+      "codes": [],
+      "sha": "40c4a4a879fdf073"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded-kept",
+      "data": "Finished, but some parts stayed in the source language: a warning, the parts quoted from the document (long ones cut and marked), and how many more are not listed.",
+      "page": "job--succeeded-kept.html",
+      "codes": [],
+      "sha": "27fac328e7894dd6"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded-low-confidence",
+      "data": "Finished with a high share of parts left in the source language: the stronger low-confidence warning.",
+      "page": "job--succeeded-low-confidence.html",
+      "codes": [],
+      "sha": "cae139c954a5b491"
+    },
+    {
+      "screen": "job",
+      "id": "succeeded-low-confidence-only",
+      "data": "Finished and flagged as low confidence with no part counted as kept.",
+      "page": "job--succeeded-low-confidence-only.html",
+      "codes": [],
+      "sha": "52202e14edee59a7"
+    },
+    {
+      "screen": "job",
+      "id": "nothing-translated",
+      "data": "Every part stayed in the source language: the page does not present the file as a translation.",
+      "page": "job--nothing-translated.html",
+      "codes": [],
+      "sha": "2400b84761abb94d"
+    },
+    {
+      "screen": "job",
+      "id": "download-loading",
+      "data": "The download was pressed and the file is on its way: the button is busy.",
+      "page": "job--download-loading.html",
+      "codes": [],
+      "sha": "de57d0bd694a9eab"
+    },
+    {
+      "screen": "job",
+      "id": "download-failed",
+      "data": "The download was refused: the failure is shown above the button.",
+      "page": "job--download-failed.html",
+      "codes": [
+        "output_not_ready"
+      ],
+      "sha": "a4de7ff9897fe7ca"
+    },
+    {
+      "screen": "job",
+      "id": "failed",
+      "data": "The job failed with a code: the catalogue message and next step, the code, how many parts failed, and a link to start again.",
+      "page": "job--failed.html",
+      "codes": [
+        "unit_dead"
+      ],
+      "sha": "7bc204c3714ba32f"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf-scanned",
+      "data": "A PDF job failed because the file is a scan.",
+      "page": "job--failed-pdf-scanned.html",
+      "codes": [
+        "pdf_scanned"
+      ],
+      "sha": "c5a027026778fb74"
+    },
+    {
+      "screen": "job",
+      "id": "failed-unknown-code",
+      "data": "The job failed with a code the catalogue does not know: the generic message names the code.",
+      "page": "job--failed-unknown-code.html",
+      "codes": [
+        "weird_failure"
+      ],
+      "sha": "b00e2825b879a104"
+    },
+    {
+      "screen": "job",
+      "id": "failed-no-reason",
+      "data": "The job failed and the service gave no code.",
+      "page": "job--failed-no-reason.html",
+      "codes": [
+        "no_reason_given"
+      ],
+      "sha": "2d008b69c01256ea"
+    },
+    {
+      "screen": "job",
+      "id": "cancelled",
+      "data": "The job was cancelled.",
+      "page": "job--cancelled.html",
+      "codes": [
+        "cancelled"
+      ],
+      "sha": "189362da1ff2013c"
+    },
+    {
+      "screen": "job",
+      "id": "not-found",
+      "data": "The job is not on this account (or is gone): the refusal and a link to start a new translation.",
+      "page": "job--not-found.html",
+      "codes": [
+        "job_not_found"
+      ],
+      "sha": "234ed733bda26072"
+    },
+    {
+      "screen": "job",
+      "id": "session-expired",
+      "data": "The session ended while the job was open: the refusal and a Sign in link that returns to this job.",
+      "page": "job--session-expired.html",
+      "codes": [
+        "unauthenticated"
+      ],
+      "sha": "865b89b1feb6dede"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-binary_in_text",
+      "data": "The upload was refused with binary_in_text.",
+      "page": "translate--refused-binary_in_text.html",
+      "codes": [
+        "binary_in_text"
+      ],
+      "sha": "411050eca1ec867f"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-empty_file",
+      "data": "The upload was refused with empty_file.",
+      "page": "translate--refused-empty_file.html",
+      "codes": [
+        "empty_file"
+      ],
+      "sha": "037833464add9b9c"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-idempotency_conflict",
+      "data": "The upload was refused with idempotency_conflict.",
+      "page": "translate--refused-idempotency_conflict.html",
+      "codes": [
+        "idempotency_conflict"
+      ],
+      "sha": "8d05b3f2761a0f7a"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-idempotency_key_in_use",
+      "data": "The upload was refused with idempotency_key_in_use.",
+      "page": "translate--refused-idempotency_key_in_use.html",
+      "codes": [
+        "idempotency_key_in_use"
+      ],
+      "sha": "a1c5f67b8af5db31"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-idempotency_key_invalid",
+      "data": "The upload was refused with idempotency_key_invalid.",
+      "page": "translate--refused-idempotency_key_invalid.html",
+      "codes": [
+        "idempotency_key_invalid"
+      ],
+      "sha": "38cefa672d576ee9"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-idempotency_key_required",
+      "data": "The upload was refused with idempotency_key_required.",
+      "page": "translate--refused-idempotency_key_required.html",
+      "codes": [
+        "idempotency_key_required"
+      ],
+      "sha": "60c0add4309f3da7"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-idempotency_key_reused",
+      "data": "The upload was refused with idempotency_key_reused.",
+      "page": "translate--refused-idempotency_key_reused.html",
+      "codes": [
+        "idempotency_key_reused"
+      ],
+      "sha": "a5cfa68808d023ab"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-input_too_large",
+      "data": "The upload was refused with input_too_large.",
+      "page": "translate--refused-input_too_large.html",
+      "codes": [
+        "input_too_large"
+      ],
+      "sha": "bccd6a12a51a7aa5"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-intake_unavailable",
+      "data": "The upload was refused with intake_unavailable.",
+      "page": "translate--refused-intake_unavailable.html",
+      "codes": [
+        "intake_unavailable"
+      ],
+      "sha": "e4e21659542d56df"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-internal_error",
+      "data": "The upload was refused with internal_error.",
+      "page": "translate--refused-internal_error.html",
+      "codes": [
+        "internal_error"
+      ],
+      "sha": "fbd38ca11da1a457"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-invalid_format_document",
+      "data": "The upload was refused with invalid_format_document.",
+      "page": "translate--refused-invalid_format_document.html",
+      "codes": [
+        "invalid_format_document"
+      ],
+      "sha": "58f9ed0a0328d4c1"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-invalid_intake_request",
+      "data": "The upload was refused with invalid_intake_request.",
+      "page": "translate--refused-invalid_intake_request.html",
+      "codes": [
+        "invalid_intake_request"
+      ],
+      "sha": "d07da2b7bb05a90d"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-invalid_storage_key",
+      "data": "The upload was refused with invalid_storage_key.",
+      "page": "translate--refused-invalid_storage_key.html",
+      "codes": [
+        "invalid_storage_key"
+      ],
+      "sha": "d49c5023d5790594"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-invalid_utf8",
+      "data": "The upload was refused with invalid_utf8.",
+      "page": "translate--refused-invalid_utf8.html",
+      "codes": [
+        "invalid_utf8"
+      ],
+      "sha": "a8871abef0626bca"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-job_failed",
+      "data": "The upload was refused with job_failed.",
+      "page": "translate--refused-job_failed.html",
+      "codes": [
+        "job_failed"
+      ],
+      "sha": "10f320d91d052c2f"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-job_not_found",
+      "data": "The upload was refused with job_not_found.",
+      "page": "translate--refused-job_not_found.html",
+      "codes": [
+        "job_not_found"
+      ],
+      "sha": "ebd0a25a03a34cd3"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-nesting_too_deep",
+      "data": "The upload was refused with nesting_too_deep.",
+      "page": "translate--refused-nesting_too_deep.html",
+      "codes": [
+        "nesting_too_deep"
+      ],
+      "sha": "579791c98c977bf6"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-output_not_ready",
+      "data": "The upload was refused with output_not_ready.",
+      "page": "translate--refused-output_not_ready.html",
+      "codes": [
+        "output_not_ready"
+      ],
+      "sha": "5848d4c4c5810da7"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-parse_timeout",
+      "data": "The upload was refused with parse_timeout.",
+      "page": "translate--refused-parse_timeout.html",
+      "codes": [
+        "parse_timeout"
+      ],
+      "sha": "a13602424d5523de"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_encrypted",
+      "data": "The upload was refused with pdf_encrypted.",
+      "page": "translate--refused-pdf_encrypted.html",
+      "codes": [
+        "pdf_encrypted"
+      ],
+      "sha": "35d2e7a13246d139"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_engine_failed",
+      "data": "The upload was refused with pdf_engine_failed.",
+      "page": "translate--refused-pdf_engine_failed.html",
+      "codes": [
+        "pdf_engine_failed"
+      ],
+      "sha": "08704907b880211e"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_engine_timeout",
+      "data": "The upload was refused with pdf_engine_timeout.",
+      "page": "translate--refused-pdf_engine_timeout.html",
+      "codes": [
+        "pdf_engine_timeout"
+      ],
+      "sha": "c5f3a060d47782b0"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_engine_unavailable",
+      "data": "The upload was refused with pdf_engine_unavailable.",
+      "page": "translate--refused-pdf_engine_unavailable.html",
+      "codes": [
+        "pdf_engine_unavailable"
+      ],
+      "sha": "48a12853bb97108b"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_output_invalid",
+      "data": "The upload was refused with pdf_output_invalid.",
+      "page": "translate--refused-pdf_output_invalid.html",
+      "codes": [
+        "pdf_output_invalid"
+      ],
+      "sha": "0f96d5a86319a5e9"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_scanned",
+      "data": "The upload was refused with pdf_scanned.",
+      "page": "translate--refused-pdf_scanned.html",
+      "codes": [
+        "pdf_scanned"
+      ],
+      "sha": "d669d4543669b4c1"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_size_limit",
+      "data": "The upload was refused with pdf_size_limit.",
+      "page": "translate--refused-pdf_size_limit.html",
+      "codes": [
+        "pdf_size_limit"
+      ],
+      "sha": "0ded91f9be5a6080"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-pdf_too_many_pages",
+      "data": "The upload was refused with pdf_too_many_pages.",
+      "page": "translate--refused-pdf_too_many_pages.html",
+      "codes": [
+        "pdf_too_many_pages"
+      ],
+      "sha": "84f3793a62b19acb"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-protected_content_changed",
+      "data": "The upload was refused with protected_content_changed.",
+      "page": "translate--refused-protected_content_changed.html",
+      "codes": [
+        "protected_content_changed"
+      ],
+      "sha": "233cb25aa7f1777d"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-same_language",
+      "data": "The upload was refused with same_language.",
+      "page": "translate--refused-same_language.html",
+      "codes": [
+        "same_language"
+      ],
+      "sha": "19c30df89c0d0410"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-source_language_required",
+      "data": "The upload was refused with source_language_required.",
+      "page": "translate--refused-source_language_required.html",
+      "codes": [
+        "source_language_required"
+      ],
+      "sha": "154197e85aa6bf5f"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-storage_not_found",
+      "data": "The upload was refused with storage_not_found.",
+      "page": "translate--refused-storage_not_found.html",
+      "codes": [
+        "storage_not_found"
+      ],
+      "sha": "d421f4362c8527e6"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-storage_write_failed",
+      "data": "The upload was refused with storage_write_failed.",
+      "page": "translate--refused-storage_write_failed.html",
+      "codes": [
+        "storage_write_failed"
+      ],
+      "sha": "df3cd8654567f7bc"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-text_size_limit",
+      "data": "The upload was refused with text_size_limit.",
+      "page": "translate--refused-text_size_limit.html",
+      "codes": [
+        "text_size_limit"
+      ],
+      "sha": "f897a7bde73b191e"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-unsupported_language",
+      "data": "The upload was refused with unsupported_language.",
+      "page": "translate--refused-unsupported_language.html",
+      "codes": [
+        "unsupported_language"
+      ],
+      "sha": "950dd6d27d27dd65"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-unsupported_rendition",
+      "data": "The upload was refused with unsupported_rendition.",
+      "page": "translate--refused-unsupported_rendition.html",
+      "codes": [
+        "unsupported_rendition"
+      ],
+      "sha": "4b27496210a4752d"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-unsupported_type",
+      "data": "The upload was refused with unsupported_type.",
+      "page": "translate--refused-unsupported_type.html",
+      "codes": [
+        "unsupported_type"
+      ],
+      "sha": "6ea8b1cbaf403b8a"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-upload_missing",
+      "data": "The upload was refused with upload_missing.",
+      "page": "translate--refused-upload_missing.html",
+      "codes": [
+        "upload_missing"
+      ],
+      "sha": "312b20819ced05b5"
+    },
+    {
+      "screen": "translate",
+      "id": "refused-upload_too_large",
+      "data": "The upload was refused with upload_too_large.",
+      "page": "translate--refused-upload_too_large.html",
+      "codes": [
+        "upload_too_large"
+      ],
+      "sha": "6e6075445945fffc"
+    },
+    {
+      "screen": "job",
+      "id": "failed-aborted",
+      "data": "The job failed with aborted.",
+      "page": "job--failed-aborted.html",
+      "codes": [
+        "aborted"
+      ],
+      "sha": "12866a33f32c2c77"
+    },
+    {
+      "screen": "job",
+      "id": "failed-delivery_limit",
+      "data": "The job failed with delivery_limit.",
+      "page": "job--failed-delivery_limit.html",
+      "codes": [
+        "delivery_limit"
+      ],
+      "sha": "2a68a811c8aab148"
+    },
+    {
+      "screen": "job",
+      "id": "failed-document_breaks_engine",
+      "data": "The job failed with document_breaks_engine.",
+      "page": "job--failed-document_breaks_engine.html",
+      "codes": [
+        "document_breaks_engine"
+      ],
+      "sha": "c12599593b08b81f"
+    },
+    {
+      "screen": "job",
+      "id": "failed-empty_document",
+      "data": "The job failed with empty_document.",
+      "page": "job--failed-empty_document.html",
+      "codes": [
+        "empty_document"
+      ],
+      "sha": "5a382dae63bdcf08"
+    },
+    {
+      "screen": "job",
+      "id": "failed-engine_bad_output",
+      "data": "The job failed with engine_bad_output.",
+      "page": "job--failed-engine_bad_output.html",
+      "codes": [
+        "engine_bad_output"
+      ],
+      "sha": "28544bfa32198f2a"
+    },
+    {
+      "screen": "job",
+      "id": "failed-engine_invalid_request",
+      "data": "The job failed with engine_invalid_request.",
+      "page": "job--failed-engine_invalid_request.html",
+      "codes": [
+        "engine_invalid_request"
+      ],
+      "sha": "1327c99a95b33945"
+    },
+    {
+      "screen": "job",
+      "id": "failed-engine_timeout",
+      "data": "The job failed with engine_timeout.",
+      "page": "job--failed-engine_timeout.html",
+      "codes": [
+        "engine_timeout"
+      ],
+      "sha": "b4f02167de0ea01c"
+    },
+    {
+      "screen": "job",
+      "id": "failed-engine_unavailable",
+      "data": "The job failed with engine_unavailable.",
+      "page": "job--failed-engine_unavailable.html",
+      "codes": [
+        "engine_unavailable"
+      ],
+      "sha": "9f01555e96328142"
+    },
+    {
+      "screen": "job",
+      "id": "failed-handler_deadline_exceeded",
+      "data": "The job failed with handler_deadline_exceeded.",
+      "page": "job--failed-handler_deadline_exceeded.html",
+      "codes": [
+        "handler_deadline_exceeded"
+      ],
+      "sha": "4d54dacf97b02712"
+    },
+    {
+      "screen": "job",
+      "id": "failed-handler_failed",
+      "data": "The job failed with handler_failed.",
+      "page": "job--failed-handler_failed.html",
+      "codes": [
+        "handler_failed"
+      ],
+      "sha": "42f8a4600615a91d"
+    },
+    {
+      "screen": "job",
+      "id": "failed-invalid_config",
+      "data": "The job failed with invalid_config.",
+      "page": "job--failed-invalid_config.html",
+      "codes": [
+        "invalid_config"
+      ],
+      "sha": "fc14d1b0f72f728d"
+    },
+    {
+      "screen": "job",
+      "id": "failed-job_deadline_exceeded",
+      "data": "The job failed with job_deadline_exceeded.",
+      "page": "job--failed-job_deadline_exceeded.html",
+      "codes": [
+        "job_deadline_exceeded"
+      ],
+      "sha": "00f1064d27f5ecfa"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_corrupt",
+      "data": "The job failed with pdf_corrupt.",
+      "page": "job--failed-pdf_corrupt.html",
+      "codes": [
+        "pdf_corrupt"
+      ],
+      "sha": "c25307176a01878f"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_encrypted",
+      "data": "The job failed with pdf_encrypted.",
+      "page": "job--failed-pdf_encrypted.html",
+      "codes": [
+        "pdf_encrypted"
+      ],
+      "sha": "062d5537cbabc3f1"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_engine_failed",
+      "data": "The job failed with pdf_engine_failed.",
+      "page": "job--failed-pdf_engine_failed.html",
+      "codes": [
+        "pdf_engine_failed"
+      ],
+      "sha": "807d232efcd235e8"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_engine_timeout",
+      "data": "The job failed with pdf_engine_timeout.",
+      "page": "job--failed-pdf_engine_timeout.html",
+      "codes": [
+        "pdf_engine_timeout"
+      ],
+      "sha": "c84eee58c2731020"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_engine_unavailable",
+      "data": "The job failed with pdf_engine_unavailable.",
+      "page": "job--failed-pdf_engine_unavailable.html",
+      "codes": [
+        "pdf_engine_unavailable"
+      ],
+      "sha": "fe9991e10c7ab75a"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_output_invalid",
+      "data": "The job failed with pdf_output_invalid.",
+      "page": "job--failed-pdf_output_invalid.html",
+      "codes": [
+        "pdf_output_invalid"
+      ],
+      "sha": "f3fbdc02b020dc5b"
+    },
+    {
+      "screen": "job",
+      "id": "failed-pdf_too_many_pages",
+      "data": "The job failed with pdf_too_many_pages.",
+      "page": "job--failed-pdf_too_many_pages.html",
+      "codes": [
+        "pdf_too_many_pages"
+      ],
+      "sha": "8a552fd453409158"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_aborted",
+      "data": "The job failed with provider_aborted.",
+      "page": "job--failed-provider_aborted.html",
+      "codes": [
+        "provider_aborted"
+      ],
+      "sha": "fde87eb4ac0dc59f"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_invalid_request",
+      "data": "The job failed with provider_invalid_request.",
+      "page": "job--failed-provider_invalid_request.html",
+      "codes": [
+        "provider_invalid_request"
+      ],
+      "sha": "70a585358e0d26e8"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_not_configured",
+      "data": "The job failed with provider_not_configured.",
+      "page": "job--failed-provider_not_configured.html",
+      "codes": [
+        "provider_not_configured"
+      ],
+      "sha": "dbc3896ad4204445"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_quota",
+      "data": "The job failed with provider_quota.",
+      "page": "job--failed-provider_quota.html",
+      "codes": [
+        "provider_quota"
+      ],
+      "sha": "dfca6c7bba536d2d"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_refused",
+      "data": "The job failed with provider_refused.",
+      "page": "job--failed-provider_refused.html",
+      "codes": [
+        "provider_refused"
+      ],
+      "sha": "b4d68d94323cb00f"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_timeout",
+      "data": "The job failed with provider_timeout.",
+      "page": "job--failed-provider_timeout.html",
+      "codes": [
+        "provider_timeout"
+      ],
+      "sha": "9d123798c89e7328"
+    },
+    {
+      "screen": "job",
+      "id": "failed-provider_unavailable",
+      "data": "The job failed with provider_unavailable.",
+      "page": "job--failed-provider_unavailable.html",
+      "codes": [
+        "provider_unavailable"
+      ],
+      "sha": "dbc994ebb2be2cc9"
+    },
+    {
+      "screen": "job",
+      "id": "failed-stage_not_allowed",
+      "data": "The job failed with stage_not_allowed.",
+      "page": "job--failed-stage_not_allowed.html",
+      "codes": [
+        "stage_not_allowed"
+      ],
+      "sha": "bc35863085277168"
+    },
+    {
+      "screen": "job",
+      "id": "failed-translation_output_failed",
+      "data": "The job failed with translation_output_failed.",
+      "page": "job--failed-translation_output_failed.html",
+      "codes": [
+        "translation_output_failed"
+      ],
+      "sha": "5fd55485f4567d0d"
+    },
+    {
+      "screen": "job",
+      "id": "failed-unsupported_language_pair",
+      "data": "The job failed with unsupported_language_pair.",
+      "page": "job--failed-unsupported_language_pair.html",
+      "codes": [
+        "unsupported_language_pair"
+      ],
+      "sha": "7b0de7172a90db66"
+    },
+    {
+      "screen": "sign-in",
+      "id": "refused-admin_role_required",
+      "data": "Signing in was refused with admin_role_required.",
+      "page": "sign-in--refused-admin_role_required.html",
+      "codes": [
+        "admin_role_required"
+      ],
+      "sha": "3785565e6b3d9b36"
+    },
+    {
+      "screen": "sign-in",
+      "id": "refused-email_taken",
+      "data": "Signing in was refused with email_taken.",
+      "page": "sign-in--refused-email_taken.html",
+      "codes": [
+        "email_taken"
+      ],
+      "sha": "7b35ebdb430d15cb"
+    },
+    {
+      "screen": "sign-in",
+      "id": "refused-invalid_input",
+      "data": "Signing in was refused with invalid_input.",
+      "page": "sign-in--refused-invalid_input.html",
+      "codes": [
+        "invalid_input"
+      ],
+      "sha": "09d70e525d095305"
+    },
+    {
+      "screen": "sign-in",
+      "id": "refused-origin_not_allowed",
+      "data": "Signing in was refused with origin_not_allowed.",
+      "page": "sign-in--refused-origin_not_allowed.html",
+      "codes": [
+        "origin_not_allowed"
+      ],
+      "sha": "672fb724438acc69"
+    },
+    {
+      "screen": "sign-in",
+      "id": "refused-unauthenticated",
+      "data": "Signing in was refused with unauthenticated.",
+      "page": "sign-in--refused-unauthenticated.html",
+      "codes": [
+        "unauthenticated"
+      ],
+      "sha": "fcdf24774e2600eb"
+    },
+    {
+      "screen": "failure-alert",
+      "id": "unexpected",
+      "data": "Something that is not an answer of the service stopped a step: the reason and a reload.",
+      "page": "failure-alert--unexpected.html",
+      "codes": [
+        "unexpected_error"
+      ],
+      "sha": "8e1bb88caf71f9a7"
+    },
+    {
+      "screen": "failure-alert",
+      "id": "thrown-without-message",
+      "data": "Something that is not an Error stopped a step: the generic sentence.",
+      "page": "failure-alert--thrown-without-message.html",
+      "codes": [
+        "unexpected_error"
+      ],
+      "sha": "8eab398fad5e6ee8"
+    },
+    {
+      "screen": "failure-alert",
+      "id": "wait-and-detail",
+      "data": "A refusal that names a wait and a detail.",
+      "page": "failure-alert--wait-and-detail.html",
+      "codes": [
+        "rate_limited"
+      ],
+      "sha": "78d89241e7a3aeb9"
+    },
+    {
+      "screen": "failure-alert",
+      "id": "connection",
+      "data": "A request that got no answer: a warning.",
+      "page": "failure-alert--connection.html",
+      "codes": [
+        "connection_lost"
+      ],
+      "sha": "aa33f758c792b623"
+    },
+    {
+      "screen": "errors",
+      "id": "all-codes",
+      "data": "Each code of docs/design/messages.json as a failure alert, built the way the application builds it from a refusal: the catalogue message, the next step and the code.",
+      "page": "errors--all-codes.html",
+      "codes": [
+        "aborted",
+        "account_blocked",
+        "admin_role_required",
+        "binary_in_text",
+        "connection_wait_timeout",
+        "delivery_limit",
+        "document_breaks_engine",
+        "duplicate_kind",
+        "email_taken",
+        "empty_document",
+        "empty_file",
+        "engine_bad_output",
+        "engine_invalid_request",
+        "engine_timeout",
+        "engine_unavailable",
+        "fenced_batch_too_large",
+        "fenced_write_timeout",
+        "file_too_large",
+        "handler_deadline_exceeded",
+        "handler_failed",
+        "idempotency_conflict",
+        "idempotency_key_in_use",
+        "idempotency_key_invalid",
+        "idempotency_key_required",
+        "idempotency_key_reused",
+        "input_too_large",
+        "intake_unavailable",
+        "internal_error",
+        "invalid_config",
+        "invalid_credentials",
+        "invalid_format_document",
+        "invalid_input",
+        "invalid_intake_request",
+        "invalid_item",
+        "invalid_rows",
+        "invalid_storage_key",
+        "invalid_utf8",
+        "isolation_not_supported",
+        "job_deadline_exceeded",
+        "job_failed",
+        "job_not_found",
+        "nesting_too_deep",
+        "not_a_transaction",
+        "not_fenced",
+        "origin_not_allowed",
+        "output_not_ready",
+        "parse_timeout",
+        "pdf_corrupt",
+        "pdf_encrypted",
+        "pdf_engine_failed",
+        "pdf_engine_timeout",
+        "pdf_engine_unavailable",
+        "pdf_output_invalid",
+        "pdf_pages_limit",
+        "pdf_scanned",
+        "pdf_size_limit",
+        "pdf_too_many_pages",
+        "protected_content_changed",
+        "provider_aborted",
+        "provider_invalid_request",
+        "provider_not_configured",
+        "provider_quota",
+        "provider_refused",
+        "provider_timeout",
+        "provider_unavailable",
+        "rate_limited",
+        "same_language",
+        "source_language_required",
+        "stage_not_allowed",
+        "stale_attempt",
+        "startup_hook_failed",
+        "storage_full",
+        "storage_not_found",
+        "storage_write_failed",
+        "text_size_limit",
+        "translation_output_failed",
+        "translations_at_once_limit",
+        "unauthenticated",
+        "unit_after_finalize",
+        "unit_dead",
+        "unknown_kind",
+        "unsupported_language",
+        "unsupported_language_pair",
+        "unsupported_rendition",
+        "unsupported_type",
+        "upload_missing",
+        "upload_too_large"
+      ],
+      "sha": "ef302f60d6e203b0"
+    },
+    {
+      "screen": "route-error",
+      "id": "default",
+      "data": "A render or data error inside a page: the message of the error and a retry; the page chrome stays.",
+      "page": "route-error--default.html",
+      "codes": [
+        "render_failed"
+      ],
+      "sha": "28f0151c97b8a769"
+    },
+    {
+      "screen": "global-error",
+      "id": "default",
+      "data": "An error in the root layout: the message of the error and a retry, shown instead of the whole document.",
+      "page": "global-error--default.html",
+      "codes": [
+        "render_failed"
+      ],
+      "sha": "d682fed15e99dbff"
+    }
+  ]
+}
