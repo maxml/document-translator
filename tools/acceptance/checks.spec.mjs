@@ -64,6 +64,14 @@ describe('checkPdf', () => {
     expect(checkPdf({ ...ok, resultText: 'The total of 1,250,000 jobs in 25 batches' }).join(' ')).toMatch(/Cyrillic/);
     expect(checkPdf({ ...ok, resultText: ok.resultText.replace('1,250,000', '') }).join(' ')).toMatch(/numbers missing/);
   });
+
+  it('accepts a number written with the target language grouping and decimal sign', () => {
+    const source = { ...ok, sourceText: 'We measured 100,000 jobs in 3.5 days; 1,000 and 25' };
+    for (const written of ['100 000', '100 000', '100 000']) {
+      expect(checkPdf({ ...source, resultText: `${'Звіт про чергу завдань. '.repeat(10)} ${written} 3,5 1 000 25` })).toEqual([]);
+    }
+    expect(checkPdf({ ...source, resultText: `${'Звіт про чергу завдань. '.repeat(10)} 100 3,5 1 000 25` }).join(' ')).toMatch(/numbers missing from the result: 100,000/);
+  });
 });
 
 describe('formatTable', () => {

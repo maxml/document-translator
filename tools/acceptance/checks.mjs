@@ -74,8 +74,13 @@ export function checkPdf({ bytes, sourcePages, sourceText, resultPages, resultTe
   if (resultPages !== sourcePages) problems.push(`page count ${sourcePages} became ${resultPages}`);
   const cyrillic = cyrillicLetters(resultText);
   if (cyrillic < 100) problems.push(`only ${cyrillic} Cyrillic letters in the text of the result`);
+  // A translation writes numbers the target language's way (100,000 → 100 000, 3.5 → 3,5), so a number is
+  // compared by its digits, with groups joined by a comma, a full stop or a space of any width.
+  const numberPattern = /\d{1,3}(?:[,.   ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
+  const digits = (n) => n.replace(/\D/g, '');
+  const kept = new Set((resultText.match(numberPattern) ?? []).map(digits));
   const numbers = new Set(sourceText.match(/\d[\d,.]*\d|\d/g) ?? []);
-  const lost = [...numbers].filter((n) => !resultText.includes(n));
+  const lost = [...numbers].filter((n) => !kept.has(digits(n)));
   if (lost.length > 0) problems.push(`numbers missing from the result: ${lost.slice(0, 8).join(' ')}`);
   return problems;
 }
