@@ -139,7 +139,7 @@ const recordedIds = new Map<string, string>();
 /** Records the container id of each service of this project; throws when a service has no container. */
 export function recordContainers(...services: string[]): void {
   for (const service of services) {
-    const id = compose(['ps', '-q', service]).trim();
+    const id = compose(['ps', '-a', '-q', service]).trim();
     if (!/^[0-9a-f]{12,64}$/.test(id)) throw new Error(`no container id for service ${service}: "${id}"`);
     recordedIds.set(service, id);
   }

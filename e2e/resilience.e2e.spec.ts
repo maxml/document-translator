@@ -360,10 +360,11 @@ describe('a PDF killed in the middle of its translation', () => {
     // Meanwhile the worker must keep settling strings (the API is not part of the translation).
     const probes: Probe[] = [];
     const outageEnd = Date.now() + 60000;
-    while (engineSettled(id) < settledAtKill + 3 && Date.now() < outageEnd) {
+    // At least five probes, whatever the database answers in between (a settled-count query can be slow on a loaded host).
+    do {
       probes.push(await probeStatus(alice, id));
       await sleep(400);
-    }
+    } while ((probes.length < 5 || engineSettled(id) < settledAtKill + 3) && Date.now() < outageEnd);
     const settledDuringOutage = engineSettled(id);
     const stateDuringOutage = sql(`select state from jobs where id = '${id}'`);
     console.log(`${label}: probes during the outage=${probes.length}, kinds=${[...new Set(probes.map((p) => JSON.stringify(p)))].join(' ')}, settled at kill=${settledAtKill}, at restart=${settledDuringOutage}, job state in the database=${stateDuringOutage}`);
