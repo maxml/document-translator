@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prototype index</title>
+<link rel="stylesheet" href="index.css">
+</head>
+<body>
+<main>
+<h1>Prototype of the built screens</h1>
+<p>Every page is the real web application rendered in one state. See docs/design/README.md. It opens from the file system and needs no server.</p>
+<h2>Sign in <small>/en/sign-in</small></h2>
+<ul>
+<li><a href="sign-in--default.html">default</a> <small>Empty form with a link to Register.</small></li>
+<li><a href="sign-in--incomplete.html">incomplete</a> <small>The form was sent with a field empty: a warning and a message under each field.</small></li>
+<li><a href="sign-in--signing-in.html">signing-in</a> <small>The request is in flight: the button is busy.</small></li>
+<li><a href="sign-in--refused.html">refused</a> <small>The service refused the email and password.</small></li>
+<li><a href="sign-in--blocked.html">blocked</a> <small>The account is blocked: the message and next step where the request failed.</small></li>
+<li><a href="sign-in--rate-limited.html">rate-limited</a> <small>Too many attempts: the message, the next step and the wait the service asked for.</small></li>
+<li><a href="sign-in--connection-lost.html">connection-lost</a> <small>The request got no answer: a warning, not an error.</small></li>
+<li><a href="sign-in--refused-admin_role_required.html">refused-admin_role_required</a> <small>Signing in was refused with admin_role_required.</small></li>
+<li><a href="sign-in--refused-email_taken.html">refused-email_taken</a> <small>Signing in was refused with email_taken.</small></li>
+<li><a href="sign-in--refused-invalid_input.html">refused-invalid_input</a> <small>Signing in was refused with invalid_input.</small></li>
+<li><a href="sign-in--refused-origin_not_allowed.html">refused-origin_not_allowed</a> <small>Signing in was refused with origin_not_allowed.</small></li>
+<li><a href="sign-in--refused-unauthenticated.html">refused-unauthenticated</a> <small>Signing in was refused with unauthenticated.</small></li>
+</ul>
+<h2>Create an account <small>/en/register</small></h2>
+<ul>
+<li><a href="register--default.html">default</a> <small>Empty form with a link to Sign in.</small></li>
+<li><a href="register--incomplete.html">incomplete</a> <small>A field left empty.</small></li>
+<li><a href="register--registering.html">registering</a> <small>The request is in flight.</small></li>
+<li><a href="register--email-taken.html">email-taken</a> <small>The email is already registered.</small></li>
+<li><a href="register--form-only.html">form-only</a> <small>The credentials form of the register page on its own.</small></li>
+</ul>
+<h2>Translate a document <small>/en</small></h2>
+<ul>
+<li><a href="translate--checking-session.html">checking-session</a> <small>The session is being checked; nothing else is shown.</small></li>
+<li><a href="translate--session-unreachable.html">session-unreachable</a> <small>The session check failed: the failure and a Try again button.</small></li>
+<li><a href="translate--empty.html">empty</a> <small>The form with nothing chosen. The source language field is on the left, the target language on the right.</small></li>
+<li><a href="translate--ready.html">ready</a> <small>A file and both languages are chosen.</small></li>
+<li><a href="translate--incomplete.html">incomplete</a> <small>Translate was pressed with fields missing: a warning and a message under each empty field.</small></li>
+<li><a href="translate--incomplete-languages.html">incomplete-languages</a> <small>Translate was pressed with a file and no languages: the warning asks to fix the fields marked below.</small></li>
+<li><a href="translate--uploading.html">uploading</a> <small>The request is in flight: every field is locked and the button is busy.</small></li>
+<li><a href="translate--pdf-corrupt.html">pdf-corrupt</a> <small>The upload was refused: the PDF is damaged.</small></li>
+<li><a href="translate--storage-full.html">storage-full</a> <small>The upload was refused: the service has no space to store the file.</small></li>
+<li><a href="translate--file-too-large.html">file-too-large</a> <small>The upload was refused: the file is larger than the service accepts. This is where a limit appears, inside its message.</small></li>
+<li><a href="translate--plan-pages-limit.html">plan-pages-limit</a> <small>The upload was refused: the PDF has more pages than the plan allows.</small></li>
+<li><a href="translate--at-once-limit.html">at-once-limit</a> <small>The upload was refused: as many translations in progress as the plan allows.</small></li>
+<li><a href="translate--rate-limited.html">rate-limited</a> <small>Too many requests: the message and the wait the service asked for.</small></li>
+<li><a href="translate--upload-too-large.html">upload-too-large</a> <small>The web server refused the body before the API did: read by its status as upload_too_large.</small></li>
+<li><a href="translate--unreadable-response.html">unreadable-response</a> <small>The service answered with something that is not JSON.</small></li>
+<li><a href="translate--unknown-status.html">unknown-status</a> <small>An answer with no code of its own, read by its status.</small></li>
+<li><a href="translate--unknown-code-no-text.html">unknown-code-no-text</a> <small>A refusal with a code the catalogue does not know and no text of its own: the status and the generic next step.</small></li>
+<li><a href="translate--session-expired.html">session-expired</a> <small>The session ended while the form was open: the refusal and a link to sign in again.</small></li>
+<li><a href="translate--recent-jobs.html">recent-jobs</a> <small>The list of translations this browser started, shown under the form with the state of each.</small></li>
+<li><a href="translate--sign-out-failed.html">sign-out-failed</a> <small>Signing out failed for a reason that is not the session: the button says so and the person stays signed in.</small></li>
+<li><a href="translate--refused-binary_in_text.html">refused-binary_in_text</a> <small>The upload was refused with binary_in_text.</small></li>
+<li><a href="translate--refused-empty_file.html">refused-empty_file</a> <small>The upload was refused with empty_file.</small></li>
+<li><a href="translate--refused-idempotency_conflict.html">refused-idempotency_conflict</a> <small>The upload was refused with idempotency_conflict.</small></li>
+<li><a href="translate--refused-idempotency_key_in_use.html">refused-idempotency_key_in_use</a> <small>The upload was refused with idempotency_key_in_use.</small></li>
+<li><a href="translate--refused-idempotency_key_invalid.html">refused-idempotency_key_invalid</a> <small>The upload was refused with idempotency_key_invalid.</small></li>
+<li><a href="translate--refused-idempotency_key_required.html">refused-idempotency_key_required</a> <small>The upload was refused with idempotency_key_required.</small></li>
+<li><a href="translate--refused-idempotency_key_reused.html">refused-idempotency_key_reused</a> <small>The upload was refused with idempotency_key_reused.</small></li>
+<li><a href="translate--refused-input_too_large.html">refused-input_too_large</a> <small>The upload was refused with input_too_large.</small></li>
+<li><a href="translate--refused-intake_unavailable.html">refused-intake_unavailable</a> <small>The upload was refused with intake_unavailable.</small></li>
+<li><a href="translate--refused-internal_error.html">refused-internal_error</a> <small>The upload was refused with internal_error.</small></li>
+<li><a href="translate--refused-invalid_format_document.html">refused-invalid_format_document</a> <small>The upload was refused with invalid_format_document.</small></li>
+<li><a href="translate--refused-invalid_intake_request.html">refused-invalid_intake_request</a> <small>The upload was refused with invalid_intake_request.</small></li>
+<li><a href="translate--refused-invalid_storage_key.html">refused-invalid_storage_key</a> <small>The upload was refused with invalid_storage_key.</small></li>
+<li><a href="translate--refused-invalid_utf8.html">refused-invalid_utf8</a> <small>The upload was refused with invalid_utf8.</small></li>
+<li><a href="translate--refused-job_failed.html">refused-job_failed</a> <small>The upload was refused with job_failed.</small></li>
+<li><a href="translate--refused-job_not_found.html">refused-job_not_found</a> <small>The upload was refused with job_not_found.</small></li>
+<li><a href="translate--refused-nesting_too_deep.html">refused-nesting_too_deep</a> <small>The upload was refused with nesting_too_deep.</small></li>
+<li><a href="translate--refused-output_not_ready.html">refused-output_not_ready</a> <small>The upload was refused with output_not_ready.</small></li>
+<li><a href="translate--refused-parse_timeout.html">refused-parse_timeout</a> <small>The upload was refused with parse_timeout.</small></li>
+<li><a href="translate--refused-pdf_encrypted.html">refused-pdf_encrypted</a> <small>The upload was refused with pdf_encrypted.</small></li>
+<li><a href="translate--refused-pdf_engine_failed.html">refused-pdf_engine_failed</a> <small>The upload was refused with pdf_engine_failed.</small></li>
+<li><a href="translate--refused-pdf_engine_timeout.html">refused-pdf_engine_timeout</a> <small>The upload was refused with pdf_engine_timeout.</small></li>
+<li><a href="translate--refused-pdf_engine_unavailable.html">refused-pdf_engine_unavailable</a> <small>The upload was refused with pdf_engine_unavailable.</small></li>
+<li><a href="translate--refused-pdf_output_invalid.html">refused-pdf_output_invalid</a> <small>The upload was refused with pdf_output_invalid.</small></li>
+<li><a href="translate--refused-pdf_scanned.html">refused-pdf_scanned</a> <small>The upload was refused with pdf_scanned.</small></li>
+<li><a href="translate--refused-pdf_size_limit.html">refused-pdf_size_limit</a> <small>The upload was refused with pdf_size_limit.</small></li>
+<li><a href="translate--refused-pdf_too_many_pages.html">refused-pdf_too_many_pages</a> <small>The upload was refused with pdf_too_many_pages.</small></li>
+<li><a href="translate--refused-protected_content_changed.html">refused-protected_content_changed</a> <small>The upload was refused with protected_content_changed.</small></li>
+<li><a href="translate--refused-same_language.html">refused-same_language</a> <small>The upload was refused with same_language.</small></li>
+<li><a href="translate--refused-source_language_required.html">refused-source_language_required</a> <small>The upload was refused with source_language_required.</small></li>
+<li><a href="translate--refused-storage_not_found.html">refused-storage_not_found</a> <small>The upload was refused with storage_not_found.</small></li>
+<li><a href="translate--refused-storage_write_failed.html">refused-storage_write_failed</a> <small>The upload was refused with storage_write_failed.</small></li>
+<li><a href="translate--refused-text_size_limit.html">refused-text_size_limit</a> <small>The upload was refused with text_size_limit.</small></li>
+<li><a href="translate--refused-unsupported_language.html">refused-unsupported_language</a> <small>The upload was refused with unsupported_language.</small></li>
+<li><a href="translate--refused-unsupported_rendition.html">refused-unsupported_rendition</a> <small>The upload was refused with unsupported_rendition.</small></li>
+<li><a href="translate--refused-unsupported_type.html">refused-unsupported_type</a> <small>The upload was refused with unsupported_type.</small></li>
+<li><a href="translate--refused-upload_missing.html">refused-upload_missing</a> <small>The upload was refused with upload_missing.</small></li>
+<li><a href="translate--refused-upload_too_large.html">refused-upload_too_large</a> <small>The upload was refused with upload_too_large.</small></li>
+</ul>
+<h2>Your translation <small>/en/jobs/{id}</small></h2>
+<ul>
+<li><a href="job--loading.html">loading</a> <small>No answer yet.</small></li>
+<li><a href="job--received.html">received</a> <small>The service has the job and has not started on it.</small></li>
+<li><a href="job--checking.html">checking</a> <small>The file is being checked.</small></li>
+<li><a href="job--queued.html">queued</a> <small>Waiting for a free worker.</small></li>
+<li><a href="job--running-percent.html">running-percent</a> <small>Translating, with the percent and the parts done.</small></li>
+<li><a href="job--running-unknown-total.html">running-unknown-total</a> <small>Translating while the total is not final: no percent, the parts done are counted without &quot;of&quot;.</small></li>
+<li><a href="job--running-slow.html">running-slow</a> <small>After 45 seconds on screen the page says the job keeps running on the server.</small></li>
+<li><a href="job--reconnecting.html">reconnecting</a> <small>The connection to the service was lost while the job runs: a warning above the last status; the page tries again by itself.</small></li>
+<li><a href="job--service-trouble.html">service-trouble</a> <small>The service answered with an error before any status: its message and next step, and the page tries again by itself.</small></li>
+<li><a href="job--succeeded.html">succeeded</a> <small>Finished: the download and the table of the language and the improved count.</small></li>
+<li><a href="job--succeeded-detected.html">succeeded-detected</a> <small>Finished; the source language was detected, not chosen.</small></li>
+<li><a href="job--succeeded-origin-unknown.html">succeeded-origin-unknown</a> <small>Finished; the service did not say where the language came from.</small></li>
+<li><a href="job--succeeded-language-unknown.html">succeeded-language-unknown</a> <small>Finished; the service did not report the language.</small></li>
+<li><a href="job--succeeded-kept.html">succeeded-kept</a> <small>Finished, but some parts stayed in the source language: a warning, the parts quoted from the document (long ones cut and marked), and how many more are not listed.</small></li>
+<li><a href="job--succeeded-low-confidence.html">succeeded-low-confidence</a> <small>Finished with a high share of parts left in the source language: the stronger low-confidence warning.</small></li>
+<li><a href="job--succeeded-low-confidence-only.html">succeeded-low-confidence-only</a> <small>Finished and flagged as low confidence with no part counted as kept.</small></li>
+<li><a href="job--nothing-translated.html">nothing-translated</a> <small>Every part stayed in the source language: the page does not present the file as a translation.</small></li>
+<li><a href="job--download-loading.html">download-loading</a> <small>The download was pressed and the file is on its way: the button is busy.</small></li>
+<li><a href="job--download-failed.html">download-failed</a> <small>The download was refused: the failure is shown above the button.</small></li>
+<li><a href="job--failed.html">failed</a> <small>The job failed with a code: the catalogue message and next step, the code, how many parts failed, and a link to start again.</small></li>
+<li><a href="job--failed-pdf-scanned.html">failed-pdf-scanned</a> <small>A PDF job failed because the file is a scan.</small></li>
+<li><a href="job--failed-unknown-code.html">failed-unknown-code</a> <small>The job failed with a code the catalogue does not know: the generic message names the code.</small></li>
+<li><a href="job--failed-no-reason.html">failed-no-reason</a> <small>The job failed and the service gave no code.</small></li>
+<li><a href="job--cancelled.html">cancelled</a> <small>The job was cancelled.</small></li>
+<li><a href="job--not-found.html">not-found</a> <small>The job is not on this account (or is gone): the refusal and a link to start a new translation.</small></li>
+<li><a href="job--session-expired.html">session-expired</a> <small>The session ended while the job was open: the refusal and a Sign in link that returns to this job.</small></li>
+<li><a href="job--failed-aborted.html">failed-aborted</a> <small>The job failed with aborted.</small></li>
+<li><a href="job--failed-delivery_limit.html">failed-delivery_limit</a> <small>The job failed with delivery_limit.</small></li>
+<li><a href="job--failed-document_breaks_engine.html">failed-document_breaks_engine</a> <small>The job failed with document_breaks_engine.</small></li>
+<li><a href="job--failed-empty_document.html">failed-empty_document</a> <small>The job failed with empty_document.</small></li>
+<li><a href="job--failed-engine_bad_output.html">failed-engine_bad_output</a> <small>The job failed with engine_bad_output.</small></li>
+<li><a href="job--failed-engine_invalid_request.html">failed-engine_invalid_request</a> <small>The job failed with engine_invalid_request.</small></li>
+<li><a href="job--failed-engine_timeout.html">failed-engine_timeout</a> <small>The job failed with engine_timeout.</small></li>
+<li><a href="job--failed-engine_unavailable.html">failed-engine_unavailable</a> <small>The job failed with engine_unavailable.</small></li>
+<li><a href="job--failed-handler_deadline_exceeded.html">failed-handler_deadline_exceeded</a> <small>The job failed with handler_deadline_exceeded.</small></li>
+<li><a href="job--failed-handler_failed.html">failed-handler_failed</a> <small>The job failed with handler_failed.</small></li>
+<li><a href="job--failed-invalid_config.html">failed-invalid_config</a> <small>The job failed with invalid_config.</small></li>
+<li><a href="job--failed-job_deadline_exceeded.html">failed-job_deadline_exceeded</a> <small>The job failed with job_deadline_exceeded.</small></li>
+<li><a href="job--failed-pdf_corrupt.html">failed-pdf_corrupt</a> <small>The job failed with pdf_corrupt.</small></li>
+<li><a href="job--failed-pdf_encrypted.html">failed-pdf_encrypted</a> <small>The job failed with pdf_encrypted.</small></li>
+<li><a href="job--failed-pdf_engine_failed.html">failed-pdf_engine_failed</a> <small>The job failed with pdf_engine_failed.</small></li>
+<li><a href="job--failed-pdf_engine_timeout.html">failed-pdf_engine_timeout</a> <small>The job failed with pdf_engine_timeout.</small></li>
+<li><a href="job--failed-pdf_engine_unavailable.html">failed-pdf_engine_unavailable</a> <small>The job failed with pdf_engine_unavailable.</small></li>
+<li><a href="job--failed-pdf_output_invalid.html">failed-pdf_output_invalid</a> <small>The job failed with pdf_output_invalid.</small></li>
+<li><a href="job--failed-pdf_too_many_pages.html">failed-pdf_too_many_pages</a> <small>The job failed with pdf_too_many_pages.</small></li>
+<li><a href="job--failed-provider_aborted.html">failed-provider_aborted</a> <small>The job failed with provider_aborted.</small></li>
+<li><a href="job--failed-provider_invalid_request.html">failed-provider_invalid_request</a> <small>The job failed with provider_invalid_request.</small></li>
+<li><a href="job--failed-provider_not_configured.html">failed-provider_not_configured</a> <small>The job failed with provider_not_configured.</small></li>
+<li><a href="job--failed-provider_quota.html">failed-provider_quota</a> <small>The job failed with provider_quota.</small></li>
+<li><a href="job--failed-provider_refused.html">failed-provider_refused</a> <small>The job failed with provider_refused.</small></li>
+<li><a href="job--failed-provider_timeout.html">failed-provider_timeout</a> <small>The job failed with provider_timeout.</small></li>
+<li><a href="job--failed-provider_unavailable.html">failed-provider_unavailable</a> <small>The job failed with provider_unavailable.</small></li>
+<li><a href="job--failed-stage_not_allowed.html">failed-stage_not_allowed</a> <small>The job failed with stage_not_allowed.</small></li>
+<li><a href="job--failed-translation_output_failed.html">failed-translation_output_failed</a> <small>The job failed with translation_output_failed.</small></li>
+<li><a href="job--failed-unsupported_language_pair.html">failed-unsupported_language_pair</a> <small>The job failed with unsupported_language_pair.</small></li>
+</ul>
+<h2>This page could not be shown <small>error boundary of the locale segment</small></h2>
+<ul>
+<li><a href="route-error--default.html">default</a> <small>A render or data error inside a page: the message of the error and a retry; the page chrome stays.</small></li>
+</ul>
+<h2>The application could not start <small>error boundary of the root layout</small></h2>
+<ul>
+<li><a href="global-error--default.html">default</a> <small>An error in the root layout: the message of the error and a retry, shown instead of the whole document.</small></li>
+</ul>
+<h2>Failure alert <small>component shown inside the screens above</small></h2>
+<ul>
+<li><a href="failure-alert--unexpected.html">unexpected</a> <small>Something that is not an answer of the service stopped a step: the reason and a reload.</small></li>
+<li><a href="failure-alert--thrown-without-message.html">thrown-without-message</a> <small>Something that is not an Error stopped a step: the generic sentence.</small></li>
+<li><a href="failure-alert--wait-and-detail.html">wait-and-detail</a> <small>A refusal that names a wait and a detail.</small></li>
+<li><a href="failure-alert--connection.html">connection</a> <small>A request that got no answer: a warning.</small></li>
+</ul>
+<h2>Every error code of the catalogue <small>the message of each code of docs/design/messages.json as the application shows it</small></h2>
+<ul>
+<li><a href="errors--all-codes.html">all-codes</a> <small>Each code of docs/design/messages.json as a failure alert, built the way the application builds it from a refusal: the catalogue message, the next step and the code.</small></li>
+</ul>
+<h2>Specified and not built, so not drawn</h2>
+<ul>
+<li>youtube-link <small>(DT-041) A choice between a file and a YouTube link on the new translation screen.</small></li>
+<li>optional-source-language <small>(DT-041) The source language as an optional field, detected when left empty. The form requires it and the API answers source_language_required.</small></li>
+<li>improvement-stage <small>(DT-041) The improvement stage on the job screen with the flagged blocks handled.</small></li>
+<li>improved-blocks <small>(DT-041) The result lists each improved block with the engine's translation, the improved translation and the reason. The job screen shows only the count of improved parts.</small></li>
+<li>upgrade-button <small>(DT-079) The upgrade button marked as not available yet, on the new translation screen and on Settings.</small></li>
+<li>settings <small>(DT-079) The Settings screen with the plan name and its four limits.</small></li>
+<li>admin-sign-in <small>(DT-077) The administrator application: sign-in with the states signed out, wrong password and role refused.</small></li>
+<li>admin-overview <small>(DT-077) The administrator overview: service health, accounts summary, five menu entries that do not navigate.</small></li>
+<li>suspended-account <small>(DT-053) A page for a blocked account. The API answers account_blocked and the web application shows it as a message where the request failed.</small></li>
+<li>history <small>(DT-048) The history of translations.</small></li>
+<li>access-tokens <small>(DT-048) The access tokens screen.</small></li>
+<li>glossary <small>(DT-097) The glossary screen and the glossary choice on the form.</small></li>
+<li>chat <small>(DT-082) The chat panel.</small></li>
+<li>purchase <small>(DT-085) The purchase page the upgrade button leads to.</small></li>
+</ul>
+</main>
+</body>
+</html>

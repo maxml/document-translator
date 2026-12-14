@@ -8,6 +8,8 @@
  */
 module.exports = {
   rootDir: __dirname,
+  // The suite of the screen prototype's check sits next to the check, under docs/design/prototype.
+  roots: [__dirname, require('node:path').join(__dirname, '../docs/design/prototype')],
   testEnvironment: 'node',
   testMatch: ['**/*.spec.mjs'],
   testPathIgnorePatterns: ['/node_modules/', '/archify/'],

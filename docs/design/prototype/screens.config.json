@@ -1,0 +1,202 @@
+{
+  "_note": "Hand-written. The screens of apps/web with the ticket that builds each (checked against docs/backlog: the ticket file must exist and its text must name the screen by the keyword), and the screens that are specified and not built. The states of each screen are not written here: they are rendered from the real components by apps/web/src/test/prototype/pages.test.tsx and recorded in states.json.",
+  "built": [
+    {
+      "id": "sign-in",
+      "title": "Sign in",
+      "route": "/en/sign-in",
+      "built_by": "DT-041",
+      "keyword": "sign in",
+      "source": [
+        "apps/web/src/layers/features/auth/ui/CredentialsForm.tsx",
+        "apps/web/src/layers/views/sign-in/ui/SignInPage.tsx"
+      ]
+    },
+    {
+      "id": "register",
+      "title": "Create an account",
+      "route": "/en/register",
+      "built_by": "DT-041",
+      "keyword": "register",
+      "source": [
+        "apps/web/src/layers/features/auth/ui/CredentialsForm.tsx",
+        "apps/web/src/layers/views/register/ui/RegisterPage.tsx"
+      ]
+    },
+    {
+      "id": "translate",
+      "title": "Translate a document",
+      "route": "/en",
+      "built_by": "DT-041",
+      "keyword": "new translation",
+      "source": [
+        "apps/web/src/layers/views/translate/ui/TranslatePage.tsx",
+        "apps/web/src/layers/features/translate/ui/TranslateForm.tsx",
+        "apps/web/src/layers/features/translate/ui/RecentJobs.tsx",
+        "apps/web/src/layers/features/translate/model/options.ts",
+        "apps/web/src/layers/features/auth/ui/RequireSession.tsx",
+        "apps/web/src/layers/features/auth/ui/SignOutButton.tsx"
+      ]
+    },
+    {
+      "id": "job",
+      "title": "Your translation",
+      "route": "/en/jobs/{id}",
+      "built_by": "DT-041",
+      "keyword": "job",
+      "source": [
+        "apps/web/src/layers/views/job/ui/JobPage.tsx",
+        "apps/web/src/layers/features/job/ui/JobStatusView.tsx"
+      ]
+    },
+    {
+      "id": "route-error",
+      "title": "This page could not be shown",
+      "route": "error boundary of the locale segment",
+      "built_by": "DT-041",
+      "keyword": "error",
+      "source": [
+        "apps/web/app/[locale]/error.tsx"
+      ]
+    },
+    {
+      "id": "global-error",
+      "title": "The application could not start",
+      "route": "error boundary of the root layout",
+      "built_by": "DT-041",
+      "keyword": "error",
+      "source": [
+        "apps/web/app/global-error.tsx"
+      ]
+    },
+    {
+      "id": "failure-alert",
+      "title": "Failure alert",
+      "route": "component shown inside the screens above",
+      "built_by": "DT-041",
+      "keyword": "error",
+      "source": [
+        "apps/web/src/layers/shared/ui/FailureAlert.tsx"
+      ]
+    },
+    {
+      "id": "errors",
+      "title": "Every error code of the catalogue",
+      "route": "the message of each code of docs/design/messages.json as the application shows it",
+      "built_by": "DT-041",
+      "keyword": "error",
+      "source": []
+    }
+  ],
+  "shared_sources": [
+    "apps/web/src/layers/widgets/app-frame/ui/AppFrame.tsx",
+    "apps/web/src/layers/shared/ui/FailureAlert.tsx",
+    "apps/web/src/layers/shared/api/translator.ts"
+  ],
+  "api_only": [
+    {
+      "id": "download",
+      "what": "The translated file. The Download button of the job screen calls it and saves the file.",
+      "route": "GET /jobs/{id}/output"
+    }
+  ],
+  "not_built": [
+    {
+      "id": "youtube-link",
+      "what": "A choice between a file and a YouTube link on the new translation screen.",
+      "ticket": "DT-041",
+      "keyword": "YouTube"
+    },
+    {
+      "id": "optional-source-language",
+      "what": "The source language as an optional field, detected when left empty. The form requires it and the API answers source_language_required.",
+      "ticket": "DT-041",
+      "keyword": "optional"
+    },
+    {
+      "id": "improvement-stage",
+      "what": "The improvement stage on the job screen with the flagged blocks handled.",
+      "ticket": "DT-041",
+      "keyword": "improvement stage"
+    },
+    {
+      "id": "improved-blocks",
+      "what": "The result lists each improved block with the engine's translation, the improved translation and the reason. The job screen shows only the count of improved parts.",
+      "ticket": "DT-041",
+      "keyword": "improved block"
+    },
+    {
+      "id": "upgrade-button",
+      "what": "The upgrade button marked as not available yet, on the new translation screen and on Settings.",
+      "ticket": "DT-079",
+      "keyword": "upgrade"
+    },
+    {
+      "id": "settings",
+      "what": "The Settings screen with the plan name and its four limits.",
+      "ticket": "DT-079",
+      "keyword": "Settings"
+    },
+    {
+      "id": "admin-sign-in",
+      "what": "The administrator application: sign-in with the states signed out, wrong password and role refused.",
+      "ticket": "DT-077",
+      "keyword": "sign-in"
+    },
+    {
+      "id": "admin-overview",
+      "what": "The administrator overview: service health, accounts summary, five menu entries that do not navigate.",
+      "ticket": "DT-077",
+      "keyword": "overview"
+    },
+    {
+      "id": "suspended-account",
+      "what": "A page for a blocked account. The API answers account_blocked and the web application shows it as a message where the request failed.",
+      "ticket": "DT-053",
+      "keyword": "blocked"
+    },
+    {
+      "id": "history",
+      "what": "The history of translations.",
+      "ticket": "DT-048",
+      "keyword": "history"
+    },
+    {
+      "id": "access-tokens",
+      "what": "The access tokens screen.",
+      "ticket": "DT-048",
+      "keyword": "tokens"
+    },
+    {
+      "id": "glossary",
+      "what": "The glossary screen and the glossary choice on the form.",
+      "ticket": "DT-097",
+      "keyword": "glossary"
+    },
+    {
+      "id": "chat",
+      "what": "The chat panel.",
+      "ticket": "DT-082",
+      "keyword": "chat"
+    },
+    {
+      "id": "purchase",
+      "what": "The purchase page the upgrade button leads to.",
+      "ticket": "DT-085",
+      "keyword": "purchase"
+    }
+  ],
+  "code_screens": {
+    "translate": ["intake", "jobs-api", "formats", "storage", "pdf", "plans"],
+    "job": ["engine", "runtime", "translation", "provider", "pdf"],
+    "sign-in": ["auth"]
+  },
+  "fallback_states": ["translate/unknown-code-no-text", "job/failed-unknown-code"],
+  "literal_exclusions": [
+    {
+      "file": "apps/web/src/layers/features/job/ui/JobStatusView.tsx",
+      "text": "Nothing to show.",
+      "reason": "the emptyText of the result table; the table always has its two rows, so the application never shows it"
+    }
+  ]
+}
