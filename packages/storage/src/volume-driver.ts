@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import type { Readable } from 'node:stream';
 import { LocalDisk } from '@nestjs/storage';
 import { StorageError } from './errors';
+import { assertFloorSettings, effectiveFloor } from './floor';
 import { assertStorageKey } from './key';
 import type { StorageKey } from './key';
 
@@ -24,8 +25,9 @@ export interface FileStore {
 
 export interface FileStoreOptions {
   root: string;
-  freeSpaceFloorBytes?: number;
-  freeSpaceFloorPercent?: number;
+  /** Required, with no default: a store without the configured floor must not be constructible (see floor.ts). */
+  freeSpaceFloorBytes: number;
+  freeSpaceFloorPercent: number;
   volumeSpace?: (dir: string) => Promise<VolumeSpace>;
   /** A temporary file not written for this long is stale and any store start may remove it. Default one hour. */
   staleTempMs?: number;
@@ -133,7 +135,20 @@ export async function readTextFile(file: string): Promise<string | null> {
   }
 }
 
+/** An out-of-space errno of the file system, on the error or on its cause chain: ENOSPC (full) or EDQUOT (quota). */
+function isNoSpace(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== null && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (code === 'ENOSPC' || code === 'EDQUOT') return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 export async function createFileStore(options: FileStoreOptions): Promise<FileStore> {
+  // Before anything touches the disk: a store without a valid floor is refused, not given a default.
+  assertFloorSettings(options);
   await mkdir(options.root, { recursive: true });
   const root = await realpath(options.root);
   const tempDir = path.join(root, '.nest-storage', 'tmp');
@@ -142,8 +157,6 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
   await registerOwner(root);
   await sweepTempDir(root, tempDir, options.staleTempMs ?? STALE_TEMP_MS);
 
-  const floorBytes = options.freeSpaceFloorBytes ?? 1073741824;
-  const floorPercent = options.freeSpaceFloorPercent ?? 10;
   const readSpace = options.volumeSpace ?? (async (dir: string): Promise<VolumeSpace> => {
     const space = await statfs(dir);
     return {
@@ -168,8 +181,7 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
         if (sourceError === undefined) sourceError = error;
       });
 
-      const floorOf = (space: VolumeSpace): number =>
-        Math.max(floorBytes, Math.ceil((space.totalBytes * floorPercent) / 100));
+      const floorOf = (space: VolumeSpace): number => effectiveFloor(space.totalBytes, options);
       const space = await readSpace(root);
       const floor = floorOf(space);
       if (space.freeBytes < floor || (declaredSize !== undefined && space.freeBytes - declaredSize < floor)) {
@@ -212,6 +224,9 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
         await disk.put(keyValue, body());
       } catch (error) {
         if (error instanceof StorageError && error.code === 'storage_full') throw error;
+        // The floor check passed and the file system itself is full (another writer, a volume quota): the same answer as
+        // a refused put, so no caller has to read an errno. Other write errors (EIO, ...) stay storage_write_failed.
+        if (error !== sourceError && isNoSpace(error)) throw new StorageError('storage_full', { cause: error });
         if (sourceTouched || sourceError !== undefined) {
           throw new StorageError('storage_write_failed', { cause: sourceError ?? error });
         }

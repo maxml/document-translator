@@ -3,9 +3,10 @@ import { acceptTranslation, attachAccepted, judgeUnchanged } from '@document-tra
 import { FormatError, writeDocument } from '@document-translator/formats';
 import { memoKey } from '@document-translator/memo';
 import { joinUnits, splitDocument } from '@document-translator/units';
-import { newStorageKey } from '@document-translator/storage';
+import { StorageError, newStorageKey } from '@document-translator/storage';
 import type { HeldAttempt } from '@document-translator/queue';
 import { loadDocument, loadJob, loadUnits } from './data';
+import { formatLogLine } from './log-line';
 import { memoRequestOf } from './request';
 import type { TranslateDeps } from './types';
 
@@ -110,7 +111,19 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
     const bytes = writeDocument(document, { language: job.targetLanguage });
     await deps.resultStore.put(key, Readable.from([Buffer.from(bytes)]), { declaredSize: bytes.length });
   } catch (error) {
-    const code = error instanceof FormatError ? error.code : 'translation_output_failed';
+    // A volume under its free-space floor is the service's condition, not the document's: the job ends with the
+    // storage_full code ("not enough free space, tell the operator"), not with a failure that blames the document.
+    const code = error instanceof FormatError
+      ? error.code
+      : error instanceof StorageError && error.code === 'storage_full' ? 'storage_full' : 'translation_output_failed';
+    // The operator's log gets the same line shape as every worker event: level error, the code as err.code, the job id
+    // and the errno of the cause (a code, never free error text). The job row keeps only the code.
+    if (!(error instanceof FormatError)) {
+      const causeCode = (error instanceof Error && typeof (error.cause as { code?: unknown } | undefined)?.code === 'string')
+        ? (error.cause as { code: string }).code
+        : undefined;
+      process.stderr.write(formatLogLine({ event: 'result_store_failed', jobId, code, ...(causeCode === undefined ? {} : { cause_code: causeCode }) }, new Date()));
+    }
     await deps.resultStore.delete(key).catch(() => undefined);
     await deps.queue.fencedWrite(held, async (tx) => {
       await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'failed', ${code}::text)`;

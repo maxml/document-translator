@@ -15,8 +15,8 @@ Storage keys are fresh random ids written as 32 lowercase hexadecimal characters
 The configuration slice provides these settings and local values:
 
 - `STORAGE_DRIVER`: `volume`.
-- `STORAGE_FREE_FLOOR_BYTES`: `1073741824` (1 GiB).
-- `STORAGE_FREE_FLOOR_PERCENT`: `10`.
+- `STORAGE_FREE_FLOOR_BYTES`: `2147483648` (2 GiB).
+- `STORAGE_FREE_FLOOR_PERCENT`: `0` (off).
 - `STORAGE_UPLOAD_ROOT`: `/data/uploads`.
 - `STORAGE_RESULT_ROOT`: `/data/results`.
 

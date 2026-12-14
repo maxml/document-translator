@@ -13,6 +13,13 @@ async function newStore() {
 }
 
 async function watchWrites(root) {
+  // The spies below replace functions of node:fs and node:fs/promises. They only reach the file store driver when
+  // Jest loads @nestjs/storage (an ES module package) through its CommonJS transform. With --experimental-vm-modules
+  // Jest loads it as a native ES module, whose named imports of node:fs/promises are fixed bindings that a spy cannot
+  // replace, so every rename and sync would go unseen and these tests would fail for no product reason.
+  if (process.execArgv.concat(process.env.NODE_OPTIONS ?? '').join(' ').includes('experimental-vm-modules')) {
+    throw new Error('store.int.spec.ts spies on node:fs and must run without --experimental-vm-modules');
+  }
   const events = [];
   let active = true;
   const install = (target, name, kind) => {
