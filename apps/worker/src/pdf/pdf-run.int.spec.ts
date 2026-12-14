@@ -13,7 +13,7 @@ import { createMemo } from '@document-translator/memo';
 import { createPlans } from '@document-translator/plans';
 import { registerTranslateStages } from '@document-translator/translate';
 import type { TranslateDeps } from '@document-translator/translate';
-import { createFileStore, storageKey } from '@document-translator/storage';
+import { StorageError, createFileStore, storageKey } from '@document-translator/storage';
 import { DEFAULT_DIGEST, DEFAULT_MODELS_CHECKSUM, startStubEngine } from '../../../../packages/engine/src/testing/stub-engine';
 import { ensureAccount } from '../../../../packages/db/test/helpers/rows';
 import { setupQueueEnv, teardownQueueEnv } from '../../../../packages/queue/test/queue-helpers';
@@ -189,6 +189,17 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     const downloaded = await intake.getOutput(account, jobId);
     expect(downloaded.name).toBe('translated-uk.pdf');
     expect(runRegistry.size()).toBe(0);
+  });
+
+  test('a result that cannot be stored because the volume is under its free-space floor ends the job with storage_full, not unit_dead and not a retry', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Hello world', 'The value is 42']]));
+    const fullStore = { ...resultStore, put: async () => { throw new StorageError('storage_full'); }, delete: async () => undefined } as typeof resultStore;
+    const held = await env.queue.fetch('pdf-run');
+    expect(held).not.toBeNull();
+    await handlePdfRun({ ...deps, resultStore: fullStore }, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 });
+    expect(await stateOf(jobId)).toEqual({ state: 'failed', error_code: 'storage_full' });
+    expect(await env.queue.fetch('pdf-run')).toBeNull();
   });
 
   test('a run logs its start and its end with the job id and a run id, and the status counts its strings, with no document text in the log', async () => {

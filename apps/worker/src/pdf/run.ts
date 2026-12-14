@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { HeldAttempt } from '@document-translator/queue';
-import { newStorageKey, storageKey } from '@document-translator/storage';
+import { StorageError, newStorageKey, storageKey } from '@document-translator/storage';
 import type { TranslateDeps } from '@document-translator/translate';
 import { RunLostError } from './client';
 import type { PdfEngineClient } from './client';
@@ -168,6 +168,12 @@ export async function handlePdfRun(
     await deps.resultStore.put(key, Readable.from([output]), { declaredSize: output.length });
   } catch (error) {
     await deps.resultStore.delete(key).catch(() => undefined);
+    // A volume under its free-space floor is not cured by another delivery: the job ends with storage_full ("not enough
+    // free space, tell the operator") instead of being retried into unit_dead.
+    if (error instanceof StorageError && error.code === 'storage_full') {
+      logPdfRun('pdf_run_failed', { jobId, runId, code: 'storage_full', seconds: Math.round((Date.now() - startedAt) / 1000), asked: entry.asked.size, kept: entry.retained.size, unresolved: entry.unresolved.size });
+      return failJob(deps, held, jobId, 'storage_full');
+    }
     throw error;
   }
   // As finalize: the object is deleted only when the transaction certainly rolled back or the fence refused us.

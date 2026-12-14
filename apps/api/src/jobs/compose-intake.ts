@@ -4,7 +4,7 @@ import { createEngineAdapter } from '@document-translator/engine';
 import { createPlans } from '@document-translator/plans';
 import { createQueue } from '@document-translator/queue';
 import type { HandlerEntry } from '@document-translator/queue';
-import { createFileStore } from '@document-translator/storage';
+import { createFileStore, freeSpaceFloorOptions } from '@document-translator/storage';
 import { intakeHolder } from './intake.holder';
 import { createIntakePort } from './real-intake';
 
@@ -34,10 +34,7 @@ export async function composeIntake(
   const engineSettings = readSlice(engineSlice, env);
   const deadlines = loadDeadlines(env);
 
-  const floors = {
-    freeSpaceFloorBytes: storage.STORAGE_FREE_FLOOR_BYTES,
-    freeSpaceFloorPercent: storage.STORAGE_FREE_FLOOR_PERCENT,
-  };
+  const floors = freeSpaceFloorOptions(storage);
   const store = await createFileStore({ root: storage.STORAGE_UPLOAD_ROOT, ...floors });
   const resultStore = await createFileStore({ root: storage.STORAGE_RESULT_ROOT, ...floors });
 

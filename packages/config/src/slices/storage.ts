@@ -35,12 +35,12 @@ export const storageSlice = defineSlice({
   STORAGE_FREE_FLOOR_BYTES: {
     comment: 'Smallest free space in bytes the volume must keep; a put that would go under it is refused',
     parse: (raw: string): number => asInteger('STORAGE_FREE_FLOOR_BYTES', raw, 1, Number.MAX_SAFE_INTEGER),
-    local: '1073741824',
+    local: '2147483648',
   },
   STORAGE_FREE_FLOOR_PERCENT: {
-    comment: 'Smallest free space as a percent of the volume size (0 to 100); the larger of the two floors applies',
+    comment: 'Smallest free space as a percent of the volume size (0 to 100), 0 means off; the larger of the two floors applies',
     parse: (raw: string): number => asInteger('STORAGE_FREE_FLOOR_PERCENT', raw, 0, 100),
-    local: '10',
+    local: '0',
   },
   STORAGE_UPLOAD_ROOT: {
     comment: 'Directory where uploaded files are stored (mount point of the uploaded files volume)',

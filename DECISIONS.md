@@ -183,7 +183,7 @@ The driver is `LocalDisk` of the official NestJS storage package, behind `FileSt
 
 A put writes to a temporary name in a directory on the same volume, syncs the bytes, and then renames the temporary file to the key. It reports done only after the rename, so a completed key never names a partial file; startup removes temporary files left by a killed process.
 
-The free-space floor defaults to 1 GiB or 10 percent of the volume, whichever is larger, and is set in the config slice. The check runs before the first byte of a put is read and also accounts for a declared size.
+The free-space floor defaults to an absolute 2 GiB, with the percentage floor off (a percentage of a big disk refused every upload with tens of gigabytes free); both are set in the config slice, and the larger of the two applies when a percentage is configured. The API and the worker build their stores from one shared function of the storage package, so they cannot hold different floors. The check runs before the first byte of a put is read and also accounts for a declared size.
 
 Keys are generated ids, never user-supplied file names. The driver is the single choke point that validates every key and performs every file system operation for stored files.
 
