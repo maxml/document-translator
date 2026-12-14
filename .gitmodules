@@ -1,0 +1,6 @@
+[submodule "vendor/pdf-engine"]
+	path = vendor/pdf-engine
+	url = https://github.com/PDFMathTranslate-next/PDFMathTranslate-next.git
+[submodule "tools/archify"]
+	path = tools/archify
+	url = https://github.com/tt-a1i/archify.git
