@@ -218,6 +218,16 @@ export interface JobStatus {
    * when cut), and how many are not listed; null for a job without such a list (a Markdown job, or before the result).
    */
   kept_strings: KeptStrings | null;
+  /**
+   * How many strings of a PDF job the automatic check flagged and the language model never saw, and why (reason names to
+   * counts, adding up to `count`); those strings stay as the machine translation wrote them. Null for a job without it.
+   */
+  flagged_not_sent: FlaggedNotSent | null;
+}
+
+export interface FlaggedNotSent {
+  count: number;
+  reasons: Record<string, number>;
 }
 
 export interface KeptStrings {

@@ -24,6 +24,13 @@ export interface JobStatus {
    * such list (a Markdown job, or a PDF job whose output is not stored yet).
    */
   keptStrings: KeptStrings | null;
+  /**
+   * The flagged strings of a PDF job that never reached the model, and why (`reasons` by name, adding up to `count`),
+   * as the run stored them with its output. These strings keep what the engine wrote (or the source text, or the sentence
+   * path's answer). Null for a job without that count (a Markdown job, a PDF job whose output is not stored yet, or one
+   * stored before the count existed).
+   */
+  flaggedNotSent: FlaggedNotSent | null;
   units: UnitStatusGroup[];
   /**
    * Strings the translator of the job was asked for, and how many have an answer (a translation or the source text kept
@@ -39,6 +46,24 @@ export interface JobStatus {
 export interface KeptStrings {
   items: Array<{ text: string; truncated: boolean }>;
   omitted: number;
+}
+
+export interface FlaggedNotSent {
+  count: number;
+  reasons: Record<string, number>;
+}
+
+/** The stored count, checked as the kept list is: a value of another shape is refused, and the reasons must add up to the count. */
+export function checkFlaggedNotSent(count: unknown, reasons: unknown): FlaggedNotSent | null {
+  if (count === null || count === undefined) return null;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || typeof reasons !== 'object' || reasons === null || Array.isArray(reasons)) {
+    throw new Error('unexpected flagged not sent');
+  }
+  const entries = Object.entries(reasons as Record<string, unknown>);
+  if (!entries.every(([, n]) => typeof n === 'number' && Number.isInteger(n) && n > 0)) throw new Error('unexpected flagged not sent');
+  const sum = entries.reduce((total, [, n]) => total + (n as number), 0);
+  if (sum !== count) throw new Error('unexpected flagged not sent');
+  return { count, reasons: Object.fromEntries(entries) as Record<string, number> };
 }
 
 /** The stored list, checked: a value of another shape is refused, never shown half-read. */
@@ -153,6 +178,11 @@ export async function getJobStatus(
           FROM job_events WHERE job_id = ${jobId}::uuid AND kind = 'output_stored' AND payload ? 'parts_total'
          ORDER BY seq DESC LIMIT 1
       `;
+      const notSent = await tx.$queryRaw<Array<{ count: number | null; reasons: unknown }>>`
+        SELECT (payload->>'flagged_not_sent')::int AS count, payload->'flagged_not_sent_reasons' AS reasons
+          FROM job_events WHERE job_id = ${jobId}::uuid AND kind = 'output_stored' AND payload ? 'flagged_not_sent'
+         ORDER BY seq DESC LIMIT 1
+      `;
       const source = settled[0] ?? counted[0];
       const strings = { asked: Number(source?.asked ?? 0), answered: Number(source?.answered ?? 0) };
 
@@ -173,6 +203,7 @@ export async function getJobStatus(
         lowConfidence: job.lowConfidence,
         lowConfidenceCount: job.lowConfidenceCount,
         keptStrings: checkKept(job.document?.keptSource ?? null),
+        flaggedNotSent: checkFlaggedNotSent(notSent[0]?.count, notSent[0]?.reasons),
         units,
         strings,
         lastEvent,

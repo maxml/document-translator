@@ -143,12 +143,32 @@ function shownView(view: StatusView): Omit<StatusView, 'kept_strings'> {
   return rest;
 }
 
+const NOT_SENT_REASON_WORDS: Record<string, string> = {
+  run_budget: 'the repair time of the run had run out',
+  slots_busy: 'no repair slot was free before the repair time of the run ran out',
+  step_failed: 'the repair step failed',
+};
+
+/**
+ * The sentence that tells the person how many strings the automatic check flagged and the language model never saw, with
+ * the reasons: those strings stay as the machine translation wrote them. Nothing when none, or for a job without the count.
+ */
+export function flaggedNotSentNote(notSent: StatusView['flagged_not_sent']): { flagged_not_sent_note?: string } {
+  if (notSent === null || !(notSent.count > 0)) return {};
+  const why = Object.entries(notSent.reasons).map(([reason, n]) => `${n} because ${NOT_SENT_REASON_WORDS[reason] ?? reason}`).join('; ');
+  const noun = notSent.count === 1 ? 'string was' : 'strings were';
+  return {
+    flagged_not_sent_note: `${notSent.count} ${noun} flagged by the automatic check for repair but never sent to the language model (${why}); they stay as the machine translation wrote them.`,
+  };
+}
+
 /** The sentence about the parts kept in the source language for a succeeded job, with the kept strings named. */
-function keptOf(view: StatusView): { kept_in_source_language?: string } {
+function keptOf(view: StatusView): { kept_in_source_language?: string; flagged_not_sent_note?: string } {
   const kept = keptInSource(view.low_confidence_count, view.units.total);
+  const notSent = flaggedNotSentNote(view.flagged_not_sent);
   const named = keptNamed(view.kept_strings);
-  if (kept.kept_in_source_language === undefined || named === undefined) return kept;
-  return { kept_in_source_language: `${kept.kept_in_source_language} ${named}` };
+  if (kept.kept_in_source_language === undefined || named === undefined) return { ...kept, ...notSent };
+  return { kept_in_source_language: `${kept.kept_in_source_language} ${named}`, ...notSent };
 }
 
 function declaredTypeOf(name: string): string | undefined {

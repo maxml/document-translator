@@ -1,5 +1,5 @@
 import { reserve, settle } from '@document-translator/ledger';
-import { readRecord } from '@document-translator/improve';
+import { flagReason, readRecord } from '@document-translator/improve';
 import type { Claim, MemoRequest } from '@document-translator/memo';
 import type { AcceptResult, TranslateDeps } from '@document-translator/translate';
 import { storableText } from '../pdf/kept';
@@ -52,8 +52,11 @@ async function repair(
   deps: TranslateDeps, run: RegisteredRun, text: string, candidate: string, failure: string | null, signal: AbortSignal, useModel: boolean,
 ): Promise<RepairOutcome> {
   const startedAt = { get value() { return run.repairStartedAt; }, set value(v: number | null) { run.repairStartedAt = v; } };
-  return repairString({
-    step: useModel ? deps.postEngine : undefined, held: run.held, jobId: run.jobId, subjectId: subjectOf(text), position: Math.max(0, run.order.indexOf(text)),
+  const outcome = await repairString({
+    step: useModel ? deps.postEngine : undefined,
+    // The rule of the improvement step itself: only such a string is a candidate for the model.
+    flagged: flagReason({ sourceText: text, candidate, failure }) !== null,
+    held: run.held, jobId: run.jobId, subjectId: subjectOf(text), position: Math.max(0, run.order.indexOf(text)),
     source: run.source, target: run.target, text, candidate, failure, signal, budget,
     check: checkOf(run, text),
     placeholders: (answer) => placeholdersMatch(text, answer),
@@ -71,6 +74,9 @@ async function repair(
       bySentence: translateBySentence,
     },
   }, startedAt);
+  // A flagged string the model never saw is counted on the run, by text: the result reports it (never silently dropped).
+  if (outcome.modelNotSent !== undefined) run.notSent.set(text, outcome.modelNotSent);
+  return outcome;
 }
 
 /** An accepted answer: the model may still repair it when the improvement rule flags it; the engine answer is the floor. */

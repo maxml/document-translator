@@ -288,6 +288,21 @@ describe('a refused string of a PDF run', () => {
     runRegistry.remove(run.token);
   });
 
+  test('a flagged string the run window kept from the model is counted on the run with its reason, an accepted string is not', async () => {
+    provider = createFakeProvider([call('c1', 'propose_edit', { text: PREFIX + REFUSED }), done]);
+    repairLimits.runBudgetMs = 0;
+    const run = await startRun();
+    const withModel = buildDeps();
+    const answer = await ask(withModel, run.token, REFUSED);
+    expect(answer.status).toBe(200);
+    expect(provider.requests).toHaveLength(0);
+    expect([...run.entry.notSent]).toEqual([[REFUSED, 'run_budget']]);
+    // A string the engine answered and the rule leaves alone is no candidate: it is not counted.
+    expect((await ask(withModel, run.token, 'Hello there')).status).toBe(200);
+    expect([...run.entry.notSent.keys()]).toEqual([REFUSED]);
+    runRegistry.remove(run.token);
+  });
+
   test('an edit that loses the placeholder never reaches the answer', async () => {
     provider = createFakeProvider([call('c1', 'propose_edit', { text: PREFIX + 'The first paragraph is here. The second one has nothing in it.' }), done]);
     const run = await startRun();

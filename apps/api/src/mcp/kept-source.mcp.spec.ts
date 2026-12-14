@@ -10,9 +10,12 @@ import { KEPT_NAMED_MAX_CHARS, KEPT_NAMED_MAX_ITEMS, TranslatorTools } from './t
 
 type Kept = IntakeStatus['keptStrings'];
 
-async function answer(kept: number, lowConfidence: boolean, filename: string, contentType: string, keptStrings: Kept = null): Promise<string> {
+async function answer(
+  kept: number, lowConfidence: boolean, filename: string, contentType: string, keptStrings: Kept = null,
+  flaggedNotSent: IntakeStatus['flaggedNotSent'] = null,
+): Promise<string> {
   const status: IntakeStatus = {
-    state: 'succeeded', errorCode: null, improvedBlocks: 0, lowConfidence, lowConfidenceCount: kept, keptStrings,
+    state: 'succeeded', errorCode: null, improvedBlocks: 0, lowConfidence, lowConfidenceCount: kept, keptStrings, flaggedNotSent,
     units: [], strings: { asked: 0, answered: 0 }, lastEvent: null, sourceLanguage: 'en', sourceLanguageOrigin: 'user',
   };
   const intake: IntakePort = {
@@ -27,8 +30,11 @@ async function answer(kept: number, lowConfidence: boolean, filename: string, co
   return reply.content[0]!.text;
 }
 
-async function statusBlock(kept: number, lowConfidence: boolean, filename: string, contentType: string, keptStrings: Kept = null): Promise<Record<string, unknown>> {
-  return JSON.parse(await answer(kept, lowConfidence, filename, contentType, keptStrings)) as Record<string, unknown>;
+async function statusBlock(
+  kept: number, lowConfidence: boolean, filename: string, contentType: string, keptStrings: Kept = null,
+  flaggedNotSent: IntakeStatus['flaggedNotSent'] = null,
+): Promise<Record<string, unknown>> {
+  return JSON.parse(await answer(kept, lowConfidence, filename, contentType, keptStrings, flaggedNotSent)) as Record<string, unknown>;
 }
 
 /** The sentences of the block: string values only, so a field name never counts as telling the person. */
@@ -94,5 +100,26 @@ describe('get_translation names the strings a PDF job kept in the source languag
     expect(String((await statusBlock(3, false, ...PDF)).kept_in_source_language)).toBe(
       '3 parts of the text could not be translated and stay in the source language in the translated file.',
     );
+  });
+});
+
+describe('get_translation says how many flagged strings the model never saw', () => {
+  const notSent = { count: 39, reasons: { slots_busy: 38, run_budget: 1 } };
+
+  test('the count is in the status block and a sentence names the reasons', async () => {
+    const block = await statusBlock(45, true, ...PDF, null, notSent);
+    expect(block.flagged_not_sent).toEqual(notSent);
+    const note = String(block.flagged_not_sent_note);
+    expect(note).toMatch(/\b39 strings were flagged\b.*never sent to the language model/);
+    expect(note).toContain('38 because no repair slot was free');
+    expect(note).toContain('1 because the repair time of the run had run out');
+    expect(note).toMatch(/stay as the machine translation wrote them/);
+  });
+
+  test('says nothing of the kind when every flagged string was sent, or the job has no count', async () => {
+    const none = await statusBlock(2, false, ...PDF, null, { count: 0, reasons: {} });
+    expect(none).not.toHaveProperty('flagged_not_sent_note');
+    expect(none.flagged_not_sent).toEqual({ count: 0, reasons: {} });
+    expect(await statusBlock(2, false, ...PDF)).not.toHaveProperty('flagged_not_sent_note');
   });
 });

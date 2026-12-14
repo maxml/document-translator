@@ -57,6 +57,37 @@ describe('a finished job says how many blocks stayed in the source language', ()
   });
 });
 
+describe('a finished PDF job says how many flagged parts the model never saw', () => {
+  const serve = (flagged_not_sent: { count: number; reasons: Record<string, number> } | null): void => {
+    server.use(
+      http.get(`${API}/jobs/${ID}`, () =>
+        HttpResponse.json(jobStatus({ id: ID, state: 'succeeded', percent: 100, source_language: 'en', source_language_origin: 'user', flagged_not_sent })),
+      ),
+    );
+  };
+
+  it('shows the count and the reasons, and that those parts stay as the machine wrote them', async () => {
+    serve({ count: 39, reasons: { slots_busy: 38, run_budget: 1 } });
+    renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
+    await screen.findByText('Some flagged parts were not repaired by the model');
+    const text = pageText();
+    expect(text).toContain('39 parts flagged by the automatic check were not sent to the language model');
+    expect(text).toContain('38: no repair slot was free before the repair time ran out');
+    expect(text).toContain('1: the repair time of the run had run out');
+    expect(text).toContain('stay as the machine translation wrote them');
+  });
+
+  it('shows nothing of the kind when every flagged part was sent, or the job has no count', async () => {
+    for (const none of [{ count: 0, reasons: {} }, null]) {
+      serve(none);
+      const { unmount } = renderWithClient(<JobStatusView id={ID} intervalMs={20} />);
+      await screen.findByText('Your translation is ready');
+      expect(screen.queryByText('Some flagged parts were not repaired by the model')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+});
+
 describe('a finished PDF job lists which parts stayed in the source language', () => {
   const texts = Array.from({ length: KEPT_SHOWN_ITEMS + 2 }, (_v, i) => `Kept sentence number ${i}.`);
 

@@ -16,6 +16,7 @@ const SUCCEEDED: IntakeStatus = {
   lowConfidence: false,
   lowConfidenceCount: 0,
   keptStrings: null,
+  flaggedNotSent: null,
   units: [],
   strings: { asked: 0, answered: 0 },
   lastEvent: null,
