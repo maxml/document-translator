@@ -34,5 +34,9 @@
   "output_not_ready": {
     "message": "The translated file is not ready: the job has not finished successfully.",
     "next_step": "Wait until the job shows that it succeeded, then download the file again."
+  },
+  "job_failed": {
+    "message": "The job failed, so it has no translated file and will not get one.",
+    "next_step": "Read the error code of the job to see why it failed, fix the file if the code names a problem with it, and upload it again as a new translation."
   }
 }

@@ -748,6 +748,24 @@ describe('reading a job back', () => {
       await again.close();
     }
   });
+
+  test('a failed job has no output: the refusal says the job failed and names its error code', async () => {
+    const owner = await newAccount();
+    const submitted = await send(owner);
+    const again = await restarted();
+    try {
+      await env.admin.query("UPDATE jobs SET state = 'failed', error_code = 'pdf_encrypted' WHERE id = $1", [submitted.jobId]);
+      const error = await again.intake.getOutput(owner, submitted.jobId).then(
+        () => undefined,
+        (caught: unknown) => caught as { code?: string; message?: string; next_step?: string },
+      );
+      expect(error?.code).toBe('job_failed');
+      expect(error?.message).toContain('pdf_encrypted');
+      expect(error?.next_step).not.toMatch(/wait/i);
+    } finally {
+      await again.close();
+    }
+  });
 });
 
 function createCeilingIntake(): Intake {

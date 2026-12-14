@@ -137,6 +137,10 @@ export class JobsController {
     @Query('as') as?: string,
   ): Promise<StreamableFile> {
     const status = await this.ownedStatus(request, id);
+    // A failed job never gets an output, so it is not told to wait for one.
+    if (status.state === 'failed') {
+      throw new ProblemError('job_failed', `The job failed with ${status.errorCode ?? 'no error code'}, so there is no output to download.`);
+    }
     if (status.state !== 'succeeded') {
       throw new ProblemError('output_not_ready', `The job is ${status.state}, so there is no output to download yet.`);
     }

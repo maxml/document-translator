@@ -11,4 +11,5 @@ export const intakeErrors = {
   invalid_intake_request: { status: 400 },
   job_not_found: { status: 404 },
   output_not_ready: { status: 409 },
+  job_failed: { status: 409 },
 };
