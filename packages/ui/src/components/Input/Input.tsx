@@ -26,7 +26,7 @@ export function Input({ label, error, id, className, ...rest }: InputProps) {
         aria-invalid={hasError ? true : undefined}
         aria-describedby={hasError ? errorId : undefined}
         className={cx(
-          'w-full rounded-md border bg-surface px-3 py-2 font-body text-body text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50',
+          'w-full rounded-md border bg-surface px-3 py-2 font-body text-body text-fg placeholder:text-fg-muted autofill:shadow-[inset_0_0_0_1000px_var(--color-surface)] autofill:[-webkit-text-fill-color:var(--color-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50',
           hasError ? 'border-danger' : 'border-border',
           className,
         )}

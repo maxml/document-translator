@@ -1,9 +1,8 @@
-// Placeholder home page for the administrator application.
+import { AdminConsole } from './AdminConsole';
+
+// Read PUBLIC_API_URL on every request, so one image serves any environment.
+export const dynamic = 'force-dynamic';
+
 export default function Page() {
-  return (
-    <main>
-      <h1>Administration</h1>
-      <p>This application is a placeholder.</p>
-    </main>
-  );
+  return <AdminConsole apiUrl={process.env.PUBLIC_API_URL ?? 'http://localhost:4000'} />;
 }

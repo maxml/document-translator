@@ -60,7 +60,7 @@ export function CredentialsForm({ mode }: { mode: CredentialsMode }) {
   }
 
   return (
-    <Stack gap="large">
+    <Stack gap="large" className="mx-auto w-full max-w-md">
       <Text variant="title">{copy.title}</Text>
       <Form onSubmit={onSubmit} aria-label={copy.title}>
         <Input

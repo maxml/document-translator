@@ -8,4 +8,5 @@ export default {
   reactStrictMode: true,
   output: 'standalone',
   outputFileTracingRoot: join(here, '../../'),
+  transpilePackages: ['@document-translator/ui'],
 };

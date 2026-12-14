@@ -16,6 +16,8 @@ FROM deps AS builder
 # --chmod=a+rX: every user may read the files and traverse the directories, whatever the modes of the checkout.
 COPY --chmod=a+rX . .
 RUN pnpm install --offline --frozen-lockfile
+# Build the interface package the admin application takes its components and styles from.
+RUN pnpm --filter "admin^..." build
 RUN pnpm --filter admin build
 
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runner
