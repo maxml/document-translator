@@ -1,8 +1,8 @@
 interface Usage { inputTokens: number; outputTokens: number }
-interface CompleteRequest { model: string; prompt: string; maxOutputTokens: number }
+interface CompleteRequest { model: string; prompt: string; maxOutputTokens: number; messages?: unknown[]; tools?: unknown[] }
 interface CompleteOptions { signal: AbortSignal; timeoutMs: number }
 type Result =
-  | { kind: 'completed'; text: string; usage: Usage }
+  | { kind: 'completed'; text: string; usage: Usage; toolCalls?: Array<{ id: string; name: string; arguments: string }> }
   | { kind: 'refused'; usage?: Usage };
 interface RequestRecord {
   request: CompleteRequest;
@@ -11,8 +11,8 @@ interface RequestRecord {
   signalAborted: () => boolean;
 }
 export type FakeStep =
-  | { kind: 'success'; text?: string; usage?: Usage }
-  | { kind: 'http'; status: number }
+  | { kind: 'success'; text?: string; usage?: Usage; toolCalls?: Array<{ id: string; name: string; arguments: string }> }
+  | { kind: 'http'; status: number; code?: string; type?: string; param?: string }
   | { kind: 'drop' }
   | { kind: 'hang' }
   | { kind: 'refusal'; usage?: Usage }
@@ -61,10 +61,14 @@ function play(step: FakeStep, signal: AbortSignal): Promise<Result> {
         kind: 'completed' as const,
         text: step.text ?? 'ok',
         usage: step.usage ?? { inputTokens: 1, outputTokens: 1 },
+        ...(step.toolCalls === undefined ? {} : { toolCalls: step.toolCalls }),
       });
     case 'http':
       return Promise.reject(Object.assign(new Error(`fake http ${step.status}`), {
         status: step.status,
+        ...(step.code === undefined ? {} : { providerCode: step.code }),
+        ...(step.type === undefined ? {} : { providerType: step.type }),
+        ...(step.param === undefined ? {} : { providerParam: step.param }),
       }));
     case 'drop':
       return Promise.reject(Object.assign(new Error('fake connection reset'), { code: 'ECONNRESET' }));

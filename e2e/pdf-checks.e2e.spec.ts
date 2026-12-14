@@ -97,7 +97,7 @@ function largestStayed(sourceText: string, resultText: string, kept: number): st
 }
 
 function scenarioShareBound(sourceText: string, resultText: string, kept: number): number {
-  return shareWithAllowance(resultText, largestStayed(sourceText, resultText, kept), ['Mara Quill', 'Google Research']);
+  return shareWithAllowance(resultText, largestStayed(sourceText, resultText, kept), ['Mara Quill', 'Google Research'], sourceText);
 }
 
 function covers(sourceText: string, resultText: string, kept: number): boolean {
@@ -227,13 +227,13 @@ describe('the share bound excuses only English the API reports as kept', () => {
       'Workers take 10 minutes per job on average.',
       'The checkpoints were written at 10-minute intervals and the last 5 were kept.',
     ]);
-    expect(shareWithAllowance(realResult, REAL_REPORTED, names)).toBeGreaterThanOrEqual(MIN_SHARE);
+    expect(shareWithAllowance(realResult, REAL_REPORTED, names, realSource)).toBeGreaterThanOrEqual(MIN_SHARE);
     expect(keptCoversStayed(realSource, realResult, REAL_REPORTED)).toBe(true);
     // A list without one of the English texts that stayed: that text is neither covered nor excused.
     const withoutWorkers = REAL_REPORTED.filter((text) => !text.startsWith('Workers'));
     expect(keptCoversStayed(realSource, realResult, withoutWorkers)).toBe(false);
     expect(unreportedStayed(realSource, realResult, withoutWorkers)).toEqual(['Workers take 10 minutes per job on average.']);
-    expect(excusedEnglishLetters(realResult, withoutWorkers, names)).toBeLessThan(excusedEnglishLetters(realResult, REAL_REPORTED, names));
+    expect(excusedEnglishLetters(realResult, withoutWorkers, names, realSource)).toBeLessThan(excusedEnglishLetters(realResult, REAL_REPORTED, names, realSource));
     // Fewer reported strings than English units: the rest is not excused.
     expect(scenarioShareBound(realSource, realResult, 1)).toBeLessThan(MIN_SHARE);
     expect(covers(realSource, realResult, 2)).toBe(false);
@@ -251,6 +251,45 @@ describe('the share bound excuses only English the API reports as kept', () => {
     expect(unreportedStayed(realSource, english, REAL_REPORTED)).toEqual([paragraph.replace('\n', ' ')]);
     expect(keptCoversStayed(realSource, english, REAL_REPORTED)).toBe(false);
     expect(shareWithAllowance(english, REAL_REPORTED, names)).toBeLessThan(MIN_SHARE);
+  });
+
+  // The list a full run on the sentence path reported (6 items, low_confidence_count 6), verbatim: whole source strings
+  // the translator answered in part, and paragraphs that stand in the output as the supervisor read them (spaces lost at
+  // wraps). Its result left in English the same three sentences as the result above, the one about workers twice.
+  const SENTENCE_PATH_REPORTED = [
+    'The mean delay is {v1}/ where L is the mean length of the queue. In 95%of the runs the delay stayed below 4.5 seconds.',
+    'Workers take 10 minutes per job onaverage. The total of 1,250,000 jobs was split into 25 batches of equal size.',
+    'Google Research mara.quill@example.org',
+    'The results are stable across all runs. A job that waits longer than {v1}seconds is counted as late. Table 1 lists the measured delay for each queue length n.In 95% of the runs the delay stayed below 4.5 seconds. The checkpoints were written at 10-minute intervals and the last 5 were kept. Each run started from an empty queue and a cold cache.',
+    'A queue holds jobs until a worker is free. The mean delay is {v1}/ where L is the mean length of the queue. Workers take10 minutes per job on average. We measured 100,000 jobs in 3.5 days with k workers.',
+    'Mara Quill',
+  ];
+
+  it('a listed string the translator answered in part covers its own sentences that stayed, and the real result passes', () => {
+    expect(SENTENCE_PATH_REPORTED).toHaveLength(6);
+    expect(unreportedStayed(realSource, realResult, SENTENCE_PATH_REPORTED)).toEqual([]);
+    expect(keptCoversStayed(realSource, realResult, SENTENCE_PATH_REPORTED)).toBe(true);
+    expect(shareWithAllowance(realResult, SENTENCE_PATH_REPORTED, names, realSource)).toBeGreaterThanOrEqual(MIN_SHARE);
+  });
+
+  it('a sentence that no listed string holds is still reported and fails the bound, beside the sentences listed strings hold', () => {
+    const sentence = 'This report lists how the job queue behaved in the last quarter.';
+    const translated = 'Цей звіт списує про те, як черга роботи поводиться в останній квартал.';
+    expect(realResult.indexOf(translated)).toBeGreaterThan(0);
+    const english = realResult.replace(translated, sentence);
+    expect(SENTENCE_PATH_REPORTED.some((item) => item.includes('This report'))).toBe(false);
+    expect(unreportedStayed(realSource, english, SENTENCE_PATH_REPORTED)).toEqual([sentence]);
+    expect(keptCoversStayed(realSource, english, SENTENCE_PATH_REPORTED)).toBe(false);
+    expect(shareWithAllowance(english, SENTENCE_PATH_REPORTED, names, realSource)).toBeLessThan(MIN_SHARE);
+  });
+
+  it('a sentence of a listed string covers no more occurrences than the listed strings hold it', () => {
+    // One listed string, translated in part, holds the sentence once; the result holds it twice: one occurrence stays unreported.
+    const kept = 'Workers take 10 minutes per job on average.';
+    const source = `Queue report\nThe queue is long. ${kept}\nSummary\n${kept} It was measured.`;
+    const result = `Звіт про чергу\nЧерга довга. ${kept}\nПідсумок\n${kept} Це було виміряно.`;
+    expect(unreportedStayed(source, result, [`The queue is long. ${kept}`])).toEqual([kept]);
+    expect(unreportedStayed(source, result, [`The queue is long. ${kept}`, `${kept} It was measured.`])).toEqual([]);
   });
 
   it('a reported string excuses the English it holds wherever the result holds it, laid out again, with a formula in place of its placeholder, and never a letter twice', () => {
@@ -271,7 +310,14 @@ describe('the share bound excuses only English the API reports as kept', () => {
     expect(unreportedStayed(paragraph, result, [])).toEqual([paragraph]);
     expect(excusedEnglishLetters(result, listed)).toBe((paragraph.match(/[A-Za-z]/g) ?? []).length);
     // The hole of a placeholder is a formula, not a sentence: a listed string does not cover English far from its text.
-    expect(unreportedStayed(paragraph, result.replace('W = L / l', 'W = L / l and this is a whole English sentence that nobody listed as kept'), listed)).toHaveLength(1);
+    // With English in the hole the listed string no longer stands whole; what it still covers is its own whole sentence
+    // that stands ("In 95% ..."), never the English in the hole nor the sentence around the hole.
+    const widened = result.replace('W = L / l', 'W = L / l and this is a whole English sentence that nobody listed as kept');
+    const latin = (text: string): number => (text.match(/[A-Za-z]/g) ?? []).length;
+    expect(excusedEnglishLetters(widened, listed, [], paragraph)).toBe(latin('In 95% of the runs the delay stayed below 4.5 seconds.'));
+    expect(excusedEnglishLetters(widened, [], [], paragraph)).toBe(0);
+    // Without the source nothing can be attributed to a string that was not listed, so no sentence is excused.
+    expect(excusedEnglishLetters(widened, listed)).toBe(0);
   });
 
   it('a paragraph of several sentences is one string for the count', () => {
@@ -323,6 +369,22 @@ describe('a placeholder of a reported string stands for a formula, never for Eng
     const reported = ['If {v1} then {v2} else {v3} done.'];
     expect(unreportedStayed(source, result, reported)).toEqual([sentence]);
     expect(excusedEnglishLetters(result, reported)).toBe(0);
+  });
+});
+
+describe('a sentence of a listed string covers only that string, never another string that was not listed', () => {
+  it('a listed string answered in part does not cover the same sentence standing as another string that was not listed', () => {
+    // Two strings of the source. The first was answered in part: its first sentence stayed in English, its second was
+    // translated, and the product listed it. The second string is the same sentence on its own; it stayed wholly in
+    // English and the product did not list it. The only English occurrence of that sentence in the result is the
+    // second string's, so it is English the product left without saying so.
+    const sentence = 'Workers take 10 minutes per job on average.';
+    const first = `The queue is long. ${sentence}`;
+    const source = `Queue report\n${first}\nSummary\n${sentence}`;
+    const result = `Звіт про чергу\nThe queue is long. Працівники витрачають у середньому 10 хвилин на завдання.\nПідсумок\n${sentence}`;
+    expect(untranslatedSentences(source, result)).toEqual(['The queue is long.', sentence]);
+    expect(unreportedStayed(source, result, [first])).toEqual([sentence]);
+    expect(keptCoversStayed(source, result, [first])).toBe(false);
   });
 });
 

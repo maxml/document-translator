@@ -6,9 +6,14 @@ import {
 } from '../test/llm-helpers';
 
 const KEY = 'sk-test-KEYMARKER-91ab';
-type Mode = 'e500' | 'e429' | 'e400' | 'drop' | 'stall';
-const STATUS: Record<string, number> = { e500: 500, e429: 429, e400: 400 };
+type Mode = 'e500' | 'e429' | 'e400' | 'e400model' | 'drop' | 'stall';
+const STATUS: Record<string, number> = { e500: 500, e429: 429, e400: 400, e400model: 400 };
 const ERR_BODY = JSON.stringify({ error: { message: 'stub error', type: 'stub' } });
+// The message echoes a piece of the input on purpose: it must never reach a stored record or a log line.
+const ECHO = 'ECHOED-INPUT-TEXT-77';
+const MODEL_ERR_BODY = JSON.stringify({
+  error: { message: `The model does not exist: ${ECHO}`, type: 'invalid_request_error', param: 'model', code: 'model_not_found' },
+});
 const REQ = { model: 'test-model', prompt: 'hello', maxOutputTokens: 16 };
 
 let mode: Mode = 'e500';
@@ -30,7 +35,7 @@ const server = http.createServer((req, res) => {
     if (mode === 'drop') { req.socket.destroy(); return; }
     if (mode === 'stall') { req.socket.on('close', () => { closed += 1; }); return; }
     res.writeHead(STATUS[mode], { 'content-type': 'application/json' });
-    res.end(ERR_BODY);
+    res.end(mode === 'e400model' ? MODEL_ERR_BODY : ERR_BODY);
   });
 });
 
@@ -79,6 +84,26 @@ describe('llm adapter against a stub server', () => {
       expect(err.status).toBe(status);
       expect(hits).toBe(1);
     }
+  });
+
+  it('a 400 keeps the status and the provider error code, type and param on the error, and never its message', async () => {
+    reset('e400model');
+    const err = await fail(call());
+    expect(err).toMatchObject({ status: 400, providerCode: 'model_not_found', providerType: 'invalid_request_error', providerParam: 'model' });
+    expect(Object.keys(err).sort()).toEqual(['providerCode', 'providerParam', 'providerType', 'status']);
+    expect(JSON.stringify([err.message, Object.values(err)])).not.toContain(ECHO);
+  });
+
+  it('through the gateway a 400 gives a failure that holds the status and the code, and nothing of the message or the key', async () => {
+    const bad = await run('e400model', { retries: 3 });
+    expect(hits).toBe(1);
+    expect(bad.result).toEqual({
+      ok: false, code: 'provider_invalid_request', attempts: 1,
+      detail: { status: 400, code: 'model_not_found', type: 'invalid_request_error', param: 'model' },
+    });
+    const text = JSON.stringify([bad.result, await ledgerRows(env, bad.jobId)]);
+    expect(text).not.toContain(ECHO);
+    expect(text).not.toContain(KEY);
   });
 
   it('the key and the model travel in the request', async () => {

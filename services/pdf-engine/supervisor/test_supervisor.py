@@ -247,6 +247,42 @@ class SupervisorRules(unittest.TestCase):
         supervisor.work(run, params(pdf(["Hello world"], ["Second page"])))
         self.assertEqual((run.state, run.code), ("done", None))
 
+    def test_a_done_run_names_the_lines_whose_translator_command_died_before_its_record(self):
+        # A letter substitution stands for a translation; a command without its run directory ends at once, as
+        # translate_cmd.py does, and leaves no marker.
+        saved = supervisor.ENGINE_COMMAND
+        supervisor.ENGINE_COMMAND = [
+            'test -n "$PDF_RUN_DIR" && tr a-zA-Z n-za-mN-ZA-M' if part == "cat" else part for part in saved]
+        pages = params(pdf(["Charge the battery", "Wear a helmet"], ["Quill", "Check the brakes"]))
+        try:
+            seen = {}
+            for mode in ("", "lose_first_command", "lose_every_command"):
+                os.environ["STAND_IN_MODE"] = mode
+                run = new_run("kept-" + (mode or "none"))
+                supervisor.work(run, pages)
+                self.assertEqual(run.state, "done")
+                seen[mode] = run.view()["kept_lines"]
+        finally:
+            supervisor.ENGINE_COMMAND = saved
+        self.assertEqual(seen, {
+            "": [],
+            "lose_first_command": [["Charge the battery"]],
+            "lose_every_command": [["Charge the battery"], ["Wear a helmet"], ["Quill"], ["Check the brakes"]],
+        })
+
+    def test_lines_are_compared_by_words_on_their_own_page_and_no_lines_is_no_measurement(self):
+        paragraph = ["The queue holds every job", "until a worker is free"]
+        before = {"text_lines": [[["Title here"], paragraph], [["Name"]]]}
+        broken_anew = {"text_lines": [[["Titel hier"], ["The queue holds", "every job until a", "worker is free"]], [["Other"]]]}
+        self.assertEqual(supervisor.kept_lines(before, broken_anew), [paragraph])
+        self.assertEqual(supervisor.kept_lines(before, {"text_lines": [[["Name"]], [["x"]]]}), [])
+        self.assertIsNone(supervisor.kept_lines(before, {}))
+
+    def test_a_scan_has_its_own_answer_and_the_engine_is_not_started(self):
+        run = new_run("scan")
+        supervisor.work(run, params(pdf([], [])))
+        self.assertEqual((run.state, run.code, run.process), ("failed", "pdf_scanned", None))
+
 
 def tearDownModule():
     shutil.rmtree(WORK, ignore_errors=True)

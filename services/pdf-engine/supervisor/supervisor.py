@@ -10,6 +10,8 @@ HTTP interface (internal network only, no published port):
   POST   /runs?token=T&job=J&source=en&target=uk&startup=360&per_page=15&max_pages=400   body: the PDF bytes
          202 {"state": "running"} | 429 when every slot is taken | 400 without a token
   GET    /runs/T          {"state": "running"|"done"|"failed", "code": ..., "pages": N, "pid": N}
+                          of a done run also "kept_lines": [[line, ...] per paragraph], the input lines that
+                          still stand in the output, or null when that could not be measured
   GET    /runs/T/output   the translated PDF of a done run
   DELETE /runs/T          ends the child of the run (if still alive) and removes its files
 
@@ -20,12 +22,14 @@ The command it runs comes from the environment of the service (nothing here know
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -72,6 +76,7 @@ class Run:
         self.process = None
         self.dir = os.path.join(WORK_DIR, token)
         self.output = None
+        self.kept_lines = None
         self.aborted = False
         self.lock = threading.RLock()
         self.created = time.time()
@@ -92,7 +97,10 @@ class Run:
         return max(self.finished or 0, self.touched or 0) or None
 
     def view(self):
-        return {"state": self.state, "code": self.code, "pages": self.pages, "pid": self.pid}
+        view = {"state": self.state, "code": self.code, "pages": self.pages, "pid": self.pid}
+        if self.state == "done":
+            view["kept_lines"] = self.kept_lines
+        return view
 
 
 RUNS = {}
@@ -166,6 +174,38 @@ def text_lost(before, after):
 
 MIN_CHARS = 100
 MIN_SHARE = 0.2
+WORD = re.compile(r"[^\W\d_]{2,}")
+KEPT_SHARE = 0.8
+
+
+def word_pairs(text):
+    """The adjacent word pairs of a text, and its word when it has only one."""
+    words = WORD.findall(unicodedata.normalize("NFKC", text).casefold())
+    return words if len(words) == 1 else list(zip(words, words[1:]))
+
+
+def kept_lines(before, after):
+    """The lines of the input that still stand on the same page of the output, one list per paragraph that has any, or None
+    when the inspector gave no lines.
+
+    This is read from the two files, so a translator command that was killed, or ended before it recorded its call,
+    cannot hide the text it left untranslated. The worker, which knows every answer of its bridge, decides which of the
+    lines came from there (a name, a refused translation) and which never did. A line counts as standing when most of its
+    word pairs do: the engine may break the lines of a paragraph anew."""
+    was, now = before.get("text_lines"), after.get("text_lines")
+    if not isinstance(was, list) or not isinstance(now, list) or len(was) != len(now):
+        return None
+    kept = []
+    for paragraphs, output in zip(was, now):
+        text = "\n".join(line for lines in output for line in lines)
+        standing = set(word_pairs(text)) | set(WORD.findall(unicodedata.normalize("NFKC", text).casefold()))
+
+        def stands(line):
+            pairs = word_pairs(line)
+            return bool(pairs) and sum(pair in standing for pair in pairs) >= KEPT_SHARE * len(pairs)
+
+        kept.extend(found for found in ([line for line in lines if stands(line)] for lines in paragraphs) if found)
+    return kept
 
 
 def work(run, params):
@@ -235,6 +275,7 @@ def work(run, params):
         failures = os.path.join(run.dir, "translator-pending")
         if os.path.isdir(failures) and os.listdir(failures):
             return finish(run, "failed", "pdf_translator_failed")
+        run.kept_lines = kept_lines(info, check)
         run.output = produced
         finish(run, "done")
     except Exception as error:  # nothing may leave a run in `running` with no child

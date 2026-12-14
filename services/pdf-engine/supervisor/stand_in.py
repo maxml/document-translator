@@ -5,7 +5,8 @@
       it takes the strings of the input (the `(text) Tj` operators), calls the translator command for each one,
       concurrently, with the run token in the environment, ends a command that outlasts --clitranslator-timeout
       (three attempts, then it keeps the source text and still exits 0), and writes OUTDIR/<name>.<lang>.mono.pdf.
-      STAND_IN_MODE=hang: never finishes; hang_after: translates every string, then never finishes; STAND_IN_MODE=no_output: exits 0 and writes nothing.
+      STAND_IN_MODE=hang: never finishes; hang_after: translates every string, then never finishes; STAND_IN_MODE=no_output: exits 0 and writes nothing;
+      lose_first_command, lose_every_command: the translator command of the first string, or of every string, ends before it records its call.
   stand_in.py inspect INPUT                          prints the JSON line of inspect_pdf.py from the raw bytes.
 """
 import json
@@ -36,6 +37,7 @@ def inspect(path):
     if len(streams) == pages:
         result["text_chars"] = [sum(len(m.group(1)) for m in STRING.finditer(stream)) for stream in streams]
         result["text_pages"] = [bool(STRING.search(stream)) for stream in streams]
+        result["text_lines"] = [[[m.group(1).decode("utf-8", "replace")] for m in STRING.finditer(stream)] for stream in streams]
     return result
 
 
@@ -65,10 +67,17 @@ def engine(argv):
     answers = {}
     lock = threading.Lock()
 
+    strings = [match.group(1) for match in STRING.finditer(data)]
+    # The translator command of these strings starts without its run directory: it ends before it records or asks anything.
+    lost = set(strings if mode == "lose_every_command" else strings[:1] if mode == "lose_first_command" else [])
+
     def translate(text):
+        env = dict(os.environ)
+        if text in lost:
+            env.pop("PDF_RUN_DIR", None)
         for _ in range(3):
             try:
-                done = subprocess.run(command, shell=True, input=text, capture_output=True, timeout=timeout)
+                done = subprocess.run(command, shell=True, input=text, capture_output=True, timeout=timeout, env=env)
             except subprocess.TimeoutExpired:
                 continue
             if done.returncode == 0:
@@ -78,8 +87,7 @@ def engine(argv):
         with lock:
             answers[text] = text  # the engine keeps the source text and exits 0
 
-    strings = [match.group(1) for match in STRING.finditer(data)]
-    threads = [threading.Thread(target=translate, args=(text,)) for text in strings]
+    threads =[threading.Thread(target=translate, args=(text,)) for text in strings]
     for thread in threads:
         thread.start()
     for thread in threads:

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { TranslateDeps } from '@document-translator/translate';
+import { runRegistry } from '../pdf/registry';
 import { bridgeTranslate } from './bridge';
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -32,8 +33,13 @@ export function createBridgeServer(getDeps: () => TranslateDeps, deadlineMs: num
       // A caller that goes away (the engine ended its command) stops the work.
       const closed = new AbortController();
       response.on('close', () => closed.abort());
-      bridgeTranslate(getDeps(), token, Buffer.concat(chunks).toString('utf8'), AbortSignal.any([signal, closed.signal])).then(
-        (answer) => (answer.status === 200 ? reply(200, answer.text) : reply(answer.status, answer.reason)),
+      const text = Buffer.concat(chunks).toString('utf8');
+      bridgeTranslate(getDeps(), token, text, AbortSignal.any([signal, closed.signal])).then(
+        (answer) => {
+          if (answer.status !== 200) return reply(answer.status, answer.reason);
+          runRegistry.get(token ?? '')?.sent.set(text, answer.text);
+          return reply(200, answer.text);
+        },
         () => reply(500, 'bridge error'),
       );
     });

@@ -1,5 +1,5 @@
 import { defineStage, priceCost, reserve, settle } from '@document-translator/ledger';
-import { classifyFailure } from './classify';
+import { classifyFailure, detailOf } from './classify';
 import { assertConfig } from './config';
 import { computeCostMicros } from './cost';
 import { GatewayError } from './errors';
@@ -11,6 +11,7 @@ import type {
   GatewayConfig,
   ModelProvider,
   ProviderAnswer,
+  ProviderFailureDetail,
   Readiness,
 } from './types';
 
@@ -18,7 +19,7 @@ type SettleRecord = Parameters<typeof settle>[1];
 type FailureResult = Extract<CallResult, { ok: false }>;
 type SendOutcome =
   | { kind: 'answer'; answer: ProviderAnswer }
-  | { kind: 'failure'; code: FailureCode | 'provider_aborted'; answered: boolean };
+  | { kind: 'failure'; code: FailureCode | 'provider_aborted'; answered: boolean; detail?: ProviderFailureDetail };
 
 const SERVED_STAGES: readonly string[] = ['improve', 'chat'];
 
@@ -29,8 +30,8 @@ function inputBound(input: CallInput): number {
   return Math.max(input.estimatedInputTokens, Buffer.byteLength(input.prompt, 'utf8') + REQUEST_OVERHEAD_TOKENS);
 }
 
-function fail(code: FailureResult['code'], attempts: number): CallResult {
-  return { ok: false, code, attempts };
+function fail(code: FailureResult['code'], attempts: number, detail?: ProviderFailureDetail): CallResult {
+  return { ok: false, code, attempts, ...(detail === undefined ? {} : { detail }) };
 }
 
 function ignore(): void {
@@ -107,6 +108,26 @@ function abortWatcher(signal: AbortSignal): { promise: Promise<never>; dispose: 
   return { promise, dispose: () => signal.removeEventListener('abort', onAbort) };
 }
 
+/** PostgreSQL text and jsonb hold neither a NUL nor a lone surrogate. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const storableText = (text: string): string => text.replaceAll('\u0000', '').replace(LONE_SURROGATE, '�');
+
+/**
+ * What the provider said, in a form that a caller can keep. The one place it is made, before the answer is settled, kept
+ * or handed on: the run that was paid for and a later replay of its stored answer see the same text and the same tool
+ * arguments, so they decide the same way.
+ */
+function storable(answer: ProviderAnswer): ProviderAnswer {
+  if (answer.kind !== 'completed') return answer;
+  return {
+    ...answer,
+    text: storableText(answer.text),
+    ...(answer.toolCalls === undefined
+      ? {}
+      : { toolCalls: answer.toolCalls.map((call) => ({ id: storableText(call.id), name: storableText(call.name), arguments: storableText(call.arguments) })) }),
+  };
+}
+
 async function sendOnce(
   config: GatewayConfig,
   provider: ModelProvider,
@@ -125,17 +146,24 @@ async function sendOnce(
     if (input.signal?.aborted === true) controller.abort();
     if (controller.signal.aborted) throw abortError();
     const pending = provider.complete(
-      { model: config.model, prompt: input.prompt, maxOutputTokens: input.maxOutputTokens },
+      {
+        model: config.model,
+        prompt: input.prompt,
+        maxOutputTokens: input.maxOutputTokens,
+        ...(input.messages === undefined ? {} : { messages: input.messages }),
+        ...(input.tools === undefined ? {} : { tools: input.tools }),
+      },
       { signal: controller.signal, timeoutMs: config.timeoutMs },
     );
     pending.catch(ignore);
-    return { kind: 'answer', answer: await Promise.race([pending, watcher.promise]) };
+    return { kind: 'answer', answer: storable(await Promise.race([pending, watcher.promise])) };
   } catch (error) {
     const failure = classifyFailure(error, {
       callerAborted: input.signal?.aborted === true,
       timedOut,
     });
-    return { kind: 'failure', code: failure.code, answered: failure.answered };
+    const detail = detailOf(error);
+    return { kind: 'failure', code: failure.code, answered: failure.answered, ...(detail === undefined ? {} : { detail }) };
   } finally {
     clearTimeout(timer);
     input.signal?.removeEventListener('abort', onCallerAbort);
@@ -195,10 +223,26 @@ function settleAttempt(
   outcome: SendOutcome,
 ): Promise<void> {
   const record = settleRecord(config, input, attempt, outcome);
+  const store = input.inSettleTx;
+  // Every answer the provider gave is paid for and final, a refusal as much as a completion: the caller keeps it in this
+  // same write, so a delivery after a death between this write and the caller's own never asks again.
+  const answered = outcome.kind === 'answer' ? outcome.answer : null;
   return config.fencedWrite(
     input.held,
-    (tx) => settle(tx, record, { prices: config.prices }),
-    { rows: 1 },
+    async (tx) => {
+      await settle(tx, record, { prices: config.prices });
+      if (store !== undefined && answered !== null) {
+        await store(tx, {
+          text: answered.kind === 'completed' ? answered.text : '',
+          toolCalls: answered.kind === 'completed' ? answered.toolCalls ?? [] : [],
+          usage: answered.usage ?? {},
+          attempt,
+          ...(answered.kind === 'refused' ? { failure: 'provider_refused' as const } : {}),
+          ...(answered.kind === 'unusable' ? { failure: 'provider_invalid_request' as const } : {}),
+        });
+      }
+    },
+    { rows: store === undefined ? 1 : 2 },
   );
 }
 
@@ -240,6 +284,7 @@ async function runAttempts(
       return {
         ok: true,
         text: answer.text,
+        toolCalls: answer.toolCalls ?? [],
         attempt,
         attempts,
         usage: answer.usage ?? {},
@@ -247,7 +292,7 @@ async function runAttempts(
       };
     }
     if (!isRetryable(outcome.code) || attempts > config.retries) {
-      return fail(outcome.code, attempts);
+      return fail(outcome.code, attempts, outcome.detail);
     }
     await waitBackoff(config.backoffMs, input.signal);
     if (input.signal?.aborted === true) return fail('provider_aborted', attempts);

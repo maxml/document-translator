@@ -7,6 +7,8 @@ export interface RunStatus {
   code: string | null;
   pages: number | null;
   pid: number | null;
+  /** Of a done run: the source lines that still stand in the output, by paragraph. Absent or null when not measured. */
+  kept_lines?: string[][] | null;
 }
 
 /**

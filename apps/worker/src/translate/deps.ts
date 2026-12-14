@@ -3,6 +3,8 @@ import { startThresholds } from '@document-translator/accepted-translation';
 import type { Deadlines } from '@document-translator/config';
 import type { DbClient } from '@document-translator/db';
 import { createEngineAdapter } from '@document-translator/engine';
+import { createImproveStep } from '@document-translator/improve';
+import type { Gateway } from '@document-translator/llm';
 import { createMemo } from '@document-translator/memo';
 import type { Queue } from '@document-translator/queue';
 import { createFileStore } from '@document-translator/storage';
@@ -21,6 +23,8 @@ export async function buildTranslateDeps(input: {
   queue: Queue;
   deadlines: Deadlines;
   env: Record<string, string | undefined>;
+  /** The model gateway; with it the translation gets the improvement step, without it the engine answer stands. */
+  gateway?: Gateway | null;
 }): Promise<TranslateDeps> {
   const { db, queue, deadlines, env } = input;
   const engine = readSlice(engineSlice, env);
@@ -58,5 +62,17 @@ export async function buildTranslateDeps(input: {
     },
     capMicros: readSlice(llmSlice, env).LLM_JOB_CAP_MICROS,
     lowConfidenceShare: readSlice(translateSlice, env).LOW_CONFIDENCE_SHARE,
+    ...(input.gateway
+      ? {
+          postEngine: createImproveStep({
+            gateway: input.gateway,
+            db,
+            maxTurns: base.TURN_CAP_PER_BLOCK,
+            log: (line) => { process.stderr.write(`${JSON.stringify(line)}\n`); },
+            // One unit may use its whole turn allowance; each turn is bounded by the gateway's own call timeout.
+            runTimeoutMs: Math.floor((base.TURN_CAP_PER_BLOCK * deadlines.modelCallNs) / 1e6),
+          }),
+        }
+      : {}),
   };
 }

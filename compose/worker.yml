@@ -20,6 +20,9 @@ services:
     environment:
       NODE_ENV: development
       PORT: '4100'
+      # OPENAI_API_KEY, LLM_MODEL and LLM_JOB_CAP_MICROS come from env_file above: the key from the untracked .env, empty
+      # in .env.example. An empty key means no model call is made: the machine translation stands and flagged units are
+      # marked as skipped.
       # The same interpolation the engine's LT_TIMEOUT uses, so a value set in the shell or in .env reaches both.
       ENGINE_WORK_LIMIT_S: '${ENGINE_WORK_LIMIT_S:-50}'
       PDF_ENGINE_URL: http://pdf-engine:8090

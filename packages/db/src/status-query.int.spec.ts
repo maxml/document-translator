@@ -62,6 +62,9 @@ describe('job status query and UTC sessions', () => {
     expect(status?.strings).toEqual({ asked: 3, answered: 2 });
     await event('c', 'settled', 'success', null, 2);
     expect((await statusOf(client, id))?.strings).toEqual({ asked: 3, answered: 3 });
+    // The stored total of the finished run knows two parts more: one from the memo, one that never reached the bridge.
+    await mig.query("SELECT append_job_event($1::uuid, 'output_stored', $2::jsonb)", [id, JSON.stringify({ format: 'pdf', parts_total: 5, parts_answered: 4 })]);
+    expect((await statusOf(client, id))?.strings).toEqual({ asked: 5, answered: 4 });
     await client.$disconnect();
   });
 

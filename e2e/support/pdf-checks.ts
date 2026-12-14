@@ -197,37 +197,107 @@ const FORMULA_CHARACTER = String.raw`(?:\s|[^\p{L}\s]|(?<!\p{L})\p{L}(?!\p{L}))`
  * wherever the result holds it, as often as the result holds it; a placeholder in it (`{v1}`) matches the formula the
  * engine wrote in its place: at most `PLACEHOLDER_SPAN` characters, each a `FORMULA_CHARACTER`. A character is covered
  * at most once, however many reported strings hold it.
+ *
+ * A reported string that the result does not hold whole is a string of which the translator kept some sentences and
+ * translated the rest. Each whole sentence of it (three words or more, never a shorter fragment) covers the English it
+ * holds, matched the same way, but only as often as the reported strings that do not stand whole hold that sentence:
+ * a sentence of a listed string never excuses a further occurrence of the same English, and a sentence of a string
+ * that was not listed excuses nothing. Before a listed sentence may cover anything, the occurrences that a source
+ * string the product did not list could have produced are taken out: each such string accounts for as many occurrences
+ * of the sentence as it holds, and the listed sentence covers only what is left over. Without the source text nothing
+ * can be attributed, so no sentence covers anything (only whole listed strings do).
  */
-function keptPositions(translated: string, reported: readonly string[]): boolean[] {
+function keptPositions(translated: string, reported: readonly string[], source: string | undefined): boolean[] {
   const result = bareWithPositions(translated);
   const bareAt = new Map<number, number>(result.at.map((original, index) => [original, index]));
   const covered = Array<boolean>(result.text.length).fill(false);
   const literal = (part: string): string => Array.from(part).map((character) => character.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&')).join(String.raw`\s*`);
-  for (const item of new Set(reported)) {
+  const patternOf = (text: string): RegExp | null => {
     // The engine writes a formula back around its placeholder: the signs next to a placeholder ("{v1}/" for "W = L / l")
     // are part of the hole, so only letters and digits of the reported text have to stand as reported.
-    const parts = bare(item).split(/[^\p{L}\p{N}]*\{v\d+\}[^\p{L}\p{N}]*/u).filter((part) => part !== '');
-    if (parts.length === 0) continue;
+    const parts = bare(text).split(/[^\p{L}\p{N}]*\{v\d+\}[^\p{L}\p{N}]*/u).filter((part) => part !== '');
+    if (parts.length === 0) return null;
     const gap = String.raw`\s*${FORMULA_CHARACTER}{0,${PLACEHOLDER_SPAN}}?\s*`;
-    const pattern = new RegExp(parts.map(literal).join(gap), 'gu');
+    return new RegExp(parts.map(literal).join(gap), 'gu');
+  };
+  const positionsOf = (match: RegExpMatchArray): number[] => {
+    const out: number[] = [];
+    for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) {
+      const at = bareAt.get(i);
+      if (at !== undefined) out.push(at);
+    }
+    return out;
+  };
+  const standsWhole = new Set<string>();
+  for (const item of new Set(reported)) {
+    const pattern = patternOf(item);
+    if (pattern === null) continue;
     for (const match of translated.matchAll(pattern)) {
-      for (let i = match.index ?? 0; i < (match.index ?? 0) + match[0].length; i++) {
-        const at = bareAt.get(i);
-        if (at !== undefined) covered[at] = true;
-      }
+      standsWhole.add(item);
+      for (const at of positionsOf(match)) covered[at] = true;
+    }
+  }
+  // The sentences of the listed strings that do not stand whole, each with how often those strings hold it.
+  const sentences = new Map<string, { text: string; times: number }>();
+  for (const item of reported) {
+    if (standsWhole.has(item)) continue;
+    for (const sentence of sentencesOf(item)) {
+      const key = bare(sentence);
+      const entry = sentences.get(key) ?? { text: sentence, times: 0 };
+      entry.times += 1;
+      sentences.set(key, entry);
+    }
+  }
+  if (source === undefined) return covered;
+  // The source strings no listed string stands for (as the engine asked for it, a placeholder for its formula).
+  const isListed = (block: string): boolean =>
+    reported.some((item) => {
+      const pattern = patternOf(item);
+      if (pattern === null) return false;
+      return [...block.matchAll(pattern)].some((match) => bare(match[0]) === bare(block));
+    });
+  const unlisted = sourceStrings(source).filter((block) => !isListed(block));
+  const sourceBare = bare(source);
+  for (const { text, times } of sentences.values()) {
+    const pattern = patternOf(text);
+    if (pattern === null) continue;
+    // Occurrences an unlisted source string could have produced: every time it holds the sentence, as often as the
+    // source holds that string. They are English nobody reported, so they are attributed first.
+    const unlistedTimes = unlisted.reduce(
+      (sum, block) => sum + [...block.matchAll(pattern)].length * Math.max(1, countIn(sourceBare, bare(block))),
+      0,
+    );
+    // An occurrence a whole listed string already covers is that string's English, not one more of this sentence.
+    const free = [...translated.matchAll(pattern)].map(positionsOf).filter((positions) => !positions.every((at) => covered[at]));
+    const left = Math.min(times, Math.max(0, free.length - unlistedTimes));
+    for (const positions of free.slice(0, left)) {
+      for (const at of positions) covered[at] = true;
     }
   }
   return covered;
 }
 
 /**
+ * The whole sentences of a reported string, as the product stored it: a sentence ends at a full stop, a question or an
+ * exclamation mark followed by a capital (the stored text may have lost the space after it at a wrap, "n.In 95%").
+ * A piece of two words or fewer is not a sentence here.
+ */
+function sentencesOf(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s*(?=\p{Lu})/u)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.split(/\s+/).length > 2);
+}
+
+/**
  * The English letters of the result that the product's report excuses: the Latin letters that lie in an occurrence of a
  * string the API listed as kept (`kept_strings`), outside the e-mail addresses and the unchanged names. English that no
- * reported string holds is not excused, however many strings the product says it kept.
+ * reported string holds is not excused, however many strings the product says it kept. A sentence of a listed string
+ * that stands only in part is excused only when the source text is given (see `keptPositions`).
  */
-export function excusedEnglishLetters(translated: string, reported: readonly string[], unchanged: readonly string[] = []): number {
+export function excusedEnglishLetters(translated: string, reported: readonly string[], unchanged: readonly string[] = [], source?: string): number {
   const result = bareWithPositions(translated);
-  const covered = keptPositions(translated, reported);
+  const covered = keptPositions(translated, reported, source);
   const skip = unchangedPositions(translated, unchanged);
   let letters = 0;
   for (let i = 0; i < result.text.length; i++) {
@@ -241,9 +311,9 @@ export function excusedEnglishLetters(translated: string, reported: readonly str
  * same letters. A result that is only partly translated stays below the bound unless the API listed every string that
  * stayed in English.
  */
-export function shareWithAllowance(translated: string, reported: readonly string[], unchanged: readonly string[] = []): number {
+export function shareWithAllowance(translated: string, reported: readonly string[], unchanged: readonly string[] = [], source?: string): number {
   const all = lettersOf(withoutUnchanged(translated, unchanged));
-  return cyrillicShare(translated, unchanged) + (all === 0 ? 0 : excusedEnglishLetters(translated, reported, unchanged) / all);
+  return cyrillicShare(translated, unchanged) + (all === 0 ? 0 : excusedEnglishLetters(translated, reported, unchanged, source) / all);
 }
 
 /**
@@ -252,7 +322,7 @@ export function shareWithAllowance(translated: string, reported: readonly string
  */
 export function unreportedStayed(source: string, translated: string, reported: readonly string[]): string[] {
   const result = bareWithPositions(translated).text;
-  const covered = keptPositions(translated, reported);
+  const covered = keptPositions(translated, reported, source);
   return [...new Set(untranslatedSentences(source, translated))].filter((unit) => {
     const needle = bare(unit);
     for (let at = result.indexOf(needle); at >= 0; at = result.indexOf(needle, at + needle.length)) {

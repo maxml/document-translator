@@ -16,6 +16,13 @@ describe('the report of the strings a PDF run kept in the source language', () =
     },
   );
 
+  it('counts a kept part with no text to show as omitted, so the count still equals the listed items plus the omitted', () => {
+    const report = keptReport(strings(KEPT_LIST_MAX_ITEMS + 2), 1);
+    expect(report).toMatchObject({ count: KEPT_LIST_MAX_ITEMS + 3, omitted: 3 });
+    expect(report.items).toHaveLength(KEPT_LIST_MAX_ITEMS);
+    expect(keptReport([], 1)).toEqual({ count: 1, items: [], omitted: 1 });
+  });
+
   it('lists only text a jsonb value can hold: a NUL character and a lone surrogate become U+FFFD, the count stays', () => {
     const report = keptReport(['Nul\u0000byte {v0} kept', 'Lone \uD800 high', 'Lone \uDC00 low', 'Pair \u{1D400} kept']);
     expect(report.items.map((item) => item.text)).toEqual(['Nul�byte {v0} kept', 'Lone � high', 'Lone � low', 'Pair \u{1D400} kept']);

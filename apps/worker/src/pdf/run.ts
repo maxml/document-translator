@@ -8,6 +8,7 @@ import type { PdfEngineClient } from './client';
 import { keptReport } from './kept';
 import { logPdfRun, runIdOf } from './log';
 import { newRun, runRegistry } from './registry';
+import { judgePdfRun } from './verdict';
 
 // The codes the engine service reports that end the job. Anything else it reports is treated as a failed engine.
 const PERMANENT_CODES = new Set([
@@ -115,6 +116,7 @@ export async function handlePdfRun(
   const startedAt = Date.now();
   logPdfRun('pdf_run_started', { jobId, runId, attempt: held.retryCount, pages_limit: maxPages, bytes: bytes.length });
   let output: Buffer;
+  let keptLines: string[][] | null | undefined;
   try {
     // The token is registered before the request: a translator call can arrive as soon as the child starts.
     for (;;) {
@@ -127,6 +129,7 @@ export async function handlePdfRun(
     }
     for (;;) {
       const status = await client.status(token, signal);
+      keptLines = status.kept_lines;
       if (status.state === 'done') break;
       if (status.state === 'failed') {
         const code = status.code ?? 'pdf_engine_failed';
@@ -152,6 +155,12 @@ export async function handlePdfRun(
     throw new Error(`the run left ${entry.unresolved.size} string(s) without a translation (engine failure); the item is retried`);
   }
   if (output.length < 8 || output.subarray(0, 5).toString('latin1') !== '%PDF-') return failJob(deps, held, jobId, 'pdf_output_invalid');
+  // A translator command that died before it recorded its call leaves no trace but its source text in the output.
+  const verdict = judgePdfRun(entry, keptLines, deps.lowConfidenceShare);
+  if (!verdict.result) {
+    logPdfRun('pdf_run_retry', { jobId, runId, reason: 'no_string_asked', asked: 0, unresolved: 0 });
+    throw new Error(`${verdict.reason}; the item is retried`);
+  }
 
   const key = newStorageKey();
   try {
@@ -165,15 +174,16 @@ export async function handlePdfRun(
   try {
     await deps.queue.fencedWrite(held, async (tx) => {
       try {
-        // Strings kept in the source language on purpose are surfaced, as on the Markdown path: the count, and which
-        // strings they are (their source text, shown only to the job's owner through the status), both from one report.
-        // The event carries the count only: no document text goes into the events.
-        const report = keptReport(entry.retained);
-        const kept = report.count;
+        // Text that stayed in the source language is surfaced, as on the Markdown path: the count, and which parts they
+        // are (their source text, shown only to the job's owner through the status), both from one report of the verdict.
+        // The total is stored beside the count it belongs to: the ledger knows no string that came from the memo or that
+        // never reached the bridge. The status of the finished job reads it from here. The event carries counts only:
+        // no document text goes into the events.
+        const report = keptReport(verdict.kept, verdict.count - verdict.kept.length);
         const listed = JSON.stringify({ items: report.items, omitted: report.omitted });
-        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: kept });
+        const event = JSON.stringify({ format: 'pdf', bytes: output.length, kept_source: report.count, parts_total: verdict.total, parts_answered: verdict.answered });
         await tx.$executeRaw`UPDATE documents SET output_key = ${key.value}, kept_source = ${listed}::jsonb WHERE id = ${documentId}::uuid`;
-        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${entry.asked.size > 0 && kept / entry.asked.size > deps.lowConfidenceShare}, low_confidence_count = ${kept} WHERE id = ${jobId}::uuid`;
+        await tx.$executeRaw`UPDATE jobs SET low_confidence = ${verdict.lowConfidence}, low_confidence_count = ${report.count} WHERE id = ${jobId}::uuid`;
         await tx.$executeRaw`SELECT public.append_job_event(${jobId}::uuid, 'output_stored', ${event}::jsonb)`;
         await tx.$executeRaw`SELECT public.transition_job(${jobId}::uuid, 'succeeded', NULL::text)`;
         await deps.queue.complete(tx, held);
@@ -182,7 +192,7 @@ export async function handlePdfRun(
         throw error;
       }
     }, { rows: 5 });
-    logPdfRun('pdf_run_ended', { jobId, runId, seconds: Math.round((Date.now() - startedAt) / 1000), bytes: output.length, asked: entry.asked.size, kept: entry.retained.size });
+    logPdfRun('pdf_run_ended', { jobId, runId, seconds: Math.round((Date.now() - startedAt) / 1000), bytes: output.length, asked: entry.asked.size, kept: verdict.count, total: verdict.total });
   } catch (error) {
     if (rolledBack || (error as { code?: unknown }).code === 'stale_attempt') {
       await deps.resultStore.delete(key).catch(() => undefined);

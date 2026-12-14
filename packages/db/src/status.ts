@@ -20,7 +20,7 @@ export interface JobStatus {
   lowConfidenceCount: number;
   /**
    * The strings a PDF job kept in the source language, with their source text (the owner's own document text), as the
-   * run stored them with its output; `omitted` counts the kept strings past the list's cap. Null for a job that has no
+   * run stored them with its output; `omitted` counts the kept parts not listed (past the list's cap, or with no text to show). Null for a job that has no
    * such list (a Markdown job, or a PDF job whose output is not stored yet).
    */
   keptStrings: KeptStrings | null;
@@ -28,7 +28,9 @@ export interface JobStatus {
   /**
    * Strings the translator of the job was asked for, and how many have an answer (a translation or the source text kept
    * on purpose), counted from the ledger by distinct string. A PDF job has no units: this is its progress. The total is
-   * only what the engine has asked so far, so it is not a denominator until the job has ended.
+   * only what the engine has asked so far, so it is not a denominator until the job has ended. A finished PDF job has
+   * stored its own total with the result, in the same parts as `lowConfidenceCount`: that one is reported, because the
+   * ledger knows no string that the memo answered or that never reached the translator.
    */
   strings: { asked: number; answered: number };
   lastEvent: { seq: number; kind: string; state: string | null } | null;
@@ -146,7 +148,13 @@ export async function getJobStatus(
                count(DISTINCT subject_id) FILTER (WHERE event = 'settled' AND status = 'success')::int AS answered
           FROM ledger_events WHERE job_id = ${jobId}::uuid AND stage = 'engine'
       `;
-      const strings = { asked: Number(counted[0]?.asked ?? 0), answered: Number(counted[0]?.answered ?? 0) };
+      const settled = await tx.$queryRaw<Array<{ asked: number; answered: number }>>`
+        SELECT (payload->>'parts_total')::int AS asked, (payload->>'parts_answered')::int AS answered
+          FROM job_events WHERE job_id = ${jobId}::uuid AND kind = 'output_stored' AND payload ? 'parts_total'
+         ORDER BY seq DESC LIMIT 1
+      `;
+      const source = settled[0] ?? counted[0];
+      const strings = { asked: Number(source?.asked ?? 0), answered: Number(source?.answered ?? 0) };
 
       const event = await tx.jobEvent.findFirst({
         where: { jobId },

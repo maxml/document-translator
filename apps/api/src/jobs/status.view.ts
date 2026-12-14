@@ -12,8 +12,8 @@ export interface StatusView {
   low_confidence: boolean;
   low_confidence_count: number;
   /**
-   * The strings a PDF job kept in the source language (their source text) and how many past the list's cap are not
-   * listed; null for a job without such a list. `items.length + omitted` is `low_confidence_count` of a PDF job.
+   * The parts a PDF job kept in the source language (their source text) and how many are not listed (past the list's
+   * cap, or a kept part with no text to show); null for a job without such a list. `items.length + omitted` is `low_confidence_count` of a PDF job.
    */
   kept_strings: { items: Array<{ text: string; truncated: boolean }>; omitted: number } | null;
   last_event: { seq: number; kind: string; state: string | null } | null;
