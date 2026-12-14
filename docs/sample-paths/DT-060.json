@@ -1,0 +1,9 @@
+{
+  "ticket": "DT-060",
+  "description": "Paths where text in a script other than Latin appears: the Ukrainian reference translations of the golden set, one spec line with Ukrainian sample text, and the raw rows of measured runs that hold translated text.",
+  "paths": [
+    "tools/eval/golden/uk/",
+    "tools/eval/measure.spec.mjs",
+    "docs/evidence/quality/"
+  ]
+}

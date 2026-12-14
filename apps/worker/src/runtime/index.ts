@@ -3,6 +3,7 @@ import type { DbClient } from '@document-translator/db';
 import type { HandlerEntry, HeldAttempt, Queue } from '@document-translator/queue';
 import { createClaims } from '@document-translator/queue/liveness';
 import { loadCaps } from './caps';
+import { formatLogLine } from './log-line';
 import { releaseItem, runItem } from './item';
 import type { InFlight, ItemDeps } from './item';
 import { outageWaitS } from './outage';
@@ -29,7 +30,7 @@ export function startRuntime(options: RuntimeOptions): Runtime {
   let stopping = false;
 
   const log = (line: Record<string, unknown>): void => {
-    process.stderr.write(JSON.stringify(line) + '\n');
+    process.stderr.write(formatLogLine(line, new Date()));
   };
 
   const deps: ItemDeps = {

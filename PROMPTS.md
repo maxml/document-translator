@@ -13,8 +13,8 @@ Models and what each does:
 | Conductor: briefs, rulings on review findings, final wording | Claude Fable 5.2 | Holds the whole project in context |
 | Research authors and executors | Claude Sonnet 5.5 | Collects sources and runs probes; cheap enough to run six in parallel |
 | Independent fact-check and hostile review | GPT-6.1 (a different model family) | A reviewer from the author's own family tends to agree with it |
-| Judge for the golden dataset | Claude Opus | Different family from the OpenAI model whose output it scores |
-| Final compliance audit | Claude Opus, fresh context | Has seen none of the build sessions |
+| Judge for the golden dataset (planned, not run: the quality number reported is chrF, which uses no judge) | Claude Opus | Different family from the OpenAI model whose output it scores |
+| Final compliance audit (planned for submission; not done at the time of this entry) | Claude Opus, fresh context | Has seen none of the build sessions |
 
 ## What I delegated
 
@@ -26,14 +26,11 @@ Models and what each does:
 
 Delegated: the five probe scripts and their shared library, the logging translator command, the generator of the synthetic fixtures, the report helpers with their tests, and the first drafts of record 0023 and of the research report, each from a brief that listed the exact numbers and the format rules of the record checker.
 
-Written by hand: the choice to drive the engine as an unmodified container through its command translator, the rule that a PDF is one unit of recovery, and the wording of what the runs do not show: the call to the telemetry host, scanned input, other language pairs, and the comparison of candidates on the same files.
-
 Constrained in the briefs: every number in the record is quoted from the committed output of one run and cited to its lines in the results table, and a checker compares them; a merged page-range output is not called the same translation as the whole run, because the committed run covers one fixture only; the licence section is worded as a belief about aggregation and as not legal advice; the engine's timeout is described as the engine's own setting, read from the running engine, not as the one-second tick the probe observed, which is a lower bound.
 
 ### Translation engine and memo records
 
-Delegated: the comparison runs of three self-hosted engines, the duplicate-block counter, and the first drafts of ADR 0016 and ADR 0017, each from a brief that listed the facts and the checker's format rules. Written by hand: the decision itself (a deterministic engine for the draft, a model only for the improvement) and the wording of what the runs do not show.
-
+Delegated: the comparison runs of three self-hosted engines, the duplicate-block counter, and the first drafts of ADR 0016 and ADR 0017, each from a brief that listed the facts and the checker's format rules.
 Constrained in the briefs: the determinism claim is limited to the same image digest, model files and input on one machine, because the second call to the server often returned in about 3 ms, which points to a cache; the runs were repeated in fresh containers.
 
 Constrained in the briefs: the duplicate-block count is not called the benefit of the memo. It counts repeats inside one document, and the benefit is left to the kill-and-restart run.
@@ -56,14 +53,12 @@ Constrained in the briefs: the structure must carry a Markdown document with hea
 
 ### Engine container and adapter
 
-Delegated: the adapter modules (transport with timeout, retry and abort, response check, health cache, fake engine), the Dockerfile with the model installer, the verification and offline-start scripts and the compose fragment, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the words the package may not contain. Written by hand: the recorded model checksums, the contract fragment and this record.
-
+Delegated: the adapter modules (transport with timeout, retry and abort, response check, health cache, fake engine), the Dockerfile with the model installer, the verification and offline-start scripts and the compose fragment, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the words the package may not contain.
 The briefs carried the rules of the response check as two separate rules, because a first reading of the ticket assumed the garbage answer could be recognised from the language names alone, and the recording of the real engine showed it cannot.
 
 ### Memoized engine requests
 
-Delegated: the key module, the error codes with their catalogue and the claim statements, the memo factory with its three functions, the migration with the Prisma models, the cleanup command and the package manifest, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the statements the code had to run. Written by hand: the package index, the lockfile entry produced by the package manager, the regenerated technology table and this record.
-
+Delegated: the key module, the error codes with their catalogue and the claim statements, the memo factory with its three functions, the migration with the Prisma models, the cleanup command and the package manifest, each from a brief that listed the behaviour, the exact signatures of the neighbouring modules and the statements the code had to run.
 The briefs fixed the points the ticket left open: the order of the key fields, what a whitespace-only text answers, that the boundary whitespace is kept in the claim row, and that the fence check goes through the ledger's public function.
 
 ### Accepted translation check
@@ -74,10 +69,17 @@ Carried over from earlier work: nothing. The code was written for this repositor
 
 Constrained in the briefs: a rejected answer is never stored as a translation; the check is deterministic and uses no model; fixtures are engine-like outputs written by hand from the research records, including the loss of a digit; and each check has a mutation that turns its test red.
 
+### Measurement harness and the golden set
+
+Delegated: the single measurement command (`tools/eval/measure.mjs`), the chrF implementation, the summary and its specs, and a first set of seven short English documents with Ukrainian reference translations, to one executor from the tickets DT-060 and DT-064 and a brief that said a number never gets written unless a command produced it.
+
+Constrained in the brief: the command prints which path it measured (through the public API, or the engine alone) and whether the improvement stage ran, read from the ledger; cost and anything else it cannot read is printed as not measured; failed documents are counted as failures and left out of quality and latency; a saved run can be recomputed from its raw rows with no stack.
+
+What the run does not establish: the Ukrainian references were written by the AI executor and have not been read by a fluent human reader, and seven documents is a sample size for a smoke number, not for a claim. The first run of the harness measured the engine alone, because no stack could be built on the machine at that time (disk space); the number says so in its own output.
+
 ### Engine stand-in container
 
-Delegated: the stand-in server, its Dockerfile, the compose override, the contract run, the stack script and the specs, from one brief that listed the routes the adapter calls, the behaviour of the stub engine to copy, the scripted failures and the rule that the stand-in publishes no port. Written by hand: this record.
-
+Delegated: the stand-in server, its Dockerfile, the compose override, the contract run, the stack script and the specs, from one brief that listed the routes the adapter calls, the behaviour of the stub engine to copy, the scripted failures and the rule that the stand-in publishes no port.
 The brief fixed the points the ticket left open: the request log is kept on a volume, the real engine is switched off by a compose profile and the stand-in takes its network name, and the adapter contract test runs unchanged with only the module that starts the engine replaced.
 
 ## What I decided myself
