@@ -29,6 +29,11 @@ describe('the status of a job without units (a PDF job)', () => {
     expect(statusView('j', base).flagged_not_sent).toBeNull();
   });
 
+  it('a job that failed for lack of space carries the storage_full code, for a job with units and for one without', () => {
+    expect(statusView('j', { ...base, state: 'failed', errorCode: 'storage_full', units: [{ state: 'done', count: 3 }] })).toMatchObject({ state: 'failed', error_code: 'storage_full' });
+    expect(statusView('j', { ...base, state: 'failed', errorCode: 'storage_full' })).toMatchObject({ state: 'failed', error_code: 'storage_full' });
+  });
+
   it('shows 100 once it has succeeded', () => {
     expect(statusView('j', { ...base, state: 'succeeded', strings: { asked: 16, answered: 16 } })).toMatchObject({ percent: 100, units: { done: 16, total: 16 } });
   });

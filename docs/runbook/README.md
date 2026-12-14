@@ -29,6 +29,7 @@ The worker writes its own lines to stderr (`apps/worker/src/runtime/log-line.ts`
 | `handler_failed` | error | A handler threw. `err.code` is the thrown error's code, or `handler_failed` when it had none. The unit is retried until the failure maximum. |
 | `handler_deadline_exceeded` | error | A handler ran past its deadline and was cancelled. |
 | `unit_dead` | error | The unit is dead and the job fails with `unit_dead`; `reason` is `handler_failed`, `handler_deadline_exceeded` or `delivery_limit`. |
+| `result_store_failed` | error | The translated Markdown document could not be stored and the job failed. `err.code` is `storage_full` when the volume is out of space (the job ends with that code) and `translation_output_failed` otherwise; `cause_code` is the errno of the file system when there is one (for example `EIO`). A PDF job that cannot store its result writes `pdf_run_failed` (level error, `err.code` `storage_full`) instead. |
 | `failure_not_recorded` | error | A failure could not be written to the database (it is in `message`). The item comes back after its expiry. |
 | `fetch_failed` | error | The worker could not fetch from the queue. |
 | `job_reaper_failed` | error | The sweep that fails jobs past their deadline could not run. |

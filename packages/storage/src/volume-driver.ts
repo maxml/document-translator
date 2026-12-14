@@ -135,6 +135,17 @@ export async function readTextFile(file: string): Promise<string | null> {
   }
 }
 
+/** An out-of-space errno of the file system, on the error or on its cause chain: ENOSPC (full) or EDQUOT (quota). */
+function isNoSpace(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== null && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (code === 'ENOSPC' || code === 'EDQUOT') return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 export async function createFileStore(options: FileStoreOptions): Promise<FileStore> {
   // Before anything touches the disk: a store without a valid floor is refused, not given a default.
   assertFloorSettings(options);
@@ -213,6 +224,9 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
         await disk.put(keyValue, body());
       } catch (error) {
         if (error instanceof StorageError && error.code === 'storage_full') throw error;
+        // The floor check passed and the file system itself is full (another writer, a volume quota): the same answer as
+        // a refused put, so no caller has to read an errno. Other write errors (EIO, ...) stay storage_write_failed.
+        if (error !== sourceError && isNoSpace(error)) throw new StorageError('storage_full', { cause: error });
         if (sourceTouched || sourceError !== undefined) {
           throw new StorageError('storage_write_failed', { cause: sourceError ?? error });
         }

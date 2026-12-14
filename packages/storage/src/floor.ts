@@ -37,8 +37,9 @@ export function freeSpaceFloorOptions(config: FreeFloorConfig): FreeFloorSetting
 export function assertFloorSettings(settings: Partial<FreeFloorSettings> | undefined): asserts settings is FreeFloorSettings {
   const bytes = settings?.freeSpaceFloorBytes;
   const percent = settings?.freeSpaceFloorPercent;
-  if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0) {
-    throw new Error('freeSpaceFloorBytes must be a non-negative safe integer');
+  // At least 1, as the configuration slice requires: a floor of 0 bytes would be no floor at all.
+  if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 1) {
+    throw new Error('freeSpaceFloorBytes must be a safe integer of at least 1');
   }
   if (typeof percent !== 'number' || !Number.isSafeInteger(percent) || percent < 0 || percent > 100) {
     throw new Error('freeSpaceFloorPercent must be an integer from 0 to 100');

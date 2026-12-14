@@ -202,6 +202,20 @@ describe('a PDF from the real intake to a downloaded translated PDF, through the
     expect(await env.queue.fetch('pdf-run')).toBeNull();
   });
 
+  test('a result put that fails with an EIO (storage_write_failed) is rethrown for a retry: the job gets no failure code', async () => {
+    writeFileSync(modeFile, 'normal');
+    const { jobId } = await submit(pdf([['Hello world', 'The value is 42']]));
+    const eio = Object.assign(new Error('EIO: i/o error, write'), { code: 'EIO' });
+    const brokenStore = { ...resultStore, put: async () => { throw new StorageError('storage_write_failed', { cause: eio }); }, delete: async () => undefined } as typeof resultStore;
+    const held = await env.queue.fetch('pdf-run');
+    expect(held).not.toBeNull();
+    await expect(handlePdfRun({ ...deps, resultStore: brokenStore }, client.current, held, new AbortController().signal, { pollMs: 100, busyWaitMs: 100 }))
+      .rejects.toMatchObject({ code: 'storage_write_failed' });
+    const after = await stateOf(jobId);
+    expect(after.error_code).toBeNull();
+    expect(after.state).not.toBe('failed');
+  });
+
   test('a run logs its start and its end with the job id and a run id, and the status counts its strings, with no document text in the log', async () => {
     writeFileSync(modeFile, 'normal');
     const { jobId } = await submit(pdf([['Private sentence', 'Another private one']]));

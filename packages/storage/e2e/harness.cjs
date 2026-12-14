@@ -55,7 +55,7 @@ async function main() {
     const root = args[0];
     const bytes = parseBytes(args[1]);
     const key = storage.newStorageKey();
-    const result = await storage.createFileStore({ root, freeSpaceFloorBytes: 0, freeSpaceFloorPercent: 0 })
+    const result = await storage.createFileStore({ root, freeSpaceFloorBytes: 1, freeSpaceFloorPercent: 0 })
       .then((store) => store.put(key, Readable.from(chunks(bytes)), { declaredSize: bytes }));
     console.log(`key=${key.value} sha256=${result.sha256}`);
     return;
@@ -67,7 +67,7 @@ async function main() {
     }
     const storage = loadStorage();
     const hash = crypto.createHash('sha256');
-    for await (const chunk of await storage.createFileStore({ root: args[0], freeSpaceFloorBytes: 0, freeSpaceFloorPercent: 0 }).then((store) => store.get(new storage.StorageKey(args[1])))) {
+    for await (const chunk of await storage.createFileStore({ root: args[0], freeSpaceFloorBytes: 1, freeSpaceFloorPercent: 0 }).then((store) => store.get(new storage.StorageKey(args[1])))) {
       hash.update(chunk);
     }
     console.log(`sha256=${hash.digest('hex')}`);
@@ -79,7 +79,7 @@ async function main() {
       throw new Error('invalid arguments');
     }
     const storage = loadStorage();
-    await storage.createFileStore({ root: args[0], freeSpaceFloorBytes: 0, freeSpaceFloorPercent: 0 }).then((store) => store.delete(new storage.StorageKey(args[1])));
+    await storage.createFileStore({ root: args[0], freeSpaceFloorBytes: 1, freeSpaceFloorPercent: 0 }).then((store) => store.delete(new storage.StorageKey(args[1])));
     return;
   }
   if (command === 'tmpfs-full') {

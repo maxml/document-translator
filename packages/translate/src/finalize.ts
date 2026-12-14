@@ -6,6 +6,7 @@ import { joinUnits, splitDocument } from '@document-translator/units';
 import { StorageError, newStorageKey } from '@document-translator/storage';
 import type { HeldAttempt } from '@document-translator/queue';
 import { loadDocument, loadJob, loadUnits } from './data';
+import { formatLogLine } from './log-line';
 import { memoRequestOf } from './request';
 import type { TranslateDeps } from './types';
 
@@ -115,9 +116,13 @@ export async function handleFinalize(deps: TranslateDeps, held: HeldAttempt): Pr
     const code = error instanceof FormatError
       ? error.code
       : error instanceof StorageError && error.code === 'storage_full' ? 'storage_full' : 'translation_output_failed';
-    // The cause goes to the operator's log; the job row keeps only the code.
+    // The operator's log gets the same line shape as every worker event: level error, the code as err.code, the job id
+    // and the errno of the cause (a code, never free error text). The job row keeps only the code.
     if (!(error instanceof FormatError)) {
-      process.stderr.write(`${JSON.stringify({ event: 'result_store_failed', jobId, code, cause: error instanceof Error ? `${error.name}: ${error.message}` : String(error) })}\n`);
+      const causeCode = (error instanceof Error && typeof (error.cause as { code?: unknown } | undefined)?.code === 'string')
+        ? (error.cause as { code: string }).code
+        : undefined;
+      process.stderr.write(formatLogLine({ event: 'result_store_failed', jobId, code, ...(causeCode === undefined ? {} : { cause_code: causeCode }) }, new Date()));
     }
     await deps.resultStore.delete(key).catch(() => undefined);
     await deps.queue.fencedWrite(held, async (tx) => {

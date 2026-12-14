@@ -30,6 +30,9 @@ describe('get_translation of a failed job', () => {
     expect(block.error).toEqual({ message: text.message, next_step: text.next_step });
     expect(String(block.next)).toContain(text.message);
     expect(JSON.stringify(block)).not.toMatch(/report the document/i);
+    // The text is true for a job that failed while storing its result as well as for an upload: no advice about a smaller file.
+    expect(JSON.stringify(block)).not.toMatch(/smaller/i);
+    expect(text.next_step).toMatch(/try again later/i);
   });
 
   test('a code of the catalogue always comes with its words', async () => {

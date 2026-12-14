@@ -227,6 +227,14 @@ describe('a job that failed', () => {
     expect(screen.queryByRole('button', { name: /download/i })).not.toBeInTheDocument();
   });
 
+  it('a job that ran out of space while storing its result says the service is out of space, with no advice about a smaller file', async () => {
+    script(job({ state: 'failed', error_code: 'storage_full', units: { done: 3, dead: 0, total: 3 } }));
+    renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);
+    expect(await screen.findByText(/does not have enough free space/)).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/smaller file|report the document/i);
+    expect(screen.getByText(/Try again later\./)).toBeInTheDocument();
+  });
+
   it('a code the catalogue does not know is shown with its code, never as a generic failure', async () => {
     script(job({ state: 'failed', error_code: 'brand_new_failure' }));
     renderWithClient(<JobStatusView id={ID} intervalMs={FAST} />);

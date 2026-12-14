@@ -21,7 +21,7 @@ export async function removeRoots(): Promise<void> {
 export function roomyOptions(root: string, extra: object = {}) {
   return {
     root,
-    freeSpaceFloorBytes: 0,
+    freeSpaceFloorBytes: 1,
     freeSpaceFloorPercent: 0,
     volumeSpace: async () => ({ freeBytes: 1e15, totalBytes: 2e15 }),
     ...extra,
