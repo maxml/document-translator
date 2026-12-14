@@ -73,6 +73,12 @@ Request path: `POST /jobs` stores the file, parses it through the format port in
 
 The short version. The reasons, the alternatives and what each costs are in [DECISIONS.md](DECISIONS.md) and the records in `docs/adr/`.
 
+Where the evidence is:
+
+- [docs/adr/README.md](docs/adr/README.md): the 19 decision records, each with the question it answers, the options measured and the run behind it.
+- [docs/research/README.md](docs/research/README.md): the research reports (translation engines, PDF round trip, unit size, untrusted uploads, branding) with their sources, and the 22 probes under `tools/probes/`, each with the command that reruns it and its committed output.
+- `docs/review/`: seven hostile review rounds of the plan (the backlog) before any code was written.
+
 - **A deterministic machine translation engine drafts; a model is for improving the draft.** A model that rewrites a whole document is slow, costly and different on every run. The one model stage is the repair of flagged units (`packages/improve`, the OpenAI Agents SDK with four tools): a unit goes to it only when the acceptance check refused the engine answer, or the engine handed a sentence of three or more words back unchanged, so every other unit costs no model call. An edit is kept only when the same acceptance check passes it, every model turn goes through the gateway (reserved, priced, capped and settled in the ledger), and a missing key, a provider failure or the per-document cap never fails the job. The same agent repairs a string of a PDF run that the engine refused or handed back unchanged: the order is the model, then the string sentence by sentence, then the source text, under a time budget well below the engine's own timeout.
 - **A PDF goes through its own engine, once per document, behind a bridge.** pdf2zh-next runs unmodified in its own container with no route out, pinned by digest; it asks the worker for the translation of each string, and the worker answers from the memo and the same translation engine and acceptance check as for Markdown. The output is checked: it must open and have the page count of the input.
 - **The engine runs unmodified in its own container, with its models baked into the image**, pinned by digest, on a network with no route out.
