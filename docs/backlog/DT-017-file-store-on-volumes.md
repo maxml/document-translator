@@ -84,4 +84,4 @@ Quarantine states and the separation of quarantined and released areas (DT-050),
 
 ## Open questions
 
-- Value of the free space floor. Default: 1 GiB or 10 percent of the volume, whichever is larger, set in the config slice.
+- Value of the free space floor. Default: an absolute 2 GiB with the percentage floor off (0), set in the config slice; the larger of the two applies when a percentage is configured.

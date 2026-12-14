@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import type { Readable } from 'node:stream';
 import { LocalDisk } from '@nestjs/storage';
 import { StorageError } from './errors';
+import { effectiveFloor } from './floor';
 import { assertStorageKey } from './key';
 import type { StorageKey } from './key';
 
@@ -142,8 +143,6 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
   await registerOwner(root);
   await sweepTempDir(root, tempDir, options.staleTempMs ?? STALE_TEMP_MS);
 
-  const floorBytes = options.freeSpaceFloorBytes ?? 1073741824;
-  const floorPercent = options.freeSpaceFloorPercent ?? 10;
   const readSpace = options.volumeSpace ?? (async (dir: string): Promise<VolumeSpace> => {
     const space = await statfs(dir);
     return {
@@ -168,8 +167,7 @@ export async function createFileStore(options: FileStoreOptions): Promise<FileSt
         if (sourceError === undefined) sourceError = error;
       });
 
-      const floorOf = (space: VolumeSpace): number =>
-        Math.max(floorBytes, Math.ceil((space.totalBytes * floorPercent) / 100));
+      const floorOf = (space: VolumeSpace): number => effectiveFloor(space.totalBytes, options);
       const space = await readSpace(root);
       const floor = floorOf(space);
       if (space.freeBytes < floor || (declaredSize !== undefined && space.freeBytes - declaredSize < floor)) {

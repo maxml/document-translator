@@ -7,7 +7,7 @@ import { createImproveStep } from '@document-translator/improve';
 import type { Gateway } from '@document-translator/llm';
 import { createMemo } from '@document-translator/memo';
 import type { Queue } from '@document-translator/queue';
-import { createFileStore } from '@document-translator/storage';
+import { createFileStore, freeSpaceFloorOptions } from '@document-translator/storage';
 import type { TranslateDeps } from '@document-translator/translate';
 
 // How often a request that waits for another worker's claim looks at the memo again.
@@ -30,10 +30,7 @@ export async function buildTranslateDeps(input: {
   const engine = readSlice(engineSlice, env);
   const storage = readSlice(storageSlice, env);
   const base = deadlines.base;
-  const floors = {
-    freeSpaceFloorBytes: storage.STORAGE_FREE_FLOOR_BYTES,
-    freeSpaceFloorPercent: storage.STORAGE_FREE_FLOOR_PERCENT,
-  };
+  const floors = freeSpaceFloorOptions(storage);
 
   // The accepted-translation check reads its thresholds from the process, never lazily; a bad value stops the start.
   startThresholds(input.env);

@@ -74,8 +74,8 @@ describe('the storage slice and the README state no replication and name the dri
   test('the slice reads with the local values', () => {
     expect(readStorage({})).toEqual({
       STORAGE_DRIVER: 'volume',
-      STORAGE_FREE_FLOOR_BYTES: 1073741824,
-      STORAGE_FREE_FLOOR_PERCENT: 10,
+      STORAGE_FREE_FLOOR_BYTES: 2147483648,
+      STORAGE_FREE_FLOOR_PERCENT: 0,
       STORAGE_UPLOAD_ROOT: '/data/uploads',
       STORAGE_RESULT_ROOT: '/data/results',
     });
