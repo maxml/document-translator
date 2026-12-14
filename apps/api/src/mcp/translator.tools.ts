@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Tool, type McpContext } from '@nestjs/mcp';
 import { z } from 'zod';
 import { AuthError } from '@document-translator/auth';
+import { errorText } from '@document-translator/shared-types';
 import type { FileStore } from '@document-translator/storage';
 import { INTAKE } from '../jobs/intake.providers';
 import type { IntakePort } from '../jobs/intake.port';
@@ -274,7 +275,21 @@ export class TranslatorTools {
       if (status === null) throw new ProblemError('job_not_found', 'No job with this id exists for your account.');
       const view = statusView(input.job_id, status);
       if (status.state !== 'succeeded') {
-        return { content: [json({ ...shownView(view), next: status.state === 'failed' ? 'The translation failed; see error_code.' : 'Not done yet. Check again later.' })] };
+        if (status.state === 'failed') {
+          // The reason of a failed job in words, from the same catalogue the web reads: a job that ended because the
+          // service ran out of space says so, and does not leave the model to guess (or to blame the document).
+          const reason = view.error_code === null ? undefined : errorText(view.error_code);
+          return {
+            content: [
+              json({
+                ...shownView(view),
+                ...(reason === undefined ? {} : { error: { message: reason.message, next_step: reason.next_step } }),
+                next: reason === undefined ? 'The translation failed; see error_code.' : `The translation failed. ${reason.message} ${reason.next_step}`,
+              }),
+            ],
+          };
+        }
+        return { content: [json({ ...shownView(view), next: 'Not done yet. Check again later.' })] };
       }
       const limit = inlineLimit();
       const opened = await openOutput(this.intake, this.results, account, input.job_id);

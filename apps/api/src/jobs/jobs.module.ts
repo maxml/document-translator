@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { readSlice, storageSlice } from '@document-translator/config';
-import { createFileStore, type FileStore } from '@document-translator/storage';
+import { createFileStore, freeSpaceFloorOptions, type FileStore } from '@document-translator/storage';
 import { JobsController } from './jobs.controller';
 import { IntakeModule } from './intake.providers';
 import { RESULT_STORE } from './tokens';
@@ -16,8 +16,8 @@ import { RESULT_STORE } from './tokens';
         let store: Promise<FileStore> | undefined;
         return () => {
           // The same slice the composition root reads, so the two agree on the root.
-          const root = readSlice(storageSlice, process.env).STORAGE_RESULT_ROOT;
-          return (store ??= createFileStore({ root }));
+          const storage = readSlice(storageSlice, process.env);
+          return (store ??= createFileStore({ root: storage.STORAGE_RESULT_ROOT, ...freeSpaceFloorOptions(storage) }));
         };
       },
     },

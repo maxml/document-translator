@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import type { Readable } from 'node:stream';
 import { LocalDisk } from '@nestjs/storage';
 import { StorageError } from './errors';
-import { effectiveFloor } from './floor';
+import { assertFloorSettings, effectiveFloor } from './floor';
 import { assertStorageKey } from './key';
 import type { StorageKey } from './key';
 
@@ -25,8 +25,9 @@ export interface FileStore {
 
 export interface FileStoreOptions {
   root: string;
-  freeSpaceFloorBytes?: number;
-  freeSpaceFloorPercent?: number;
+  /** Required, with no default: a store without the configured floor must not be constructible (see floor.ts). */
+  freeSpaceFloorBytes: number;
+  freeSpaceFloorPercent: number;
   volumeSpace?: (dir: string) => Promise<VolumeSpace>;
   /** A temporary file not written for this long is stale and any store start may remove it. Default one hour. */
   staleTempMs?: number;
@@ -135,6 +136,8 @@ export async function readTextFile(file: string): Promise<string | null> {
 }
 
 export async function createFileStore(options: FileStoreOptions): Promise<FileStore> {
+  // Before anything touches the disk: a store without a valid floor is refused, not given a default.
+  assertFloorSettings(options);
   await mkdir(options.root, { recursive: true });
   const root = await realpath(options.root);
   const tempDir = path.join(root, '.nest-storage', 'tmp');

@@ -34,8 +34,15 @@ describe('the free-space floor default', () => {
     expect(lib().DEFAULT_FREE_FLOOR_PERCENT).toBe(0);
   });
 
-  test('a store built without floor settings uses the same defaults', () => {
-    expect(lib().effectiveFloor(468 * GIB)).toBe(2 * GIB);
+  test('a store cannot be built without the floor settings: there is no driver default', async () => {
+    const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dt-floor-required-'));
+    try {
+      await expect(lib().createFileStore({ root })).rejects.toThrow(/freeSpaceFloorBytes/);
+      await expect(lib().createFileStore({ root, freeSpaceFloorBytes: 0 })).rejects.toThrow(/freeSpaceFloorPercent/);
+      expect(() => lib().effectiveFloor(468 * GIB, {})).toThrow();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test('the configuration slice reads the same defaults the storage package declares', () => {
