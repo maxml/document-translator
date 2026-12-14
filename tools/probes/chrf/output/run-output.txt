@@ -1,0 +1,45 @@
+sacrebleu 2.6.0, signature nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.6.0
+implementation: tools/eval/chrf.mjs
+uk-date-range: ours 68.8055 sacrebleu 68.8055 difference 0.000000
+en-cat-mat: ours 21.4620 sacrebleu 21.4620 difference 0.000000
+identical-uk: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+identical-spacing-differs: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+disjoint: ours 0.0000 sacrebleu 0.0000 difference 0.000000
+hypothesis-prefix-of-reference: ours 39.8903 sacrebleu 39.8903 difference 0.000000
+reference-prefix-of-hypothesis: ours 72.6365 sacrebleu 72.6365 difference 0.000000
+shorter-than-six-characters: ours 37.1051 sacrebleu 37.1051 difference 0.000000
+both-shorter-than-six: ours 0.0000 sacrebleu 0.0000 difference 0.000000
+single-character-each: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+repeated-characters: ours 76.7488 sacrebleu 76.7488 difference 0.000000
+repeated-characters-reverse: ours 45.2119 sacrebleu 45.2119 difference 0.000000
+word-order-swapped: ours 74.0334 sacrebleu 74.0334 difference 0.000000
+numbers-changed: ours 66.0232 sacrebleu 66.0232 difference 0.000000
+code-span: ours 74.7497 sacrebleu 74.7497 difference 0.000000
+markdown-heading: ours 88.0565 sacrebleu 88.0565 difference 0.000000
+english-paragraph: ours 66.3162 sacrebleu 66.3162 difference 0.000000
+ukrainian-paragraph: ours 60.4234 sacrebleu 60.4234 difference 0.000000
+untranslated-copy: ours 0.3516 sacrebleu 0.3516 difference 0.000000
+case-differs: ours 0.0000 sacrebleu 0.0000 difference 0.000000
+punctuation-only-differs: ours 64.8914 sacrebleu 64.8914 difference 0.000000
+cjk: ours 39.8373 sacrebleu 39.8373 difference 0.000000
+emoji-outside-bmp: ours 67.9781 sacrebleu 67.9781 difference 0.000000
+nfd-hypothesis: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+unicode-spaces: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+ascii-separator-controls: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+next-line-and-zero-width: ours 100.0000 sacrebleu 100.0000 difference 0.000000
+byte-order-mark: ours 95.1535 sacrebleu 95.1535 difference 0.000000
+long-repeated-phrase: ours 64.8927 sacrebleu 64.8927 difference 0.000000
+corpus of the fixed pairs: ours 64.7704 sacrebleu 64.7704 difference 0.000000
+golden 01-maintenance-notice.md: ours 47.3921 sacrebleu 47.3921 difference 0.000000
+golden 02-install-guide.md: ours 63.7400 sacrebleu 63.7400 difference 0.000000
+golden 03-plans-table.md: ours 57.4771 sacrebleu 57.4771 difference 0.000000
+golden 04-release-notes.md: ours 69.1837 sacrebleu 69.1837 difference 0.000000
+golden 05-garden-story.md: ours 51.9476 sacrebleu 51.9476 difference 0.000000
+golden 06-support-email.md: ours 59.6801 sacrebleu 59.6801 difference 0.000000
+golden 07-api-note.md: ours 60.7146 sacrebleu 60.7146 difference 0.000000
+corpus of the golden documents: ours 59.2447 sacrebleu 59.2447 difference 0.000000
+inputs compared: 38
+inputs at or over the tolerance: 0
+largest difference: 0.000000
+tolerance: 0.001
+agreement: every difference is under the tolerance

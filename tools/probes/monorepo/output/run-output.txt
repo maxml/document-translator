@@ -1,0 +1,16 @@
+package versions are the exact pins of measure.mjs (registry read 2026-12-14)
+probe monorepo, node v24.14.1, load average 18.19 at start
+nx: check on the clean workspace (npx eslint packages): exit 0
+nx: forbidden import of core from util, check (npx eslint packages): fails with exit 1, fails a check: yes
+nx: first build 20.3 seconds, second build with nothing changed 5.7 seconds, load average 29.41 before the second build and 28.43 after
+nx: after a change to core, packages tested: 2 (@probe/app, @probe/core)
+plain: check on the clean workspace (npm run check --workspaces --if-present): exit 0
+plain: forbidden import of core from util, check (npm run check --workspaces --if-present): passes with exit 0, fails a check: no
+plain: forbidden import of core from util, with a hand-written ESLint rule added (npx eslint packages): exit 1, fails a check: yes
+plain: first build 9.6 seconds, second build with nothing changed 7.4 seconds, load average 23.79 before the second build and 23.96 after
+plain: after a change to core, packages tested: 3 (@probe/app, @probe/core, @probe/util)
+turbo: check on the clean workspace (npx turbo boundaries): exit 0
+turbo: forbidden import of core from util, check (npx turbo boundaries): fails with exit 1, fails a check: yes
+turbo: first build 9.2 seconds, second build with nothing changed 1.6 seconds, load average 22.45 before the second build and 22.45 after
+turbo: after a change to core, packages tested: 2 (@probe/app, @probe/core)
+finished, load average 21.69

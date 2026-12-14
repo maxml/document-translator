@@ -1,0 +1,20 @@
+{
+  "name": "probe-mcp-adapters",
+  "private": true,
+  "version": "0.0.0",
+  "type": "commonjs",
+  "description": "Probe for record 0001: the MCP endpoint behind a bearer token guard on three NestJS adapters",
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/mcp": "1.0.0",
+    "@nestjs/platform-express": "12.6.3",
+    "@nestjs/platform-fastify": "12.6.3",
+    "@nestjs/platform-node": "12.6.3",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  }
+}

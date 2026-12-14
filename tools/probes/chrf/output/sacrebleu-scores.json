@@ -1,0 +1,154 @@
+{
+  "sacrebleu_version": "2.6.0",
+  "signature": "nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.6.0",
+  "pairs": [
+    {
+      "id": "uk-date-range",
+      "sacrebleu": 68.80551847503159
+    },
+    {
+      "id": "en-cat-mat",
+      "sacrebleu": 21.462026174567033
+    },
+    {
+      "id": "identical-uk",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "identical-spacing-differs",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "disjoint",
+      "sacrebleu": 0.0
+    },
+    {
+      "id": "hypothesis-prefix-of-reference",
+      "sacrebleu": 39.890284082892784
+    },
+    {
+      "id": "reference-prefix-of-hypothesis",
+      "sacrebleu": 72.63646255213685
+    },
+    {
+      "id": "shorter-than-six-characters",
+      "sacrebleu": 37.10506980161646
+    },
+    {
+      "id": "both-shorter-than-six",
+      "sacrebleu": 0.0
+    },
+    {
+      "id": "single-character-each",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "repeated-characters",
+      "sacrebleu": 76.74880456578744
+    },
+    {
+      "id": "repeated-characters-reverse",
+      "sacrebleu": 45.211889914926005
+    },
+    {
+      "id": "word-order-swapped",
+      "sacrebleu": 74.03344219133693
+    },
+    {
+      "id": "numbers-changed",
+      "sacrebleu": 66.02316363185928
+    },
+    {
+      "id": "code-span",
+      "sacrebleu": 74.749746643129
+    },
+    {
+      "id": "markdown-heading",
+      "sacrebleu": 88.05650209761758
+    },
+    {
+      "id": "english-paragraph",
+      "sacrebleu": 66.31615214562422
+    },
+    {
+      "id": "ukrainian-paragraph",
+      "sacrebleu": 60.42340273486844
+    },
+    {
+      "id": "untranslated-copy",
+      "sacrebleu": 0.35161744022503516
+    },
+    {
+      "id": "case-differs",
+      "sacrebleu": 0.0
+    },
+    {
+      "id": "punctuation-only-differs",
+      "sacrebleu": 64.8913556470615
+    },
+    {
+      "id": "cjk",
+      "sacrebleu": 39.837332093580116
+    },
+    {
+      "id": "emoji-outside-bmp",
+      "sacrebleu": 67.9780789521511
+    },
+    {
+      "id": "nfd-hypothesis",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "unicode-spaces",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "ascii-separator-controls",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "next-line-and-zero-width",
+      "sacrebleu": 100.0
+    },
+    {
+      "id": "byte-order-mark",
+      "sacrebleu": 95.15349630471859
+    },
+    {
+      "id": "long-repeated-phrase",
+      "sacrebleu": 64.89269040406607
+    }
+  ],
+  "pairs_corpus": 64.77039666637955,
+  "golden_documents": [
+    {
+      "id": "01-maintenance-notice.md",
+      "sacrebleu": 47.392129243841936
+    },
+    {
+      "id": "02-install-guide.md",
+      "sacrebleu": 63.74003298252801
+    },
+    {
+      "id": "03-plans-table.md",
+      "sacrebleu": 57.477123272358234
+    },
+    {
+      "id": "04-release-notes.md",
+      "sacrebleu": 69.18370711531729
+    },
+    {
+      "id": "05-garden-story.md",
+      "sacrebleu": 51.9476406443528
+    },
+    {
+      "id": "06-support-email.md",
+      "sacrebleu": 59.68014432893604
+    },
+    {
+      "id": "07-api-note.md",
+      "sacrebleu": 60.714646068355705
+    }
+  ],
+  "golden_corpus": 59.24473507200679
+}

@@ -1,0 +1,17 @@
+measured path:       engine alone, called directly, block by block (no stack, no queue, no protected spans)
+improvement stage:   not measured (no ledger read)
+documents:           7 (succeeded 7, failed 0)
+quality (chrF):      59.2 on n=7
+copy baseline:       8.1 (chrF of the untranslated input)
+latency p50 / p95:   1940 / 14085 ms on n=7
+latency definition:  client clock from the first engine request of a document to its last answer
+cost per document:   not measured (the ledger was not read, or not for every golden document)
+  01-maintenance-notice.md: chrF 47.4, 14085 ms
+  02-install-guide.md: chrF 63.7, 3290 ms
+  03-plans-table.md: chrF 57.5, 1940 ms
+  04-release-notes.md: chrF 69.2, 1662 ms
+  05-garden-story.md: chrF 51.9, 1996 ms
+  06-support-email.md: chrF 59.7, 1446 ms
+  07-api-note.md: chrF 60.7, 1684 ms
+lines of the runner output that name a judge score: 0
+lines of the runner output that name a pass rate of the numbers check: 0

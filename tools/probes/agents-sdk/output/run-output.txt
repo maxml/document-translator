@@ -1,0 +1,29 @@
+load average at start: 19.78
+node v24.14.1
+== A. the run through a supplied model
+@openai/agents 0.23.2
+provider on the runner: model calls the provider saw: 2
+provider on the runner: model calls the run reported: 2 (usage requests 2)
+provider on the runner: tool calls made: 1 (tool call items in the run 1)
+provider on the runner: final output: done
+provider on the runner: connections attempted: 0, to a non-local host: 0
+model object on the agent: model calls the provider saw: 2
+model object on the agent: model calls the run reported: 2 (usage requests 2)
+model object on the agent: tool calls made: 1 (tool call items in the run 1)
+model object on the agent: final output: done
+model object on the agent: connections attempted: 0, to a non-local host: 0
+outbound: 0
+connections attempted in the two runs above, all hosts: 0
+[non-fatal] Tracing: request failed: object
+[non-fatal] Tracing: request failed: object
+[non-fatal] Tracing: request failed: object
+Tracing: failed to export traces after 3 attempts
+control, tracing export left on: connections attempted to a non-local host: 3
+verdict: counts equal, outbound 0, and the counter sees the control
+probe exit code: 0
+== B. what each option adds to the stack
+javascript option: new runtimes added to the stack: 0 (the worker already runs on Node)
+javascript option: install size of @openai/agents and its dependencies: 96948 KiB
+python option: runtimes added to the stack: 1 (a Python interpreter, Python 3.10.12) plus a second worker image
+python option: openai-agents version installed: 0.27.0
+python option: install size of openai-agents and its dependencies: 109428 KiB
