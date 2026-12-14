@@ -42,6 +42,8 @@ test('a storage_full result put on the Markdown path is reported as storage_full
   // The job ends with the storage_full code (the service ran out of space), not with a code that blames the document,
   // and the operator's log carries the cause.
   expect(code).toBe('storage_full');
-  expect(written).toMatch(/result_store_failed/);
-  expect(written).toMatch(/StorageError/);
+  const line = JSON.parse(written.split('\n').find((l) => l.includes('result_store_failed')) ?? '{}');
+  expect(line).toMatchObject({ level: 'error', service: 'worker', event: 'result_store_failed', jobId: 'j', err: { code: 'storage_full' } });
+  // No free error text in the line: the allowed fields are codes and ids.
+  expect(Object.keys(line).sort()).toEqual(['err', 'event', 'jobId', 'level', 'msg', 'service', 'ts']);
 });

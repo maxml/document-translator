@@ -428,8 +428,8 @@
       "source": "packages/shared-types/src/errors/queue.messages.json"
     },
     "storage_full": {
-      "message": "There is not enough free space to store this file.",
-      "next_step": "Try again later or with a smaller file. If it keeps happening, tell the operator that storage is nearly full.",
+      "message": "The service does not have enough free space to store this file or its translation.",
+      "next_step": "Try again later. If it keeps happening, tell the operator that storage is nearly full.",
       "origin": "fragment",
       "source": "packages/shared-types/src/errors/storage.messages.json"
     },

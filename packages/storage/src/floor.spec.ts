@@ -38,7 +38,7 @@ describe('the free-space floor default', () => {
     const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dt-floor-required-'));
     try {
       await expect(lib().createFileStore({ root })).rejects.toThrow(/freeSpaceFloorBytes/);
-      await expect(lib().createFileStore({ root, freeSpaceFloorBytes: 0 })).rejects.toThrow(/freeSpaceFloorPercent/);
+      await expect(lib().createFileStore({ root, freeSpaceFloorBytes: 1 })).rejects.toThrow(/freeSpaceFloorPercent/);
       expect(() => lib().effectiveFloor(468 * GIB, {})).toThrow();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

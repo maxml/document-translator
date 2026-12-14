@@ -12,5 +12,10 @@ export type PdfRunEvent = 'pdf_run_started' | 'pdf_run_ended' | 'pdf_run_failed'
 
 export function logPdfRun(event: PdfRunEvent, fields: { jobId: string; runId: string; [key: string]: string | number | boolean | null }): void {
   const { jobId, runId, ...rest } = fields;
-  process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), event, job_id: jobId, run_id: runId, ...rest })}\n`);
+  // A failed run is an error line the runbook's `grep '"level":"error"'` finds, with its code nested as `err.code` (the
+  // plain `code` field stays for readers of the older line). The other events carry no level, as before.
+  const failure = event === 'pdf_run_failed'
+    ? { level: 'error', ...(typeof rest.code === 'string' ? { err: { code: rest.code } } : {}) }
+    : {};
+  process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), event, job_id: jobId, run_id: runId, ...rest, ...failure })}\n`);
 }

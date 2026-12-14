@@ -102,8 +102,8 @@ describe('a put under the free space floor is refused with nothing written', () 
     [0.9e9, 2e9, 1e9, 10, undefined, true],
     [10e9, 100e9, 1e9, 10, 1, true],
     [10e9 + 1, 100e9, 1e9, 10, 1, false],
-    [1000, 1000, 0, 100, undefined, false],
-    [999, 1000, 0, 100, undefined, true],
+    [1000, 1000, 1, 100, undefined, false],
+    [999, 1000, 1, 100, undefined, true],
   ])(
     'free %i of total %i with byte floor %i and percent floor %i',
     async (freeBytes, totalBytes, floorBytes, percent, declaredSize, shouldRefuse) => {
@@ -186,7 +186,7 @@ describe('a put under the free space floor is refused with nothing written', () 
     const acceptedKey = lib().newStorageKey();
     const bytes = fillBuffer(1000);
     const acceptedSource = countingSource(1000);
-    const acceptedStore = await mk({ freeSpaceFloorBytes: 0, freeSpaceFloorPercent: 0, volumeSpace: undefined });
+    const acceptedStore = await mk({ freeSpaceFloorBytes: 1, freeSpaceFloorPercent: 0, volumeSpace: undefined });
     const result = await acceptedStore.put(acceptedKey, acceptedSource);
     expect(result.sha256).toBe(sha256(bytes));
     expect((await acceptedStore.stat(acceptedKey)).size).toBe(1000);
@@ -217,7 +217,7 @@ describe('a put under the free space floor is refused with nothing written', () 
     const key = lib().newStorageKey();
     const source = countingSource(10);
     const store = await mk({
-      freeSpaceFloorBytes: 0,
+      freeSpaceFloorBytes: 1,
       freeSpaceFloorPercent: 0,
       volumeSpace: async () => {
         throw new Error('boom');

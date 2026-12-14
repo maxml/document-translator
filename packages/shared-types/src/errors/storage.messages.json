@@ -1,7 +1,7 @@
 {
   "storage_full": {
-    "message": "There is not enough free space to store this file.",
-    "next_step": "Try again later or with a smaller file. If it keeps happening, tell the operator that storage is nearly full."
+    "message": "The service does not have enough free space to store this file or its translation.",
+    "next_step": "Try again later. If it keeps happening, tell the operator that storage is nearly full."
   },
   "invalid_storage_key": {
     "message": "The file reference is not valid.",

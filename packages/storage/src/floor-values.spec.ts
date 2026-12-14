@@ -13,6 +13,7 @@ describe('hostile: the floor choke point refuses settings that would disable it'
     ['negative bytes', { freeSpaceFloorBytes: -1 }],
     ['percent over 100', { freeSpaceFloorPercent: 1000 }],
     ['fractional bytes', { freeSpaceFloorBytes: 0.5 }],
+    ['zero bytes (the configuration requires at least 1)', { freeSpaceFloorBytes: 0, freeSpaceFloorPercent: 0 }],
   ])('%s is refused, not computed', (_name, settings) => {
     expect(() => effectiveFloor(1_000_000, settings as never)).toThrow();
   });
