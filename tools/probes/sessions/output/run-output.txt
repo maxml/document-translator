@@ -1,0 +1,72 @@
+### probe: sessions
+date: 2026-12-14T10:04:29Z
+node: v24.14.1
+load: 34.45
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load above 20, waiting 10s before: npm ci
+load: 18.54
+auth package: packages/auth/src bundled from the repository, pg replaced by an in-memory shim (no database)
+### A. server-side session (packages/auth)
+A0 createAuth called with only databaseUrl, as apps/api/src/index.ts does: blockCheckIntervalMs unset, code default 15000
+A1 default interval, block 0 s after the last check: seconds accepted after block: 15.1, requests accepted after block: 143
+A1 default interval, block 10 s after the last check: seconds accepted after block: 5.1, requests accepted after block: 46
+A2 blockCheckIntervalMs 0: seconds accepted after block: 0.0, requests accepted after block: 0
+A3 sign-out of a server-side session: seconds accepted after sign-out: 0.0, requests accepted after sign-out: 0
+### B. short-lived signed token (model in this probe)
+B0 token lifetime in this run: 10 seconds; verified by signature and expiry, no database read
+B1 block 0 s after issue: seconds accepted after block: 10.0, requests accepted after block: 95
+B2 sign-out of a signed token: seconds accepted after sign-out: 10.1, requests accepted after sign-out: 96
+### C. what the session option costs: database reads per request
+C1 session, blockCheckIntervalMs 0: database queries per request: 2.00, mean 0.196 ms per request (in-memory shim, a floor)
+C2 session, default 15000: database queries per request: 1.00, mean 0.111 ms per request (in-memory shim, a floor)
+C3 signed token: database queries per request: 0.00, mean 0.142 ms per request
+### done
+### result: every step exited 0

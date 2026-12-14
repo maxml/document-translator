@@ -1,0 +1,51 @@
+depth run: node v24.14.1, load average at start 19.29, adapters fastify and express
+shutdown adapter=fastify variant=hooks load=20.34 open_stream=yes request_in_flight_seconds=5 exit=did-not-exit-in-15s seconds_to_exit=over-15 in_flight_status=200
+shutdown adapter=fastify variant=force load=20.34 open_stream=yes request_in_flight_seconds=5 exit=exited seconds_to_exit=0.06 in_flight_status=error
+shutdown adapter=fastify variant=before load=22.32 open_stream=yes request_in_flight_seconds=5 exit=exited seconds_to_exit=4.70 in_flight_status=200
+shutdown adapter=express variant=hooks load=23.15 open_stream=yes request_in_flight_seconds=5 exit=did-not-exit-in-15s seconds_to_exit=over-15 in_flight_status=200
+shutdown adapter=express variant=force load=23.15 open_stream=yes request_in_flight_seconds=5 exit=exited seconds_to_exit=0.09 in_flight_status=error
+shutdown adapter=express variant=before load=23.89 open_stream=yes request_in_flight_seconds=5 exit=exited seconds_to_exit=4.61 in_flight_status=200
+response-schema adapter=fastify load=23.74 status=200 body={'name':'x','nameType':'string'}
+body-schema-missing-field adapter=fastify load=23.74 status=400
+body-schema-coercion adapter=fastify load=23.74 status=200 body={'name':'5','nameType':'string'}
+malformed-input adapter=fastify load=23.74 case=xml-content-type status=415
+malformed-input adapter=fastify load=23.74 case=empty-json-body status=400
+malformed-input adapter=fastify load=23.74 case=proto-keys status=400
+malformed-input adapter=fastify load=23.74 case=malformed-json status=400 message=Body_is_not_valid_JSON_but_content-type_is_set_to_'applicati
+malformed-input adapter=fastify load=23.74 case=bad-percent-encoding status=200
+malformed-input adapter=fastify load=23.74 case=trailing-slash status=404
+malformed-input adapter=fastify load=23.74 case=other-letter-case status=404
+malformed-input adapter=fastify load=23.74 case=octet-stream-body status=415
+throttler-guard adapter=fastify load=23.74 status=200
+openapi-interface adapter=fastify load=23.74 start=failed exit_code=1 missing_package=@fastify/static
+response-schema adapter=express load=24.32 status=200 body={'name':'x','nameType':'string','secret':'must not reach the client'}
+body-schema-missing-field adapter=express load=24.32 status=200
+body-schema-coercion adapter=express load=24.32 status=200 body={'name':5,'nameType':'number','secret':'must not reach the client'}
+malformed-input adapter=express load=24.32 case=xml-content-type status=200
+malformed-input adapter=express load=24.32 case=empty-json-body status=200
+malformed-input adapter=express load=24.32 case=proto-keys status=200
+malformed-input adapter=express load=24.32 case=malformed-json status=400 message=Expected_property_name_or_'}'_in_JSON_at_position_1_(line_1_
+malformed-input adapter=express load=24.32 case=bad-percent-encoding status=200
+malformed-input adapter=express load=24.32 case=trailing-slash status=200
+malformed-input adapter=express load=24.32 case=other-letter-case status=200
+malformed-input adapter=express load=24.32 case=octet-stream-body status=200
+throttler-guard adapter=express load=24.32 status=200
+openapi-interface adapter=express load=25.08 start=ok docs_status=200
+last-event-id adapter=fastify load=25.08 ids=6,7,8,9,10
+disconnect-detection adapter=fastify load=25.08 open_before=1 open_after=0 closed=2
+concurrent-streams adapter=fastify load=25.08 clients=200 open_during=200 open_after=0 fds_before=25 fds_during=225 fds_after=25
+download-backpressure adapter=fastify load=25.08 file_mib=200 generated_while_stalled_mib=6.4 rss_growth_mib=1 fds_idle=25 fds_stalled=26 fds_after_abort=25
+last-event-id adapter=express load=27.72 ids=6,7,8,9,10
+disconnect-detection adapter=express load=27.72 open_before=1 open_after=0 closed=2
+concurrent-streams adapter=express load=27.72 clients=200 open_during=200 open_after=0 fds_before=25 fds_during=225 fds_after=25
+download-backpressure adapter=express load=27.72 file_mib=200 generated_while_stalled_mib=4.3 rss_growth_mib=0 fds_idle=25 fds_stalled=26 fds_after_abort=25
+load round=1 load_average=26.74 case=small-get requests=10000 concurrency=32 express_requests_per_second=680 fastify_requests_per_second=572
+load round=1 load_average=28.36 case=validated-post requests=5000 concurrency=32 express_requests_per_second=555 fastify_requests_per_second=620
+load round=1 load_average=29.27 case=multipart-5mib requests=100 concurrency=4 express_requests_per_second=14 fastify_requests_per_second=22
+load round=2 load_average=26.21 case=small-get requests=10000 concurrency=32 express_requests_per_second=367 fastify_requests_per_second=638
+load round=2 load_average=26.12 case=validated-post requests=5000 concurrency=32 express_requests_per_second=565 fastify_requests_per_second=622
+load round=2 load_average=26.36 case=multipart-5mib requests=100 concurrency=4 express_requests_per_second=10 fastify_requests_per_second=18
+load round=3 load_average=26.94 case=small-get requests=10000 concurrency=32 express_requests_per_second=594 fastify_requests_per_second=335
+load round=3 load_average=26.30 case=validated-post requests=5000 concurrency=32 express_requests_per_second=1224 fastify_requests_per_second=1727
+load round=3 load_average=26.04 case=multipart-5mib requests=100 concurrency=4 express_requests_per_second=18 fastify_requests_per_second=58
+done

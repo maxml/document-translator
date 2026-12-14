@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Probe</title></head>
+  <body>
+    <main>
+      <h1>Job <%= it.id %></h1>
+      <p>Progress: <span id="percent">0</span> percent</p>
+    </main>
+    <script>
+      const source = new EventSource('/events');
+      source.onmessage = (event) => { document.getElementById('percent').textContent = JSON.parse(event.data).progress; };
+      source.onerror = () => source.close();
+    </script>
+  </body>
+</html>

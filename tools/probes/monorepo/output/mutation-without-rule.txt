@@ -1,0 +1,7 @@
+package versions are the exact pins of measure.mjs (registry read 2026-12-14)
+probe monorepo (mutation: boundary rule removed from the Nx option), node v24.14.1, load average 19.96 at start
+nx: check on the clean workspace (npx eslint packages): exit 0
+nx: forbidden import of core from util, check (npx eslint packages): passes with exit 0, fails a check: no
+nx: first build 21.7 seconds, second build with nothing changed 5.7 seconds, load average 30.75 before the second build and 34.23 after
+nx: after a change to core, packages tested: 2 (@probe/app, @probe/core)
+finished, load average 37.62

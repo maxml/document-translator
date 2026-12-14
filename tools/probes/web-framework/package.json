@@ -1,0 +1,17 @@
+{
+  "name": "probe-web-framework",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Probe for record 0006: the same two pages in three web options.",
+  "scripts": {
+    "probe": "node measure.mjs"
+  },
+  "dependencies": {
+    "eta": "4.6.1",
+    "fastify": "5.12.9",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.3"
+  }
+}

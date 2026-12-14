@@ -1,0 +1,141 @@
+machine: node v24.14.1, 12 cores, linux x64, load average at start 19.21
+attack sizes: cap 25 MiB, declared body 100.0 MB, chunked offer 268.4 MB, 8 parallel uploads of 21.0 MB against 4 slots
+server adapter=fastify profile=framework pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=0 checking_interval_ms=30000
+adapter=fastify profile=framework attack=declared load=19.21 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=0.3 closed_seconds=8.3
+adapter=fastify profile=framework attack=declared-close load=18.95 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=0.4 closed_seconds=0.4
+adapter=fastify profile=framework attack=chunked load=18.95 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=1.4 closed_seconds=9.3
+adapter=fastify profile=framework attack=slow-headers load=18.58 server_read_bytes=1030 status=408 seconds=71.8 closed_seconds=71.8
+adapter=fastify profile=framework attack=slow-body load=31.65 server_read_bytes=6281 status=201 seconds=60.5 closed_seconds=63.5
+adapter=fastify profile=framework attack=parallel load=35.16 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=205
+adapter=fastify profile=framework attack=names load=33.94 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=fastify profile=framework attack=names load=33.94 case=cyrillic-utf8 status=201 handler_saw_codepoints=434,43e,43a,443,43c,435,43d,442,2e,70,64,66
+adapter=fastify profile=framework attack=names load=33.94 case=NUL status=201 handler_saw_codepoints=61,0,62,2e,70,64,66
+adapter=fastify profile=framework attack=names load=33.94 case=ESC status=201 handler_saw_codepoints=61,1b,62,2e,70,64,66
+adapter=fastify profile=framework attack=names load=33.94 case=BEL status=201 handler_saw_codepoints=61,7,62,2e,70,64,66
+adapter=fastify profile=framework attack=names load=33.94 case=DEL status=201 handler_saw_codepoints=61,7f,62,2e,70,64,66
+adapter=fastify profile=framework attack=names load=33.94 case=CRLF status=201 handler_saw_codepoints=61
+adapter=fastify profile=framework attack=names load=33.94 case=double-quote status=201 handler_saw_codepoints=61
+server adapter=express profile=framework pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=300000 checking_interval_ms=30000
+adapter=express profile=framework attack=declared load=33.94 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=0.8 closed_seconds=6.8
+adapter=express profile=framework attack=declared-close load=32.56 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=1.1 closed_seconds=1.1
+adapter=express profile=framework attack=chunked load=32.56 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=3.3 closed_seconds=9.3
+adapter=express profile=framework attack=slow-headers load=31.16 server_read_bytes=1044 status=408 seconds=72.6 closed_seconds=72.6
+adapter=express profile=framework attack=slow-body load=19.22 server_read_bytes=6281 status=201 seconds=60.2 closed_seconds=63.2
+adapter=express profile=framework attack=parallel load=26.18 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=250
+adapter=express profile=framework attack=names load=26.18 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=express profile=framework attack=names load=26.18 case=cyrillic-utf8 status=201 handler_saw_codepoints=d0,b4,d0,be,d0,ba,d1,83,d0,bc,d0,b5,d0,bd,d1,82,2e,70,64,66
+adapter=express profile=framework attack=names load=26.18 case=NUL status=400 handler_saw_codepoints=none
+adapter=express profile=framework attack=names load=26.18 case=ESC status=400 handler_saw_codepoints=none
+adapter=express profile=framework attack=names load=26.18 case=BEL status=400 handler_saw_codepoints=none
+adapter=express profile=framework attack=names load=26.18 case=DEL status=400 handler_saw_codepoints=none
+adapter=express profile=framework attack=names load=26.18 case=CRLF status=400 handler_saw_codepoints=none
+adapter=express profile=framework attack=names load=26.18 case=double-quote status=201 handler_saw_codepoints=
+server adapter=node profile=framework pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=300000 checking_interval_ms=30000
+adapter=node profile=framework attack=declared load=27.28 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=1.5 closed_seconds=7.5
+adapter=node profile=framework attack=declared-close load=28.17 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=1.1 closed_seconds=1.1
+adapter=node profile=framework attack=chunked load=28.17 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=2.9 closed_seconds=8.9
+adapter=node profile=framework attack=slow-headers load=28.85 server_read_bytes=1030 status=408 seconds=72.2 closed_seconds=72.2
+adapter=node profile=framework attack=slow-body load=25.73 server_read_bytes=6281 status=201 seconds=60.2 closed_seconds=63.2
+adapter=node profile=framework attack=parallel load=21.69 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=248
+adapter=node profile=framework attack=names load=21.69 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=node profile=framework attack=names load=21.69 case=cyrillic-utf8 status=201 handler_saw_codepoints=d0,b4,d0,be,d0,ba,d1,83,d0,bc,d0,b5,d0,bd,d1,82,2e,70,64,66
+adapter=node profile=framework attack=names load=21.69 case=NUL status=400 handler_saw_codepoints=none
+adapter=node profile=framework attack=names load=21.69 case=ESC status=400 handler_saw_codepoints=none
+adapter=node profile=framework attack=names load=21.69 case=BEL status=400 handler_saw_codepoints=none
+adapter=node profile=framework attack=names load=21.69 case=DEL status=400 handler_saw_codepoints=none
+adapter=node profile=framework attack=names load=21.69 case=CRLF status=400 handler_saw_codepoints=none
+adapter=node profile=framework attack=names load=21.69 case=double-quote status=201 handler_saw_codepoints=
+server adapter=fastify profile=enforced pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=fastify profile=enforced attack=declared load=21.69 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=3.0
+adapter=fastify profile=enforced attack=declared-close load=20.52 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=0.0
+adapter=fastify profile=enforced attack=chunked load=20.52 offered_mb=268.4 server_read_mb=26.3 client_wrote_mb=30.5 status=413 seconds=0.2 closed_seconds=0.2
+adapter=fastify profile=enforced attack=slow-headers load=20.52 server_read_bytes=111 status=408 seconds=5.4 closed_seconds=5.4
+adapter=fastify profile=enforced attack=slow-body load=19.52 server_read_bytes=2258 status=408 seconds=20.9 closed_seconds=20.9
+adapter=fastify profile=enforced attack=parallel load=20.97 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=229
+adapter=fastify profile=enforced attack=names load=21.38 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=fastify profile=enforced attack=names load=21.38 case=cyrillic-utf8 status=201 handler_saw_codepoints=434,43e,43a,443,43c,435,43d,442,2e,70,64,66
+adapter=fastify profile=enforced attack=names load=21.38 case=NUL status=201 handler_saw_codepoints=61,0,62,2e,70,64,66
+adapter=fastify profile=enforced attack=names load=21.38 case=ESC status=201 handler_saw_codepoints=61,1b,62,2e,70,64,66
+adapter=fastify profile=enforced attack=names load=21.38 case=BEL status=201 handler_saw_codepoints=61,7,62,2e,70,64,66
+adapter=fastify profile=enforced attack=names load=21.38 case=DEL status=201 handler_saw_codepoints=61,7f,62,2e,70,64,66
+adapter=fastify profile=enforced attack=names load=21.38 case=CRLF status=201 handler_saw_codepoints=61
+adapter=fastify profile=enforced attack=names load=21.38 case=double-quote status=201 handler_saw_codepoints=61
+server adapter=express profile=enforced pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=express profile=enforced attack=declared load=21.38 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.1 closed_seconds=3.1
+adapter=express profile=enforced attack=declared-close load=21.51 offered_mb=100.0 server_read_mb=0.0 status=none seconds=0.0 closed_seconds=0.0
+adapter=express profile=enforced attack=chunked load=21.51 offered_mb=268.4 server_read_mb=26.3 client_wrote_mb=30.7 status=413 seconds=0.8 closed_seconds=0.8
+adapter=express profile=enforced attack=slow-headers load=21.51 server_read_bytes=111 status=408 seconds=5.8 closed_seconds=5.8
+adapter=express profile=enforced attack=slow-body load=21.06 server_read_bytes=2258 status=408 seconds=20.9 closed_seconds=20.9
+adapter=express profile=enforced attack=parallel load=21.58 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=251
+adapter=express profile=enforced attack=names load=21.93 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=express profile=enforced attack=names load=21.93 case=cyrillic-utf8 status=201 handler_saw_codepoints=d0,b4,d0,be,d0,ba,d1,83,d0,bc,d0,b5,d0,bd,d1,82,2e,70,64,66
+adapter=express profile=enforced attack=names load=21.93 case=NUL status=400 handler_saw_codepoints=none
+adapter=express profile=enforced attack=names load=21.93 case=ESC status=400 handler_saw_codepoints=none
+adapter=express profile=enforced attack=names load=21.93 case=BEL status=400 handler_saw_codepoints=none
+adapter=express profile=enforced attack=names load=21.93 case=DEL status=400 handler_saw_codepoints=none
+adapter=express profile=enforced attack=names load=21.93 case=CRLF status=400 handler_saw_codepoints=none
+adapter=express profile=enforced attack=names load=21.93 case=double-quote status=201 handler_saw_codepoints=
+server adapter=node profile=enforced pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=node profile=enforced attack=declared load=21.93 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=3.0
+adapter=node profile=enforced attack=declared-close load=21.46 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=0.0
+adapter=node profile=enforced attack=chunked load=21.46 offered_mb=268.4 server_read_mb=26.3 client_wrote_mb=30.9 status=413 seconds=0.4 closed_seconds=0.4
+adapter=node profile=enforced attack=slow-headers load=21.46 server_read_bytes=111 status=408 seconds=5.2 closed_seconds=5.2
+adapter=node profile=enforced attack=slow-body load=21.42 server_read_bytes=2158 status=408 seconds=20.0 closed_seconds=20.0
+adapter=node profile=enforced attack=parallel load=25.73 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=256
+adapter=node profile=enforced attack=names load=25.73 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=node profile=enforced attack=names load=25.73 case=cyrillic-utf8 status=201 handler_saw_codepoints=d0,b4,d0,be,d0,ba,d1,83,d0,bc,d0,b5,d0,bd,d1,82,2e,70,64,66
+adapter=node profile=enforced attack=names load=25.73 case=NUL status=400 handler_saw_codepoints=none
+adapter=node profile=enforced attack=names load=25.73 case=ESC status=400 handler_saw_codepoints=none
+adapter=node profile=enforced attack=names load=25.73 case=BEL status=400 handler_saw_codepoints=none
+adapter=node profile=enforced attack=names load=25.73 case=DEL status=400 handler_saw_codepoints=none
+adapter=node profile=enforced attack=names load=25.73 case=CRLF status=400 handler_saw_codepoints=none
+adapter=node profile=enforced attack=names load=25.73 case=double-quote status=201 handler_saw_codepoints=
+server adapter=fastify profile=no-declared pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=fastify profile=no-declared attack=declared load=27.76 offered_mb=100.0 server_read_mb=26.3 status=413 seconds=0.7 closed_seconds=0.7
+adapter=fastify profile=no-declared attack=declared-close load=29.22 offered_mb=100.0 server_read_mb=26.3 status=413 seconds=0.4 closed_seconds=0.4
+adapter=fastify profile=no-declared attack=chunked load=29.22 offered_mb=268.4 server_read_mb=26.3 client_wrote_mb=31.9 status=none seconds=0.3 closed_seconds=0.3
+server adapter=express profile=no-declared pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=express profile=no-declared attack=declared load=29.68 offered_mb=100.0 server_read_mb=26.3 status=413 seconds=0.8 closed_seconds=0.9
+adapter=express profile=no-declared attack=declared-close load=29.68 offered_mb=100.0 server_read_mb=26.3 status=413 seconds=0.2 closed_seconds=0.2
+adapter=express profile=no-declared attack=chunked load=29.68 offered_mb=268.4 server_read_mb=26.3 client_wrote_mb=30.9 status=413 seconds=0.6 closed_seconds=0.6
+server adapter=node profile=no-declared pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=node profile=no-declared attack=declared load=30.75 offered_mb=100.0 server_read_mb=26.3 status=413 seconds=0.6 closed_seconds=0.7
+adapter=node profile=no-declared attack=declared-close load=30.75 offered_mb=100.0 server_read_mb=26.3 status=413 seconds=0.5 closed_seconds=0.5
+adapter=node profile=no-declared attack=chunked load=30.75 offered_mb=268.4 server_read_mb=26.3 client_wrote_mb=31.1 status=413 seconds=0.6 closed_seconds=0.6
+server adapter=fastify profile=no-counter pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=fastify profile=no-counter attack=declared load=31.73 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=3.0
+adapter=fastify profile=no-counter attack=declared-close load=31.73 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=0.0
+adapter=fastify profile=no-counter attack=chunked load=31.73 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=3.5 closed_seconds=11.0
+server adapter=express profile=no-counter pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=express profile=no-counter attack=declared load=36.28 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=3.1
+adapter=express profile=no-counter attack=declared-close load=36.28 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=0.0
+adapter=express profile=no-counter attack=chunked load=36.28 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=4.1 closed_seconds=10.1
+server adapter=node profile=no-counter pid_start_recorded=yes headers_timeout_ms=5000 request_timeout_ms=20000 checking_interval_ms=1000
+adapter=node profile=no-counter attack=declared load=38.53 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=3.0
+adapter=node profile=no-counter attack=declared-close load=38.57 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=0.0
+adapter=node profile=no-counter attack=chunked load=38.57 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=2.2 closed_seconds=8.2
+server adapter=fastify profile=no-timeouts pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=0 checking_interval_ms=30000
+adapter=fastify profile=no-timeouts attack=slow-headers load=39.94 server_read_bytes=1282 status=408 seconds=90.0 closed_seconds=90.0
+adapter=fastify profile=no-timeouts attack=slow-body load=35.42 server_read_bytes=6281 status=201 seconds=60.3 closed_seconds=63.2
+server adapter=express profile=no-timeouts pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=300000 checking_interval_ms=30000
+adapter=express profile=no-timeouts attack=slow-headers load=29.57 server_read_bytes=1282 status=408 seconds=90.0 closed_seconds=90.0
+adapter=express profile=no-timeouts attack=slow-body load=30.59 server_read_bytes=6281 status=201 seconds=60.1 closed_seconds=63.1
+server adapter=node profile=no-timeouts pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=300000 checking_interval_ms=30000
+adapter=node profile=no-timeouts attack=slow-headers load=22.52 server_read_bytes=1282 status=408 seconds=90.0 closed_seconds=90.0
+adapter=node profile=no-timeouts attack=slow-body load=21.20 server_read_bytes=6281 status=201 seconds=60.2 closed_seconds=63.2
+server adapter=fastify profile=product pid_start_recorded=yes headers_timeout_ms=60000 request_timeout_ms=0 checking_interval_ms=30000
+adapter=fastify profile=product attack=declared load=24.38 offered_mb=100.0 server_read_mb=100.0 status=413 seconds=0.0 closed_seconds=8.5
+adapter=fastify profile=product attack=declared-close load=25.06 offered_mb=100.0 server_read_mb=0.1 status=413 seconds=0.0 closed_seconds=0.0
+adapter=fastify profile=product attack=chunked load=25.06 offered_mb=268.4 server_read_mb=268.5 client_wrote_mb=268.5 status=413 seconds=0.7 closed_seconds=8.7
+adapter=fastify profile=product attack=slow-headers load=23.61 server_read_bytes=1044 status=408 seconds=72.4 closed_seconds=72.4
+adapter=fastify profile=product attack=slow-body load=26.33 server_read_bytes=6281 status=201 seconds=60.2 closed_seconds=63.2
+adapter=fastify profile=product attack=parallel load=30.14 clients=8 slots=4 upload_mb=21.0 statuses=201x4,503x4 peak_rss_mib=128
+adapter=fastify profile=product attack=names load=30.14 case=plain status=201 handler_saw_codepoints=72,65,70,6f,72,74,2e,70,64,66
+adapter=fastify profile=product attack=names load=30.14 case=cyrillic-utf8 status=201 handler_saw_codepoints=434,43e,43a,443,43c,435,43d,442,2e,70,64,66
+adapter=fastify profile=product attack=names load=30.14 case=NUL status=201 handler_saw_codepoints=61,0,62,2e,70,64,66
+adapter=fastify profile=product attack=names load=30.14 case=ESC status=201 handler_saw_codepoints=61,1b,62,2e,70,64,66
+adapter=fastify profile=product attack=names load=30.14 case=BEL status=201 handler_saw_codepoints=61,7,62,2e,70,64,66
+adapter=fastify profile=product attack=names load=30.14 case=DEL status=201 handler_saw_codepoints=61,7f,62,2e,70,64,66
+adapter=fastify profile=product attack=names load=30.14 case=CRLF status=201 handler_saw_codepoints=61
+adapter=fastify profile=product attack=names load=30.14 case=double-quote status=201 handler_saw_codepoints=61
+done
