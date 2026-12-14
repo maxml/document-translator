@@ -75,7 +75,9 @@ async function repair(
     },
   }, startedAt);
   // A flagged string the model never saw is counted on the run, by text: the result reports it (never silently dropped).
+  // The latest attempt decides: a string that is repaired (or that reached the model) by a later ask is no longer "not sent".
   if (outcome.modelNotSent !== undefined) run.notSent.set(text, outcome.modelNotSent);
+  else run.notSent.delete(text);
   return outcome;
 }
 

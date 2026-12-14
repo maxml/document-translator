@@ -113,7 +113,16 @@ describe('get_translation says how many flagged strings the model never saw', ()
     expect(note).toMatch(/\b39 strings were flagged\b.*never sent to the language model/);
     expect(note).toContain('38 because no repair slot was free');
     expect(note).toContain('1 because the repair time of the run had run out');
-    expect(note).toMatch(/stay as the machine translation wrote them/);
+    // What happens to such a string is the engine's: sentence by sentence, or the source text. Never "as the machine wrote it".
+    expect(note).toMatch(/translated sentence by sentence or left in the source language/);
+    expect(note).not.toMatch(/machine translation wrote/);
+  });
+
+  test('the note is also there when the kept strings are named, the usual PDF answer', async () => {
+    const keptStrings = { items: [{ text: 'Workers take 10 minutes per job on average.', truncated: false }], omitted: 0 };
+    const block = await statusBlock(1, false, ...PDF, keptStrings, { count: 1, reasons: { run_budget: 1 } });
+    expect(String(block.kept_in_source_language)).toContain('Workers take 10 minutes');
+    expect(String(block.flagged_not_sent_note)).toMatch(/\b1 string was flagged\b.*1 because the repair time of the run had run out/);
   });
 
   test('says nothing of the kind when every flagged string was sent, or the job has no count', async () => {

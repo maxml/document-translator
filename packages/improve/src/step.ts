@@ -121,9 +121,12 @@ function result(input: PostEngineInput, reason: string, rest: Omit<ImprovementRe
  */
 export function createImproveStep(options: ImproveOptions): PostEngineStep {
   const maxOutputTokens = options.maxOutputTokens ?? 800;
-  return async (input) => {
+  const run: PostEngineStep = async (input) => {
     const reason = flagReason({ sourceText: input.sourceText, candidate: input.candidate, failure: input.failure });
     if (reason === null) return { text: null };
+    // The item being stopped is thrown; the caller's own time limit for this step is not the item's stop (see `limit`).
+    const hardStop = (): boolean => input.signal.aborted && input.limit?.aborted !== true;
+    const timedOut = (): boolean => timeout.aborted || input.limit?.aborted === true;
 
     if (options.gateway.readiness().model_provider.status !== 'ok') {
       return result(input, reason, { outcome: 'skipped', improvedText: null, note: 'provider_not_configured', turns: 0 });
@@ -137,7 +140,7 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       stored = await untilAborted(loadTurns(options.db, input.jobId, input.unitId), signal);
     } catch (error) {
       // Without the stored turns a delivery could pay for a turn twice, so the step does not run; the unit goes on.
-      if (input.signal.aborted) throw error;
+      if (hardStop()) throw error;
       return result(input, reason, { outcome: 'skipped', improvedText: null, note: 'turn_store_unavailable', turns: 0 });
     }
     const state: RunState = { proposal: null, failure: null, detail: null, turns: 0 };
@@ -173,7 +176,7 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
           return await gatewayModel.getResponse(request);
         } catch (error) {
           if (error instanceof ModelCallFailed) {
-            state.failure = timeout.aborted && error.code === 'provider_aborted' ? 'run_timeout' : error.code;
+            state.failure = timedOut() && error.code === 'provider_aborted' ? 'run_timeout' : error.code;
             state.detail = error.detail ?? null;
           }
           throw error;
@@ -193,8 +196,8 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       await runner.run(agent, payload, { maxTurns: options.maxTurns, signal });
     } catch (error) {
       // A stopped item is not ours to swallow: the queue redelivers it and the stored turns are replayed.
-      if (input.signal.aborted) throw error;
-      state.failure ??= failureNote(error, timeout.aborted);
+      if (hardStop()) throw error;
+      state.failure ??= failureNote(error, timedOut());
     }
 
     // The edit is judged again here: only text that passes the unit check can leave this function.
@@ -217,6 +220,18 @@ export function createImproveStep(options: ImproveOptions): PostEngineStep {
       note,
       turns: state.turns,
     });
+  };
+  // The step never fails the unit and never leaves it without a record: a failure of its own, before any request, is
+  // recorded as `step_error` (the reader counts it as not sent). Only the item being stopped is thrown.
+  return async (input) => {
+    try {
+      return await run(input);
+    } catch (error) {
+      if (input.signal.aborted && input.limit?.aborted !== true) throw error;
+      const reason = flagReason({ sourceText: input.sourceText, candidate: input.candidate, failure: input.failure });
+      if (reason === null) throw error;
+      return result(input, reason, { outcome: 'skipped', improvedText: null, note: 'step_error', turns: 0 });
+    }
   };
 }
 

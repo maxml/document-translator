@@ -1,5 +1,5 @@
 import type { PostEngineStep } from '@document-translator/translate';
-import { Budget, repairString } from './repair';
+import { Budget, repairLimits, repairString } from './repair';
 import type { BySentence, RepairLimits, RepairPorts } from './repair';
 
 const SOURCE = 'One sentence. Another sentence {v1}.';
@@ -62,6 +62,17 @@ describe('the repair of a refused string', () => {
     const step: PostEngineStep = async () => { throw new Error('provider exploded'); };
     const out = await repairString(ports({ step }), clock());
     expect(out.text).toBe('T(One sentence.) T(Another sentence {v1}.)');
+    // The step was called, so a request may have gone out: the string is never reported as "not sent".
+    expect(out.modelNotSent).toBeUndefined();
+  });
+
+  it('hands the step the time limit of the string as its own signal, apart from the caller\'s stop', async () => {
+    const seen: Array<{ signal: AbortSignal; limit: AbortSignal | undefined }> = [];
+    const step: PostEngineStep = async (input) => { seen.push({ signal: input.signal, limit: input.limit }); return { text: null }; };
+    await repairString(ports({ step }), clock());
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.limit).toBeInstanceOf(AbortSignal);
+    expect(seen[0]!.limit).not.toBe(seen[0]!.signal);
   });
 
   it('is not hung by a model that never answers: the string budget ends it', async () => {
@@ -175,8 +186,6 @@ describe('the repair of a refused string', () => {
 });
 
 describe('which flagged strings of a run reach the model (virtual time)', () => {
-  // The limits of the worker, as deployed.
-  const DEPLOYED: RepairLimits = { runBudgetMs: 120_000, stringBudgetMs: 60_000, pathBudgetMs: 150_000, parallel: 2 };
   const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
   beforeEach(() => { jest.useFakeTimers(); });
@@ -184,7 +193,8 @@ describe('which flagged strings of a run reach the model (virtual time)', () => 
 
   /** Every arrival asks for a repair at its time; the model of each takes `modelMs`. Returns the outcomes and the model calls. */
   async function run(arrivals: Array<{ at: number; flagged: boolean }>, modelMs: number) {
-    const budget = new Budget(DEPLOYED);
+    // The limits of the worker as deployed: the default budget, which reads `repairLimits` itself.
+    const budget = new Budget();
     const started = clock();
     let calls = 0;
     const step: PostEngineStep = async () => { calls += 1; await sleep(modelMs); return { text: 'Fixed {v1}' }; };
@@ -198,6 +208,11 @@ describe('which flagged strings of a run reach the model (virtual time)', () => 
     await jest.advanceTimersByTimeAsync(600_000);
     return { outs: await Promise.all(pending), calls: () => calls };
   }
+
+  it('the limits of the worker are pinned (the owner has not decided to change them), and the default budget uses them', () => {
+    expect(repairLimits).toEqual({ runBudgetMs: 120_000, stringBudgetMs: 60_000, pathBudgetMs: 150_000, parallel: 2 });
+    expect(new Budget().limits).toBe(repairLimits);
+  });
 
   it('45 flagged strings asked together, 45 s of model each: 6 reach the model and the 39 others say they were not sent', async () => {
     const { outs, calls } = await run(Array.from({ length: 45 }, () => ({ at: 0, flagged: true })), 45_000);

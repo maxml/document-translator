@@ -146,7 +146,10 @@ function shownView(view: StatusView): Omit<StatusView, 'kept_strings'> {
 const NOT_SENT_REASON_WORDS: Record<string, string> = {
   run_budget: 'the repair time of the run had run out',
   slots_busy: 'no repair slot was free before the repair time of the run ran out',
-  step_failed: 'the repair step failed',
+  provider_not_configured: 'no model key is configured',
+  turn_store_unavailable: 'the stored turns of the model could not be read',
+  budget_exceeded: 'the cost cap of the job was reached',
+  step_error: 'the repair step failed before any request',
 };
 
 /**
@@ -158,7 +161,7 @@ export function flaggedNotSentNote(notSent: StatusView['flagged_not_sent']): { f
   const why = Object.entries(notSent.reasons).map(([reason, n]) => `${n} because ${NOT_SENT_REASON_WORDS[reason] ?? reason}`).join('; ');
   const noun = notSent.count === 1 ? 'string was' : 'strings were';
   return {
-    flagged_not_sent_note: `${notSent.count} ${noun} flagged by the automatic check for repair but never sent to the language model (${why}); they stay as the machine translation wrote them.`,
+    flagged_not_sent_note: `${notSent.count} ${noun} flagged by the automatic check for repair but never sent to the language model (${why}); they keep the translation engine's output, which may be translated sentence by sentence or left in the source language.`,
   };
 }
 

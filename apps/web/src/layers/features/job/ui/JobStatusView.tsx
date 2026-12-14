@@ -28,7 +28,10 @@ function languageName(code: string): string {
 const NOT_SENT_REASON_TEXT: Record<string, string> = {
   run_budget: 'the repair time of the run had run out',
   slots_busy: 'no repair slot was free before the repair time ran out',
-  step_failed: 'the repair step failed',
+  provider_not_configured: 'no model key is configured',
+  turn_store_unavailable: 'the stored turns of the model could not be read',
+  budget_exceeded: 'the cost cap of the job was reached',
+  step_error: 'the repair step failed before any request',
 };
 
 /** What the model repair left alone: the count with the reasons, or null when every flagged part was sent (or the job has no count). */
@@ -36,7 +39,7 @@ function notSentText(status: JobStatus): string | null {
   const notSent = status.flagged_not_sent;
   if (notSent === null || notSent === undefined || notSent.count === 0) return null;
   const why = Object.entries(notSent.reasons).map(([reason, n]) => `${n}: ${NOT_SENT_REASON_TEXT[reason] ?? reason}`).join('; ');
-  return `${notSent.count} ${notSent.count === 1 ? 'part' : 'parts'} flagged by the automatic check ${notSent.count === 1 ? 'was' : 'were'} not sent to the language model (${why}) and stay as the machine translation wrote ${notSent.count === 1 ? 'it' : 'them'}.`;
+  return `${notSent.count} ${notSent.count === 1 ? 'part' : 'parts'} flagged by the automatic check ${notSent.count === 1 ? 'was' : 'were'} not sent to the language model (${why}). ${notSent.count === 1 ? 'It keeps' : 'They keep'} the translation engine's output, which may be translated sentence by sentence or left in the source language.`;
 }
 
 function languageText(status: JobStatus): string {

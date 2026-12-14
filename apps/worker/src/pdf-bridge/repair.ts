@@ -44,11 +44,11 @@ export type BySentence = (deps: {
  * Why a flagged string did not reach the model of a run that has one:
  * `run_budget` the repair window of the run (the time since its first flagged string) had closed when the string asked;
  * `slots_busy` the string waited for a repair slot until the window closed;
- * `step_failed` the improvement step threw, so there is no record of an attempt.
- * A string the step itself refused or could not finish (the job cap, a provider failure, the turn limit) is not here:
- * the step wrote its record.
+ * "Not sent" means the step was never called, so no request can have reached the provider. Once the step has been called
+ * the string is never here, whatever came of it: the step records its own outcome (the job cap, a provider failure, the
+ * turn limit, the string's time limit, a failure of its own), and the status reader counts those records.
  */
-export type NotSentReason = 'run_budget' | 'slots_busy' | 'step_failed';
+export type NotSentReason = 'run_budget' | 'slots_busy';
 
 export interface RepairPorts {
   /** The improvement step of the Markdown path; absent when no provider stage is wired. */
@@ -176,14 +176,15 @@ async function modelRepair(
     try {
       return {
         step: await step({
-          held: ports.held, signal, jobId: ports.jobId, unitId: ports.subjectId, position: ports.position,
+          held: ports.held, signal, limit: own, jobId: ports.jobId, unitId: ports.subjectId, position: ports.position,
           sourceLanguage: ports.source, targetLanguage: ports.target, sourceText: ports.text,
           candidate: ports.candidate, failure: ports.failure, check: ports.check, units: ports.units,
         }),
       };
     } catch (error) {
       if (ports.signal.aborted || isStale(error)) throw error;
-      return { step: null, notSent: 'step_failed' };
+      // The step was called: a request may have gone out, so this is never "not sent" (the real step records its own failures).
+      return { step: null };
     }
   } finally {
     ports.budget.release();
