@@ -9,6 +9,7 @@
     "lint": "pnpm nx run-many -t lint",
     "lint:fsd": "steiger apps/web/src/layers",
     "test": "pnpm nx run-many -t test",
+    "acceptance": "node tools/acceptance/run.mjs",
     "test:tools": "jest --config tools/jest.config.cjs",
     "typecheck": "pnpm nx run-many -t typecheck",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs,json,md,yml,yaml,css}\"",

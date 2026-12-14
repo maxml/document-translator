@@ -131,6 +131,42 @@ export const restart = (...services: string[]): string => compose(['restart', ..
 /** Starts every stopped container of the project and waits until all are healthy; volumes are kept. */
 export const upAll = (): string => compose(['up', '-d', '--wait']);
 
+// ---- kills by a recorded container id ----
+// The id of each container is read from compose once, while the service is up, and kept. A kill or a start then goes
+// to that id and nothing else: no name or pattern is searched for, so no process outside this project can be hit.
+const recordedIds = new Map<string, string>();
+
+/** Records the container id of each service of this project; throws when a service has no container. */
+export function recordContainers(...services: string[]): void {
+  for (const service of services) {
+    const id = compose(['ps', '-a', '-q', service]).trim();
+    if (!/^[0-9a-f]{12,64}$/.test(id)) throw new Error(`no container id for service ${service}: "${id}"`);
+    recordedIds.set(service, id);
+  }
+}
+
+function recordedId(service: string): string {
+  const id = recordedIds.get(service);
+  if (id === undefined) throw new Error(`container of ${service} was not recorded; call recordContainers first`);
+  return id;
+}
+
+/** SIGKILL of the recorded containers, in the order given. */
+export function killRecorded(...services: string[]): void {
+  for (const service of services) execFileSync('docker', ['kill', '--signal', 'KILL', recordedId(service)], { env: env(), stdio: 'pipe' });
+}
+
+/** Starts the recorded containers again (the same container, so the published port and the volumes are unchanged). */
+export function startRecorded(...services: string[]): void {
+  for (const service of services) execFileSync('docker', ['start', recordedId(service)], { env: env(), stdio: 'pipe' });
+}
+
+/** True while the recorded container of `service` is running. */
+export function isRunning(service: string): boolean {
+  const out = execFileSync('docker', ['inspect', '--format', '{{.State.Running}}', recordedId(service)], { env: env(), encoding: 'utf8' });
+  return out.trim() === 'true';
+}
+
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export interface User {
@@ -224,6 +260,23 @@ export async function status(user: User, id: string): Promise<Status | undefined
     return (await res.json()) as Status;
   } catch (error) {
     if (isNetworkFailure(error)) return undefined; // fetch failed: connection refused or reset
+    throw error;
+  }
+}
+
+export type Probe = { kind: 'network' } | { kind: 'http'; status: number; state?: string; done?: number };
+
+/** One status request with no retry: what a client polling a job sees right now, a connection error or an HTTP answer. */
+export async function probeStatus(user: User, id: string): Promise<Probe> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${apiPort}/jobs/${id}`, { headers: { cookie: user.cookie }, signal: AbortSignal.timeout(5000) });
+    const text = await res.text();
+    if (res.status !== 200) return { kind: 'http', status: res.status };
+    const body = JSON.parse(text) as Status;
+    return { kind: 'http', status: 200, state: body.state, done: body.units.done };
+  } catch (error) {
+    const e = error as { name?: unknown };
+    if (isNetworkFailure(error) || e.name === 'TimeoutError') return { kind: 'network' };
     throw error;
   }
 }

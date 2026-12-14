@@ -96,9 +96,9 @@ What happened. Of the first group only the interface package was built: `package
 
 Uploaded and produced files live on a named volume behind a storage interface. Moving to S3-compatible object storage is a driver change. The trigger for moving is a second API instance or a deployment where the host disk is not durable.
 
-### An uncalibrated judge
+### Quality is measured by chrF alone, with no judge
 
-Translation quality is scored on a golden dataset by an LLM judge from a different model family than the model it scores. The judge is not calibrated against human labels, so its score is a diagnostic for comparing two versions of the pipeline on the same data. It is not an absolute quality grade.
+Translation quality is scored on a golden dataset by one number: chrF against a reference translation (`tools/eval/measure.mjs`), with the chrF of the untranslated input beside it as a baseline. There is no LLM judge in the code: no grader, no rubric and no model call from the runner. The runner also does not print the pass rate of the numbers check; it prints only how many blocks fell back to the source text. chrF is a closeness measure, not a calibrated quality grade, and the references were written by an AI executor and not checked by a fluent human reader, so the score is a diagnostic for comparing two versions of the pipeline on the same data. A judge and its calibration against human labels are future work (see the list at the end).
 
 ### The job queue and the ledger
 
@@ -691,7 +691,7 @@ These were planned in the backlog and are cut from this delivery, for time again
 - Part of the quality figures of DT-019 (A6, record 0013). The records 0002, 0008 and 0013 and their probes exist, and `tools/eval/chrf.mjs` agrees with sacrebleu to 0.001 on 38 inputs. What is cut: the ticket asked for quality to be reported as three things, and the runner reports one, chrF. There is no judge score in the code, and the pass rate of the numbers-and-identifiers check is not printed by the runner; record 0013 says so.
 - Part of the MCP guard rows of DT-019 (A4, record 0008). The probe shows the eight rows for each of six protocol eras, but its token guard is a copy of the product's, and a blocked account's token is answered 403 `account_blocked` by the product and by the probe's copy of it (record 0008, row Q3), where the ticket says 401. The product's guard itself was not driven by the probe, because it needs the database; its own tests in `apps/api/src/mcp` are what cover it.
 - Part of the observability probe of DT-037 (A4, record 0015). The records 0006, 0012 and 0015 and their probes exist. What was not run: the monitoring-stack half of the observability probe, which would measure the memory and start time a monitoring stack adds to compose, so record 0015 gives no such figure. The shipped services do not meet the whole contract either: the worker's log lines carry no trace id and there is no metrics endpoint; record 0015 lists this.
-- The product acceptance suite (DT-072, `tools/acceptance`). It is replaced by the three acceptance criteria at the top of the README, each pinned by named package tests, and by the end-to-end suites under `e2e/`. What the suite would have added and nothing else covers: one command over a corpus of a Markdown file, a subtitle file and a PDF, a whole-stack kill during a PDF job, and the subtitle timing check (subtitles are cut anyway).
+- The subtitle timing check of the product acceptance suite (DT-072): subtitles are not built, so there is nothing to time. The rest of that suite is no longer cut: `tools/acceptance` (`pnpm acceptance`) runs a Markdown file and a PDF through a running stack, and the kill of the API alone and of the whole application host during a PDF job are cases of `e2e/resilience.e2e.spec.ts`.
 
 ### Scope of this delivery
 
