@@ -831,6 +831,16 @@ The translation engine is a third-party project pinned by digest. Its model chec
 - There is no continuous integration: a regression is caught only when someone runs the checks.
 - The golden set has seven documents and references written by an AI executor, not read by a fluent human reader, so the quality number is a smoke figure.
 
+### Open findings of the review of the first five pull requests
+
+Ranked, each a ticket in `docs/backlog/` (EP-09):
+
+- P0: `apps/api/src/db/index.ts:75`: `listUsers` reads every column, so a password hash can leave the database; line 191: Google sign-in links to an existing account by email alone, which is account takeover (DT-100). `compose/api.yml:8-11`: the API and worker containers receive the superuser and migrator passwords (DT-101).
+- P1: checks that pass when they cannot run (DT-102, DT-103), queue probes that do not prove record 0004 (DT-104), the deadline check (DT-106). A check that passes silently is worse than none, because it is trusted.
+- P2: generators and interface package checks (DT-105, DT-107).
+
+None is fixed in this delivery: they were found after the pull requests were merged, and I chose to submit with them recorded and ranked.
+
 ## Where the work stopped
 
 The last pieces finished are the PDF repair path and the MCP door, on top of the Markdown path that was finished first. What exists and is wired from end to end: accounts with sessions and personal access tokens, the REST routes (`POST /jobs`, `GET /jobs/:id`, `GET /jobs/:id/output`, the token routes), the MCP endpoint `/mcp` with three tools, the web interface, the intake, the queue and the worker with the prepare, unit and finalize stages for Markdown and the `pdf-run` item for a PDF, the memo, the ledger, the acceptance check, the Markdown and PDF adapters, the local translation engine and its stand-in for tests, the PDF engine service with the bridge that the worker serves to it, the model gateway with the repair stage (`packages/improve`), the health routes, and a measurement command with a golden set.
