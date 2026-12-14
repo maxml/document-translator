@@ -73,19 +73,55 @@ const UNIT_SYMBOLS = [
   'KiB', 'MiB', 'GiB', 'TiB', 'kbps', 'Mbps', 'Gbps', 'kHz', 'MHz', 'GHz', 'kW', 'mV', 'mA', 'rpm', 'fps', 'mph', 'px', 'pt',
   'KB', 'MB', 'GB', 'TB', 'Kb', 'Mb', 'Gb', 'Tb', 'kb', 'mb', 'gb', 'tb', 'Hz', 'dB', 'ms', 'ns', 'km', 'cm', 'mm', 'kg', 'mg', 'ml',
   'min', '%', '°C', '°F', '°', 's', 'm', 'g', 'l', 'h',
+  // Pressure, force, electrical, energy and volume symbols, prefixed forms included: kPa and Pa differ by a factor of 1000.
+  'Pa', 'kPa', 'hPa', 'MPa', 'GPa', 'bar', 'mbar', 'N', 'kN', 'V', 'kV', 'W', 'MW', 'GW', 'mW', 'kA',
+  'J', 'kJ', 'MJ', 'Wh', 'kWh', 'MWh', 'cal', 'kcal', 'mL', 'L', 'mol', 'nm', 'lb', 'oz', 'ft', 'yd',
+  'psi', 'atm', 'Torr', 'mmHg', 'inHg', '°K',
 ];
-const UNIT = new RegExp(`^[ \\u00a0]?(${UNIT_SYMBOLS.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'u');
+// The separator between the number and its unit is any run of whitespace (space, NBSP, thin space, narrow NBSP, ...).
+// Sticky, so it reads at the end of the number in the whole text and no window length can cut a long separator.
+const UNIT = new RegExp(`\\s*(${[...UNIT_SYMBOLS].sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'uy');
 
-function blankAll(text: string, pattern: RegExp, into: string[], pick?: (m: RegExpMatchArray) => string): string {
+/** The two characters before a match and the one after it, for a picker that reads its delimiters. */
+interface MatchContext {
+  readonly before: string;
+  readonly after: string;
+}
+
+function blankAll(text: string, pattern: RegExp, into: string[], pick?: (m: RegExpMatchArray, context: MatchContext) => string): string {
   return text.replace(pattern, (...args) => {
     const match = args.slice(0, args.length - 2) as unknown as RegExpMatchArray;
     const whole = String(args[0]);
-    into.push(pick ? pick(match) : whole);
+    const offset = Number(args[args.length - 2]);
+    const context = { before: text.slice(Math.max(0, offset - 2), offset), after: text.slice(offset + whole.length, offset + whole.length + 1) };
+    into.push(pick ? pick(match, context) : whole);
     return blank(whole);
   });
 }
 
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
+
+/** What may stand between a sign and the first digit of its number: whitespace, a currency symbol, a decimal separator. */
+const SIGN_PREFIX = /^[\s\p{Sc}.,]$/u;
+const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+
+/**
+ * The position of the sign of the number whose first digit is at `digit`, or -1. One rule: a number token is
+ * `[sign][prefix]*[digits or .digits]`, the sign is `-` or U+2212, and between the sign and the first digit only
+ * whitespace, currency symbols and decimal separators may stand. The sign belongs to the token's value. The one
+ * exception: a hyphen-minus directly after a letter or digit is a range or compound hyphen (`10-20`, `ISO-9001`).
+ */
+function signPosition(text: string, digit: number): number {
+  let p = digit - 1;
+  while (p >= 0 && SIGN_PREFIX.test(text[p]!)) p--;
+  const ch = text[p];
+  if (ch === String.fromCodePoint(0x2212)) return p;
+  if (ch === '-' && !(p > 0 && LETTER_OR_DIGIT.test(text[p - 1]!))) return p;
+  return -1;
+}
+
+/** Drops the insignificant leading zeros of an integer string, keeping one digit: `007` is `7`, `0` stays `0`. */
+const withoutLeadingZeros = (integer: string): string => integer.replace(/^0+(?=\d)/, '');
 
 /** Reads the numbers of a text. With no convention a number is a run of digits joined by `.` or `,` and compared as written. */
 export function scanNumbers(text: string, convention: NumberConvention | undefined): NumberToken[] {
@@ -96,20 +132,36 @@ export function scanNumbers(text: string, convention: NumberConvention | undefin
       i++;
       continue;
     }
-    const start = i;
+    const signAt = signPosition(text, i);
+    const signed = signAt >= 0;
+    const sign = signed ? '-' : '';
+    let start = signed ? signAt : i;
     let j = i;
     while (isDigit(text[j])) j++;
+    // A leading decimal (`.5`, `,5`): the decimal separator right before the digits, itself not after a letter or digit.
+    const separator = text[i - 1];
+    // In every locale the separator belongs to the token's raw text, so a copied spelling is one token on both sides;
+    // only the convention's own decimal separator gives it a numeric value, any other is kept as written.
+    const leading = (separator === '.' || separator === ',') && !(i >= 2 && LETTER_OR_DIGIT.test(text[i - 2]!));
+    if (leading) {
+      if (!signed) start = i - 1;
+      const fraction = text.slice(i, j).replace(/0+$/, '');
+      const value = convention === undefined || separator !== convention.decimal ? text.slice(i - 1, j) : fraction === '' ? '0' : `0.${fraction}`;
+      found.push({ value: sign + value, raw: text.slice(start, j), start, end: j });
+      i = j;
+      continue;
+    }
     if (convention === undefined) {
       while ((text[j] === '.' || text[j] === ',') && isDigit(text[j + 1])) {
         j++;
         while (isDigit(text[j])) j++;
       }
       const raw = text.slice(start, j);
-      found.push({ value: raw, raw, start, end: j });
+      found.push({ value: sign + text.slice(i, j), raw, start, end: j });
       i = j;
       continue;
     }
-    let integer = text.slice(start, j);
+    let integer = text.slice(i, j);
     // Thousands groups: a first group of one to three digits, then separators each followed by exactly three digits.
     if (integer.length <= 3) {
       while (convention.thousands.includes(text[j] ?? '') && isDigit(text[j + 1]) && isDigit(text[j + 2]) && isDigit(text[j + 3]) && !isDigit(text[j + 4])) {
@@ -121,13 +173,77 @@ export function scanNumbers(text: string, convention: NumberConvention | undefin
     if (text[j] === convention.decimal && isDigit(text[j + 1])) {
       let k = j + 1;
       while (isDigit(text[k])) k++;
-      fraction = text.slice(j + 1, k);
+      fraction = text.slice(j + 1, k).replace(/0+$/, '');
       j = k;
     }
-    found.push({ value: fraction === '' ? integer : `${integer}.${fraction}`, raw: text.slice(start, j), start, end: j });
+    // The value is the exact decimal string: insignificant trailing fractional zeros are dropped, nothing is rounded.
+    integer = withoutLeadingZeros(integer);
+    found.push({ value: sign + (fraction === '' ? integer : `${integer}.${fraction}`), raw: text.slice(start, j), start, end: j });
     i = j;
   }
   return found;
+}
+
+const count = (text: string, ch: string): number => text.split(ch).length - 1;
+
+/**
+ * A bare URL in prose loses only trailing `.,;:!?` and an unbalanced closing bracket; a URL the text delimits
+ * explicitly (an autolink `<...>`) is kept exactly. A Markdown link target is read by `blankLinkDestinations`.
+ */
+function urlWithoutSentenceEnd(url: string, before: string, after: string): string {
+  if (before.endsWith('<') && after === '>') return url;
+  let end = url;
+  for (;;) {
+    const last = end[end.length - 1];
+    if (last !== undefined && '.,;:!?'.includes(last)) end = end.slice(0, -1);
+    else if (last === ')' && count(end, ')') > count(end, '(')) end = end.slice(0, -1);
+    else if (last === ']' && count(end, ']') > count(end, '[')) end = end.slice(0, -1);
+    else return end;
+  }
+}
+
+const URL_START = /^(?:https?:\/\/|www\.)/i;
+
+/**
+ * The destination of a Markdown link `[..](dest)` by the CommonMark rules: `<...>` up to the closing `>`, otherwise
+ * the characters up to the first whitespace or the closing parenthesis that no `(` inside opened; a backslash escapes
+ * the next character. The destination is the URL exactly: nothing stripped, nothing added, and whatever stands after
+ * the closing parenthesis (sentence punctuation included) is outside it. Returns the destination range or undefined.
+ */
+function linkDestination(text: string, open: number): { from: number; to: number } | undefined {
+  if (text[open] === '<') {
+    for (let k = open + 1; k < text.length && text[k] !== '\n'; k++) {
+      if (text[k] === '\\') k++;
+      else if (text[k] === '>') return { from: open + 1, to: k };
+    }
+    return undefined;
+  }
+  let depth = 0;
+  for (let k = open; k < text.length; k++) {
+    const ch = text[k]!;
+    if (ch === '\\') k++;
+    else if (/\s/u.test(ch)) return depth === 0 && k > open ? { from: open, to: k } : undefined;
+    else if (ch === '(') depth++;
+    else if (ch === ')') {
+      if (depth === 0) return k > open ? { from: open, to: k } : undefined;
+      depth--;
+    }
+  }
+  return undefined;
+}
+
+/** Records and blanks the URL destinations of Markdown links, so the prose rules never see them. */
+function blankLinkDestinations(text: string, into: string[]): string {
+  let out = text;
+  for (let at = out.indexOf(']('); at >= 0; at = out.indexOf('](', at + 2)) {
+    const range = linkDestination(out, at + 2);
+    if (range === undefined) continue;
+    const destination = out.slice(range.from, range.to);
+    if (!URL_START.test(destination)) continue;
+    into.push(destination);
+    out = out.slice(0, range.from) + blank(destination) + out.slice(range.to);
+  }
+  return out;
 }
 
 function markdownMarkers(text: string): string[] {
@@ -169,13 +285,15 @@ export function extractTokens(text: string, convention: NumberConvention | undef
   const units: string[] = [];
   let work = blankAll(text, CODE_SPAN, code);
   const markdown = markdownMarkers(work);
-  work = blankAll(work, URL, urls, (m) => String(m[0]).replace(/[.,;:!?)\]]+$/, ''));
+  work = blankLinkDestinations(work, urls);
+  work = blankAll(work, URL, urls, (m, context) => urlWithoutSentenceEnd(String(m[0]), context.before, context.after));
   work = blankAll(work, EMAIL, urls);
   for (const pattern of PLACEHOLDERS) work = blankAll(work, pattern, placeholders);
   work = blankAll(work, IDENTIFIER, identifiers);
   const numbers = scanNumbers(work, convention);
   for (const number of numbers) {
-    const unit = UNIT.exec(work.slice(number.end, number.end + 8));
+    UNIT.lastIndex = number.end;
+    const unit = UNIT.exec(work);
     if (unit) units.push(unit[1]!);
   }
   return { numbers, units, identifiers, urls, code, placeholders, markdown, stripped: work };
@@ -202,32 +320,97 @@ export function multisetDiff(source: readonly string[], target: readonly string[
  * a Ukrainian sentence); the value comparison applies only to a token that differs.
  */
 export function numberDiff(source: readonly NumberToken[], targetText: string, target: readonly NumberToken[]): { missing: string[]; added: string[] } {
-  const targetLeft = target.map((token, index) => ({ token, index, used: false }));
-  const sourceLeft: NumberToken[] = [];
-  for (const s of source) {
-    const hit = targetLeft.find((t) => !t.used && t.token.value === s.value);
-    if (hit) hit.used = true;
-    else sourceLeft.push(s);
-  }
-  const stillMissing: NumberToken[] = [];
-  const claimed: Array<[number, number]> = [];
-  for (const s of sourceLeft) {
-    let from = 0;
-    let carried = false;
-    for (;;) {
-      const at = targetText.indexOf(s.raw, from);
-      if (at < 0) break;
-      const end = at + s.raw.length;
-      from = at + 1;
-      if (isDigit(targetText[at - 1]) || isDigit(targetText[end]) || claimed.some(([a, b]) => at < b && end > a)) continue;
-      const covered = targetLeft.filter((t) => !t.used && t.token.start >= at && t.token.end <= end);
-      if (covered.length === 0) continue;
-      for (const t of covered) t.used = true;
-      claimed.push([at, end]);
-      carried = true;
-      break;
-    }
-    if (!carried) stillMissing.push(s);
-  }
-  return { missing: stillMissing.map((t) => t.raw), added: targetLeft.filter((t) => !t.used).map((t) => t.token.raw) };
+  // A target token (and so every character of it) satisfies at most one source number. Each source number has
+  // candidate claims: a copied spelling (a range of the target text holding only whole target tokens, so it can
+  // claim several) or an equal value (one token). The check looks for the assignment of disjoint claims that
+  // satisfies the most source numbers, so a copied spelling that fits one number never costs another a match.
+  const options = source.map((s) => claimsOf(s, targetText, target));
+  const assignment = bestAssignment(options);
+  const claimed = new Set<number>();
+  const missing: string[] = [];
+  source.forEach((s, index) => {
+    const claim = assignment[index];
+    if (claim === undefined) missing.push(s.raw);
+    else for (const token of claim) claimed.add(token);
+  });
+  return { missing, added: target.filter((_, index) => !claimed.has(index)).map((t) => t.raw) };
 }
+
+/** The sets of target token indexes a source number can claim: its copied spellings, then its equal values. */
+function claimsOf(s: NumberToken, targetText: string, target: readonly NumberToken[]): number[][] {
+  const claims = new Map<string, number[]>();
+  const add = (indexes: number[]): void => {
+    claims.set(indexes.join(','), indexes);
+  };
+  for (let from = 0; ; ) {
+    const at = targetText.indexOf(s.raw, from);
+    if (at < 0) break;
+    const end = at + s.raw.length;
+    from = at + 1;
+    if (isDigit(targetText[at - 1]) || isDigit(targetText[end])) continue;
+    const touched: number[] = [];
+    target.forEach((t, index) => {
+      if (t.start < end && t.end > at) touched.push(index);
+    });
+    if (touched.length === 0) continue;
+    // The range must hold only whole tokens and begin and end on token edges (a sign belongs to its token).
+    const first = target[touched[0]!]!;
+    const last = target[touched[touched.length - 1]!]!;
+    if (touched.some((index) => target[index]!.start < at || target[index]!.end > end) || first.start !== at || last.end !== end) continue;
+    add(touched);
+  }
+  target.forEach((t, index) => {
+    if (t.value === s.value) add([index]);
+  });
+  return [...claims.values()];
+}
+
+/**
+ * The maximum assignment of one claim per source number (or none) with pairwise disjoint token sets, in polynomial
+ * time whatever the input: the multi-token copied spellings are fixed first by one deterministic pass, so the rest
+ * is a bipartite matching.
+ */
+function bestAssignment(options: readonly number[][][]): Array<number[] | undefined> {
+  // Step 1, deterministic: a copied spelling that spans several target tokens (`0.234` read as `0` and `234`)
+  // becomes one composite target unit. Longest first, then leftmost; a candidate that overlaps a chosen one is dropped.
+  const candidates = new Map<string, number[]>();
+  for (const claims of options) for (const claim of claims) if (claim.length > 1) candidates.set(claim.join(','), claim);
+  const composites = new Map<number, number[]>();
+  const inComposite = new Set<number>();
+  for (const claim of [...candidates.values()].sort((a, b) => b.length - a.length || a[0]! - b[0]!)) {
+    if (claim.some((token) => inComposite.has(token))) continue;
+    composites.set(claim[0]!, claim);
+    for (const token of claim) inComposite.add(token);
+  }
+  // Step 2: a bipartite graph source number -> unit (a composite, or a single token outside every composite),
+  // and a maximum matching by augmenting paths (Kuhn), exact and polynomial.
+  const edges = options.map((claims) => {
+    const units = new Set<number>();
+    for (const claim of claims) {
+      if (claim.length === 1) {
+        if (!inComposite.has(claim[0]!)) units.add(claim[0]!);
+      } else if (composites.get(claim[0]!)?.join(',') === claim.join(',')) units.add(claim[0]!);
+    }
+    return [...units];
+  });
+  const holder = new Map<number, number>();
+  const augment = (s: number, seen: Set<number>): boolean => {
+    for (const unit of edges[s]!) {
+      if (seen.has(unit)) continue;
+      seen.add(unit);
+      const current = holder.get(unit);
+      if (current === undefined || augment(current, seen)) {
+        holder.set(unit, s);
+        return true;
+      }
+    }
+    return false;
+  };
+  edges.forEach((_, s) => {
+    augment(s, new Set());
+  });
+  const result: Array<number[] | undefined> = options.map(() => undefined);
+  for (const [unit, s] of holder) result[s] = composites.get(unit) ?? [unit];
+  return result;
+}
+

@@ -3,7 +3,7 @@ import { createDocument } from '@document-translator/document-model';
 import { AcceptedTranslation, acceptTranslation, attachAccepted, isAcceptedTranslation } from './accepted-translation';
 import type { RejectionReason } from './errors';
 import * as api from './index';
-import { block, input, uk } from './test-support';
+import { block, input, thresholds, uk } from './test-support';
 
 function reasonOf(source: string, target: string, pair: [string, string] = ['en', 'uk'], spans: Array<{ start: number; end: number }> = []): RejectionReason | 'ok' {
   const result = acceptTranslation(input(source, target, pair, spans));
@@ -115,7 +115,7 @@ describe('an accepted translation is the only value the document accepts from a 
   });
 
   it('attaches the accepted text and refuses a block whose source text changed', () => {
-    const result = acceptTranslation({ block: document.blocks[0]!, sourceLanguage: 'en', language: 'uk', text: SERVER_UK });
+    const result = acceptTranslation({ block: document.blocks[0]!, sourceLanguage: 'en', language: 'uk', text: SERVER_UK, thresholds });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(attachAccepted(document, result.value).blocks[0]!.translations.uk).toBe(SERVER_UK);

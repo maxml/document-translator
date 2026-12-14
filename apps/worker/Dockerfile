@@ -7,13 +7,21 @@ RUN corepack enable
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile
+# "worker^..." builds the worker's workspace dependencies (by graph, so it cannot go stale),
+# then the worker itself; their dist output is what the worker's tsc resolves against.
+RUN pnpm --filter "worker^..." build
 RUN pnpm --filter worker build
 # Pruned production deployment: production dependencies only, no repository source.
-RUN pnpm --filter worker deploy --prod /out
+# --ignore-scripts: the injected db copy's postinstall `prisma generate` cannot find the repo's
+# tsconfig.base.json there; the client is already compiled into db's dist by the build.
+RUN pnpm --filter worker deploy --prod --ignore-scripts /out
 
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runner
 # Run as an unprivileged user; the application bundle stays root-owned and read-only.
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+# The two file store roots (STORAGE_UPLOAD_ROOT and STORAGE_RESULT_ROOT of .env.example) exist and belong to the
+# runtime user; a named volume mounted over them takes this ownership on its first use.
+RUN mkdir -p /data/uploads /data/results && chown -R app:app /data
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4100

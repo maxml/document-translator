@@ -25,7 +25,11 @@ interface Atom {
 
 const TERMINATORS = new Set(['.', '!', '?', String.fromCodePoint(0x2026), String.fromCodePoint(0x203c), String.fromCodePoint(0x2047)]);
 const CJK_TERMINATORS = new Set([0x3002, 0xff01, 0xff1f].map((c) => String.fromCodePoint(c)));
-const CLOSERS = new Set([')', ']', '}', '"', "'", String.fromCodePoint(0xbb), String.fromCodePoint(0x201d), String.fromCodePoint(0x2019), String.fromCodePoint(0x203a)]);
+/** Closing punctuation by Unicode property, not by list: General_Category Pe (close punctuation) or Pf (final quote). */
+const CLOSING = /^(?:\p{Pe}|\p{Pf})$/u;
+/** Straight quotes close only when an earlier quote of the same kind in the block is still open. */
+const STRAIGHT_QUOTES = new Set(['"', "'"]);
+const LETTER = /^\p{L}/u;
 const DIGIT = /^\p{Nd}$/u;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -75,25 +79,64 @@ class BlockCutter {
   private readonly atoms: Atom[];
   private readonly textOf: (a: Atom) => string;
 
+  /** Per atom: true when it is a straight quote that closes one opened earlier in the block. Computed once, left to right. */
+  private readonly straightCloses: boolean[];
+
   constructor(block: Block, atoms: Atom[], private readonly maxChars: number) {
     this.atoms = atoms;
     this.textOf = (a) => block.text.slice(a.start, a.end);
+    this.straightCloses = this.classifyStraightQuotes();
+  }
+
+  /**
+   * Straight quotes of each kind (" and ' separately) alternate opening, closing, opening... over the whole block, so the state
+   * survives sentence boundaries and nesting. A ' between two letters is an apostrophe, not a quote.
+   */
+  private classifyStraightQuotes(): boolean[] {
+    const seen = new Map<string, number>();
+    return this.atoms.map((atom, i) => {
+      if (atom.span >= 0 || atom.space) return false;
+      const mark = this.textOf(atom);
+      if (!STRAIGHT_QUOTES.has(mark)) return false;
+      if (mark === "'" && this.isLetter(i - 1) && this.isLetter(i + 1)) return false;
+      const before = seen.get(mark) ?? 0;
+      seen.set(mark, before + 1);
+      return before % 2 === 1;
+    });
+  }
+
+  private isLetter(i: number): boolean {
+    const atom = this.atoms[i];
+    return atom !== undefined && atom.span < 0 && LETTER.test(this.textOf(atom));
+  }
+
+  /** True when atom j is closing punctuation: a Pe or Pf code point, or a straight quote that closes an open one. */
+  private closes(j: number): boolean {
+    const atom = this.atoms[j];
+    if (!atom || atom.span >= 0 || atom.space) return false;
+    return CLOSING.test(this.textOf(atom)) || this.straightCloses[j] === true;
   }
 
   /** True when the boundary before atom i ends a sentence: a terminator (and closers), then whitespace, then more text. */
   private sentenceBoundary(i: number): boolean {
     const atoms = this.atoms;
-    const before = atoms[i - 1]!;
     const after = atoms[i];
     if (!after || after.space) return false;
-    if (before.span < 0 && !before.space && CJK_TERMINATORS.has(this.textOf(before))) return true;
-    if (!before.space) return false;
     let j = i - 1;
-    while (j >= 0 && atoms[j]!.space) j--;
-    while (j >= 0 && atoms[j]!.span < 0 && CLOSERS.has(this.textOf(atoms[j]!))) j--;
+    let spaced = false;
+    while (j >= 0 && atoms[j]!.space) {
+      j--;
+      spaced = true;
+    }
+    // The closing punctuation belongs to the sentence it closes: the cut comes after it, never between it and the terminator.
+    while (j >= 0 && this.closes(j)) j--;
     if (j < 0) return false;
     const last = atoms[j]!;
-    return last.span < 0 && (TERMINATORS.has(this.textOf(last)) || CJK_TERMINATORS.has(this.textOf(last)));
+    if (last.span >= 0) return false;
+    const mark = this.textOf(last);
+    if (spaced) return TERMINATORS.has(mark) || CJK_TERMINATORS.has(mark);
+    // No whitespace after a CJK terminator: the next text must not be closing punctuation still belonging to this sentence.
+    return CJK_TERMINATORS.has(mark) && !this.closes(i);
   }
 
   private wordBoundary(i: number): boolean {

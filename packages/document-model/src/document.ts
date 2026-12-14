@@ -1,5 +1,5 @@
 import { DocumentModelError } from './errors';
-import { freezeJson } from './json';
+import { assertDense, freezeJson, setOwn } from './json';
 import type { JsonValue } from './json';
 
 export const BLOCK_KINDS = ['heading', 'paragraph', 'list_item', 'table_cell', 'code', 'caption_segment', 'other'] as const;
@@ -115,6 +115,7 @@ function buildTiming(timing: unknown): Timing {
 function buildSpans(spans: unknown, textLength: number): readonly ProtectedSpan[] {
   if (spans === undefined) return Object.freeze([]);
   if (!Array.isArray(spans)) throw new DocumentModelError('invalid_span');
+  assertDense(spans, 'invalid_span');
   let previousEnd = 0;
   const out = spans.map((span: unknown) => {
     if (!isObject(span) || !Number.isSafeInteger(span.start) || !Number.isSafeInteger(span.end)) {
@@ -151,7 +152,7 @@ function buildTranslations(translations: unknown, translatable: boolean): Readon
     if (!validLanguage(key)) throw new DocumentModelError('invalid_language');
     const value = translations[key];
     if (typeof value !== 'string') throw new DocumentModelError('invalid_translation', key);
-    out[key] = value;
+    setOwn(out, key, value);
   }
   return Object.freeze(out);
 }
@@ -180,6 +181,7 @@ function buildBlock(input: unknown): Block {
 export function createDocument(input: DocumentInput): Document {
   if (!isObject(input) || !Array.isArray(input.blocks)) throw new DocumentModelError('invalid_document');
   const meta = buildMeta(input.meta);
+  assertDense(input.blocks, 'invalid_block');
   const blocks: Block[] = [];
   const seen = new Set<string>();
   let lastStart = -1;

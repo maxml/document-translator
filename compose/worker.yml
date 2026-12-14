@@ -13,6 +13,9 @@ services:
     environment:
       NODE_ENV: development
       PORT: '4100'
+    volumes:
+      - uploaded_files:/data/uploads
+      - produced_files:/data/results
     depends_on:
       postgres:
         condition: service_healthy

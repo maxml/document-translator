@@ -12,10 +12,18 @@ export const unitHandler: HandlerModule = {
   handle: (held, signal) => handleUnit(translateDeps(), held, signal),
 };
 
-/** One per job: parse, split, store the document and enqueue the unit items in batches. The data names the input size. */
+/**
+ * One per job: split the stored document and enqueue the unit items in batches. The deadline grows with the size of
+ * the file the job was admitted with; the intake puts that size in the item (`bytes`), so the deadline never waits
+ * for the database. An item without a valid size gets the deadline of the largest admissible text file.
+ */
 export const prepareHandler: HandlerModule = {
   kind: 'prepare',
-  deadline: (data) => deadlines.prepareHandlerDeadlineTextS(typeof data.bytes === 'number' ? data.bytes : 0),
+  deadline: (data) => {
+    const bytes = data?.bytes;
+    const valid = typeof bytes === 'number' && Number.isInteger(bytes) && bytes >= 0 && bytes <= deadlines.base.TEXT_FILE_CEILING_BYTES;
+    return deadlines.prepareHandlerDeadlineTextS(valid ? bytes : deadlines.base.TEXT_FILE_CEILING_BYTES);
+  },
   handle: (held) => handlePrepare(translateDeps(), held),
 };
 

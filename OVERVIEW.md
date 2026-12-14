@@ -28,6 +28,8 @@ Source: [memory/architecture/README.md](memory/architecture/README.md)
 
 ## Contracts
 
+- intake-request
+- rest-api
 - translation-engine
 
 Source: [CONTRACTS.md](CONTRACTS.md)

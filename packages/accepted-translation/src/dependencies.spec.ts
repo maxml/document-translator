@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 const root = path.resolve(__dirname, '..');
-const ALLOWED = new Set(['@document-translator/document-model', '@document-translator/config']);
+const ALLOWED = new Set(['@document-translator/document-model', '@document-translator/document-model/unchecked','@document-translator/config']);
 
 describe('package dependencies', () => {
   it('imports only the document model and the config package, never an engine, memo, queue or provider package', () => {
@@ -19,6 +19,7 @@ describe('package dependencies', () => {
     }
     expect(bad).toEqual([]);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
-    expect(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })).toEqual([]);
+    // The built package loads these two from its own dependencies in the pruned runtime image; nothing else may be declared.
+    expect(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).sort()).toEqual(['@document-translator/config', '@document-translator/document-model']);
   });
 });

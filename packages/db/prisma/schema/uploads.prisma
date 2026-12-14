@@ -1,0 +1,15 @@
+// A stored upload of an account: where its bytes are and what they were read as.
+model Upload {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  state         String   @default("released")
+  size          BigInt
+  contentSha256 String   @map("content_sha256")
+  detectedType  String   @map("detected_type")
+  storageKey    String   @unique(map: "uploads_storage_key_key") @map("storage_key")
+  jobId         String?  @unique(map: "uploads_job_id_key") @map("job_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([accountId, contentSha256], map: "uploads_account_sha_idx")
+  @@map("uploads")
+}

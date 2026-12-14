@@ -41,11 +41,13 @@ export interface UnitParts {
 export const SPACE = new RegExp('^[\\t\\n\\v\\f\\r \\u1680\\u2000-\\u2006\\u2008-\\u200a\\u2028\\u2029\\u205f\\u3000]+$');
 /** Removes the whitespace the splitter treats as whitespace (not the non-breaking spaces) from both ends. */
 export function trimSpace(text: string): string {
+  // Whole graphemes only, the way the splitter classifies them: a space carrying a combining mark is not whitespace.
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment);
   let start = 0;
-  let end = text.length;
-  while (start < end && SPACE.test(text[start]!)) start++;
-  while (end > start && SPACE.test(text[end - 1]!)) end--;
-  return text.slice(start, end);
+  let end = graphemes.length;
+  while (start < end && SPACE.test(graphemes[start]!)) start++;
+  while (end > start && SPACE.test(graphemes[end - 1]!)) end--;
+  return graphemes.slice(start, end).join('');
 }
 
 function escapeRegExp(text: string): string {
@@ -58,7 +60,6 @@ export function placeholder(open: string, close: string, number: number): string
 
 /** Puts the protected spans back into a text that holds their placeholders; refuses a text that does not hold each exactly once. */
 export function restoreSpans(text: string, spans: readonly string[], open: string, close: string): string {
-  if (spans.length === 0) return text;
   const pattern = new RegExp(`${escapeRegExp(open)}(\\d+)${escapeRegExp(close)}`, 'g');
   const seen = new Set<number>();
   const problems: string[] = [];
@@ -167,5 +168,8 @@ export function createUnit(parts: UnitParts, env: Record<string, string | undefi
   }
   const id = deriveBlockId(`${parts.blockId}/${parts.start}-${parts.end}/${parts.maxChars}`, parts.prefix + parts.core + parts.suffix);
   const withoutMarks = parts.engineText.split(new RegExp(`${escapeRegExp(parts.open)}\\d+${escapeRegExp(parts.close)}`, 'g')).join('');
-  return new Unit(TOKEN, parts, id, withoutMarks.trim() !== '');
+  const unit = new Unit(TOKEN, parts, id, withoutMarks.trim() !== '');
+  // The engine round trip must give the source back: assemble(engineText) === text, whatever the whitespace and marks.
+  if (unit.assemble(unit.engineText) !== unit.text) throw new UnitsError('invalid_unit', 'the engine text does not assemble back to the source text');
+  return unit;
 }

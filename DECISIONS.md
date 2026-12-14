@@ -2,7 +2,11 @@
 
 What was chosen, what was cut, and what it costs. This file gives the short version and the numbers.
 
-This file is written ahead of the code. The decisions are made; the behaviour they describe is built ticket by ticket, so a sentence in the present tense about what the service does states the design until the code lands. The decision records under `docs/adr/` and the research under `docs/research/` that this file points to are being moved into the repository. TODO(placeholder): remove this paragraph when both are true.
+The decisions below were made for the full product, and a record in the trade-offs section describes a part of it that this delivery does not contain whenever the section "What was cut or left outside" lists that part. For what the code at this point does and does not do, the sections "What was cut or left outside", "Risks that remain", "Where the work stopped" and "With three more weeks" are the reference. The decision records under `docs/adr/` and the research under `docs/research/` are in the repository.
+
+These records in the trade-offs section describe design that is not built in this delivery: "Machine translation does the translating, the LLM improves it" (the model stage), "YouTube's auto-translated captions are not used" and "A YouTube link may not work from a cloud machine" (no link input), "The user names the source language, detection is the fallback" (there is no detection; a missing source language is refused), "An existing project handles PDF, attached as a submodule" and "PDF engine choice and the page-range decision" (no PDF), "The Agents SDK in JavaScript" (no agents SDK), "A personal access token for MCP clients, no OAuth" (no MCP server), "The interface package, the administrator screen and account settings come before the YouTube link" and "Branding and the interface" (no web interface and no administrator screens). Present-tense sentences in them state the design.
+
+The next sentence, written before the build, does not hold: no section marked "not measured yet" was filled from a run. Those sections now say "Not measured".
 
 Sections marked "not measured yet" are filled from real runs before submission. A number that was not measured is never written here as if it were.
 
@@ -54,7 +58,7 @@ The engine does the layout work itself: it extracts the text, sends each string 
 
 ### The Agents SDK in JavaScript
 
-The brief names the Python package `openai-agents`. This service is written in TypeScript end to end, and the improvement stage uses the same SDK's JavaScript package, `@openai/agents`, so the agent runs inside the worker and shares its transaction, ledger and budget code. A Python sidecar for one stage would add a second runtime, a second set of tests and a network hop inside the unit of recovery. TODO(placeholder): the SDK version and what, if anything, the JavaScript package lacked.
+The brief names the Python package `openai-agents`. This service is written in TypeScript end to end, so a model stage would run inside the worker and share its transaction, ledger and budget code; a Python sidecar for one stage would add a second runtime, a second set of tests and a network hop inside the unit of recovery. In this delivery the model stage is not built, and the code does not use any agents SDK: the model gateway in `packages/llm` calls the Chat Completions endpoint through the `openai` package, pinned at 7.72.0, and nothing in the worker calls the gateway. Whether the JavaScript agents package would have lacked anything was not tried.
 
 ### Accounts in the first version
 
@@ -68,7 +72,7 @@ What the token gives. The server stores only the SHA-256 of the token and shows 
 
 Why not OAuth. The service has one kind of client, a developer's own editor or agent acting for the developer's own account, and both clients the brief names accept a static header. OAuth would add an authorization server, client registration, consent and token refresh, and none of it changes what a reviewer can do with the service. The cost of the simpler choice is real: a token in a configuration file is a long-lived secret on the user's disk, it has no scopes narrower than the account, and a client that supports only the OAuth flow cannot connect. Expiry, revocation, a per-token rate limit and "last used" in the token list bound the first of these.
 
-What a probe has shown so far: a guard of this kind was run on NestJS with each of the three HTTP adapters, with the official MCP client. A request with no token, with an unknown token and with a token of a blocked account got 401; a foreign `Origin` got 403; the tool list and a tool call carried the account's identity, and a second account's call carried its own. The client output is the same on all three adapters. Not shown yet, and covered by tests in the tickets that build it: revoked and expired tokens, that one account cannot read another's jobs, and the challenge header (the probe's 401 carried none). TODO(placeholder): a live run from an editor configured from the README alone, with the record of it.
+What a probe has shown: a guard of this kind was run on NestJS with each of the three HTTP adapters, with the official MCP client. A request with no token, with an unknown token and with a token of a blocked account got 401; a foreign `Origin` got 403; the tool list and a tool call carried the account's identity, and a second account's call carried its own. The client output is the same on all three adapters. Not shown: revoked and expired tokens, that one account cannot read another's jobs, and the challenge header (the probe's 401 carried none). The MCP server is not built in this delivery, so there was no live run from an editor.
 
 With more time: the OAuth flow of the specification next to the token, so that a client can connect without the user handling a secret.
 
@@ -233,6 +237,20 @@ Two decisions about the spec text. A6 says the application role is refused every
 
 Open: none for the database layer.
 
+### Model gateway and its price table
+
+Every call to the language model goes through one gateway in `packages/llm`. It serves the stages `improve` and `chat` only, and refuses a stage that the ledger registry declares with the policy `resend`. One attempt is two fenced writes under the attempt the caller holds: `reserve` before the request and `settle` after it. The request itself leaves outside any transaction, so no connection is held while the provider is slow. A retry is a new attempt with a new reservation; the gateway is the only retry layer, and the SDK client is built with its own retries set to zero. Only an unavailable provider and a timeout are retried, and the cap is checked again by each new reservation.
+
+Failures are values, not exceptions: `provider_unavailable`, `provider_timeout`, `provider_quota`, `provider_invalid_request`, `provider_refused`, `provider_not_configured`, `budget_exceeded` and `provider_aborted`. A caller abort cancels the request, makes no retry and settles the attempt as an error with the code `provider_aborted` and an unknown cost, because the ledger stores only `success` or `error`. A dropped connection, a timeout and an abort settle with an unknown cost; an HTTP error answer settles at zero. Without a provider key the stack starts, readiness shows a degraded `model_provider` check, and every call returns `provider_not_configured`.
+
+The provider timeout, the retry count and the backoff are arguments with no default; the worker start-up hook reads them from the deadlines module. The tests run on a fake provider, and the shared test setup fails any test that opens a connection to a non-local host, even when the test swallows the error. The same guard is preloaded into the child processes and worker threads that a test starts (through NODE_OPTIONS for children that inherit it and through the worker options), so a connection from there fails inside that process with the guard's error; the setup's check after each test covers the test's own process only.
+
+The cap is checked against an upper bound of the call that the caller cannot lower: the input side is the larger of the caller's estimate and the UTF-8 byte length of the full prompt plus a fixed 64 for the request framing, because a token of the provider's byte-pair tokenizer is at least one byte, so bytes bound tokens from above. The output side is the output limit sent with the request. A completed answer whose token counts are missing is returned with its text and an unknown cost (null, the ledger's rule for a missing count) and is never retried, because the provider has answered and charged; only an unavailable provider and a timeout are retried.
+
+The price table in `packages/llm/src/prices.ts` holds the provider's published standard prices in integer micro-dollars per million tokens. The default model is `gpt-6-luna`, at $0.10 per million input tokens and $0.50 per million output tokens. This is a local choice for the default, not a measured one: on 2026-12-12 the pricing page https://developers.openai.com/api/docs/pricing listed it as the lowest priced general text model of the current line (gpt-4.1-mini is $0.40 and $1.60, gpt-4o-mini $0.15 and $0.60), and its model page https://developers.openai.com/api/docs/models/gpt-6-luna describes it as the most efficient model for focused, high-volume tasks, labels it the latest, supports the Chat Completions endpoint that the adapter uses, and gives a context window of 1,050,000 tokens and 128,000 output tokens. Refining a translation is a focused, high-volume task, which is why a cost-efficient model is the default. The pages state no publication date. The model is configuration (`LLM_MODEL`); the default can change when the quality measurements choose another model, and a model enters the table only with its published price. Cached input is not modelled, which only overestimates the cost.
+
+The default cap per document, `LLM_JOB_CAP_MICROS`, is 263375 micro-dollars. The number is a project choice, not a sourced figure: 125 calls per document, each at the worst case that the bound above gives for a prompt of about 4000 tokens (16000 bytes of prompt text) with 1000 output tokens, which is 16064 x 0.10 + 1000 x 0.50 = 2106.4, rounded up to 2107 micro-dollars per call, and 125 x 2107 = 263375. The cost report can set another value through the environment.
+
 ### Translation units
 
 The package `packages/units` turns a document into an ordered list of units, one engine request each. `splitDocument(document, { maxChars? })` reads text only through `translatableBlocks`, so code blocks never reach a unit. A block whose engine text fits is one unit and is never cut. A longer block is cut after a sentence end (a terminator, optional closing quotes or brackets, then whitespace), a sentence longer than the limit at a word boundary, and text with no space at a grapheme boundary that never falls inside a run of digits. A protected span is never cut. Units do not overlap: the texts of a block's units concatenate to the block text, and a spec checks this on generated documents with every block kind, blocks far over the limit, text without punctuation, scripts without spaces and timed captions.
@@ -307,6 +325,40 @@ The model has one untranslatable kind, `code`, so front matter, fenced and inden
 
 The file is untrusted: 10 MiB size cap, block quote nesting cap of 100, a 20 s time cap checked while parsing, a NUL byte refused as `binary_in_text`, invalid UTF-8 refused as `invalid_utf8` (fatal decoder, never replacement characters). The reader is iterative and every inline search is bounded or remembered, so deep nesting and many links stay linear. Known gaps against full CommonMark: an empty list item (a marker with no text) is read as a paragraph, and a list continuation line is attached to the paragraph above it rather than parsed as a nested block.
 
+### The reader is a CommonMark subset, and why it is not a library parser
+
+The scanner recognises a subset of CommonMark with tables, front matter, task lists and footnote labels: block quotes and list items as a chain of containers that every later line is matched against (so a fence, an HTML block or indented code ends where its containers end, and indentation in columns is decided before a quote marker is taken off), fences, HTML blocks, indented code, link reference definitions of any number of lines, setext and ATX headings, tables, and the inline spans a translation must keep. Everything else stays in the gaps and is written back byte for byte.
+
+A library parser that reports source positions (`mdast-util-from-markdown` with the GFM extensions) was tried because it would remove the class of defects where each scanner fix moves the defect to a sibling input form. It was measured on the adapter's hostile inputs, parser alone, and was not adopted. The parse is synchronous and cannot be stopped, so a super-linear case cannot be bounded by the parse time cap.
+
+- The GFM footnote extension scans back through earlier events on every `]`. The review's input `'](a ('.repeat(k) + ')'` took 0.47 s for k = 4000, 1.8 s for 8000 and 14.6 s for 16000, and 200000 did not finish in 40 s; `'](a(](b '.repeat(16000)` took 20 s and `'](x '.repeat(16000)` 3.9 s. The GFM autolink-literal extension was quadratic on the same input.
+- With those two extensions removed the core parser is still super-linear: `'- '.repeat(k) + 'x'` took 0.8 s for k = 1000, 2.3 s for 2000, 9.5 s for 4000 and 32 s for 8000; 1000 lines nested by indentation took 55 s; `'[a] '.repeat(8000)` took 3.3 s and `'[a]'.repeat(100000)` did not finish in 40 s; 100000 `>` did not finish in 40 s.
+- Where it is linear it is slow: 200000 links (4.2 MB) took 17 to 26 s against a 20 s allowance in the hostile test.
+
+Bounding it needs either refusals by heuristic (caps on nesting and on brackets per paragraph), which are hand-written recognition again, or a worker thread with a hard deadline, which does not fit the synchronous adapter port. So the scanner stays, and its scans are made linear with indexes built once per text (`inline.ts`) and a cache of failed title scans (`parse.ts`). The tests check growth at k and 4k for each hostile shape, not one size.
+
+Known limit: exotic container nesting (block quotes and list items interleaved in unusual ways, lazy continuation lines inside them) may be classified differently from CommonMark. What keeps the product safe whatever the classification is the writer. A translation is written only when every protected span of the source block (code, link and image targets, reference labels, URLs, inline HTML, footnote references) comes back exactly, as many times as in the source, as the same scanner reads it in the translated text. Text that would start a new block is escaped unless the source block had that syntax at the same line. Blocks read as code, HTML, front matter or definitions are never offered for translation. A code block read as prose can therefore be offered for translation, but the writer still refuses a translation that changes a code span or a link target in it. The scanner has not been run against the CommonMark specification examples; each review reproduction is a named test in `review-fixes.spec.ts` and `review-r2.spec.ts`.
+
+Closing note: review stopped after round 4. Round 4 closed three defects at their choke points: a closing fence needs at most three columns of indentation inside its containers, reference definitions are read on the leaf of their containers (after list and quote markers, on marker and continuation lines), and the nested-syntax exemption of the writer compares the complete marker (`#` against `##`, `-` against `*`, `1.` against `1)`) and refuses a translation that changes or drops it. The remaining risk is exotic container nesting outside the tested forms. What guards code and links whatever the reader decides is the exact protected-span check of the writer (every span of the source block back, exactly, as many times); the reproductions of round 4 are in `review-r3.spec.ts`. A line is a reference definition only when it is `[label]: destination` with an optional title and nothing else (trailing whitespace allowed); otherwise it is a paragraph and is offered for translation. Two limits are accepted by name: tab residue in container continuation lines (a tab that straddles a container's content column inside nested containers may be measured differently from CommonMark), and nested marker chains (the writer compares only the first marker of a nested chain such as `- - - x`, not every marker).
+
+### The REST API for jobs creates a job in one request
+
+`POST /jobs` takes the file as a multipart body and the languages as query parameters (`targetLanguage`, and `sourceLanguage`, which the intake requires until detection is built: an omitted or empty one is `source_language_required`, 400), requires an `Idempotency-Key` header and answers 202 with a `Location` header that points to the status resource. The file is streamed through a counting stream into the intake function (`intakeFile`), which is the only place that reads it, checks it and writes the job. `GET /jobs/:id` reads the status through the port (`getStatus(account, jobId)`) and `GET /jobs/:id/output` streams the output stored for the job (`getOutput(account, jobId, as)`); the `as` value goes to the intake unchanged. Another account's job and a job that does not exist both answer 404.
+
+The idempotency key is not kept by the API. It is passed to the intake, whose transaction replays the same request under the same key and refuses a different one with `idempotency_conflict` (409), so two files of the same length under one key can never be taken for one request. A replay store in the API process would have been a second, weaker copy of that rule.
+
+The API starts only when its configuration is complete. The two file store roots, the free-space floors, the engine address, the engine image digest and the models checksum are read through the slices of the configuration package; a missing or malformed value stops the start with the variable named, and there is no placeholder value. Both roots are opened before the server listens. The image digest and the checksum of `.env.example` are the pinned ones of this repository, and a test fails when the pinned files and the example drift apart. The intake receives the language list of the engine and nothing else of it. The two file store volumes are mounted at the configured roots in the API and the worker containers, and the images create the roots and give them to the runtime user.
+
+A file that the multipart parser cut at its cap is refused at the stream boundary: the stream fails with `upload_too_large` instead of ending, so the intake never sees a prefix as a whole file and nothing is stored or written.
+
+Operational refusals of the storage and engine packages keep their catalogue code and status (`storage_full` 507, `engine_unavailable` 503); their own messages are not shown.
+
+The accepted trade-offs are:
+- Listing jobs (`GET /jobs`) and cancelling a job (`DELETE /jobs/:id`) are not in this delivery.
+- The separate upload route (`POST /uploads`) is not in this delivery; the file travels with the create request.
+- The output route streams the file that `getOutput` of the intake package builds (the only rendition is `md`; any other `as` value is `unsupported_rendition`); the status route reads the rows directly through the port.
+- The status shows the source language and who named it. The flagged blocks, their reasons and occurrence counts and the improvement progress are not in the status yet; they need the records of the stages that write them.
+
 ### Accounts, sessions and the administrator role
 
 Accounts and sessions live in `packages/db` (migration folder `20261211120000_accounts`, dated after the core folders) and are read and written by `packages/auth`. `accounts` holds the email (unique ignoring case), the password hash, `role` (`user` or `admin`, default `user`) and `blocked_at`. `sessions` holds the SHA-256 of the session token (never the token), the account, the audience (`user` or `admin`) and the expiry. `jobs.account_id` now references `accounts`, so a job cannot belong to an account that does not exist; the shared test fixture of the core model creates the account first.
@@ -328,6 +380,25 @@ The application role has column-level grants only: it reads `accounts`, inserts 
 The old `/api/auth/*` routes and the legacy session guard of the placeholder module are removed; the routes are `/auth/register`, `/auth/session` and `/admin/session` with the cookies `dt_user_session` and `dt_admin_session`. The legacy `custom.ts` of the auth package stays, because its own unit tests still cover it. Two legacy API tests that used the old routes (`server.test.ts`, `accounts-require-session.test.ts`) were rewritten to use a fake `Auth` and the new cookie, and `registration-claim.test.ts` was removed with the code it tested.
 
 The mutation of removing the advisory lock from `create_first_admin` survived the concurrency test of the ticket, because four starts hash their passwords for different times and rarely meet inside the function. `first-admin-lock.int.spec.ts` holds the lock from another connection and shows the function waits; with the lock removed that test fails.
+
+### One intake function for a file
+
+`packages/intake` exposes `createIntake(deps)` and one function, `intakeFile(account, input)`, that both doors call. Every call takes the authenticated account first. A door holds no rule of its own: the blocked-account check, the type and size checks, the language checks, the plan limit and the idempotency rule all live here.
+
+The order is chosen so that a refusal leaves nothing behind. Everything that needs only the bytes in memory runs first (account not blocked, read within the server ceiling, not empty, a known type, the plan's size limit read through `limitsFor` and checked on the streamed byte count before any parser runs, then the file read into a `Document`). A request already accepted under the same key is answered next, before any dependency call (languages, plan, store): a full store, a changed plan or a down engine cannot fail a replay. A refusal of a new request after that lookup (storage, plan, languages, engine) first looks the key up again, so a matching request that lost a race with a committed one returns that job. For a new request the languages on the engine's list are checked, then the bytes are stored, and one READ COMMITTED transaction takes the account lock, looks up the idempotency key again, admits the job with `admitJob`, checks the file's size against the limits `admitJob` returned (the same snapshot written to `job_limits`, so a plan change during the upload cannot admit a file above the limit the job records), and writes the job row with its deadline, the limits it was accepted under, the upload row (which carries the id of its job, so a replay returns the upload it was admitted with), the document with its blocks, and the first queue item (`prepare`). If the transaction fails for any reason the stored file is deleted again.
+
+The owner reads a job through `getStatus(account, jobId)` and `getOutput(account, jobId)`. Both query with the account in the condition, so another account's job and a missing job give the same `job_not_found`. `getOutput` answers `output_not_ready` unless the job has succeeded, and writes the translated file from the stored blocks in the format of the upload; the download name is `translated-<target>.<extension>`, because the sender's file name is not stored.
+
+A `ReleasedFile` can be built only by the release gate: its constructor needs a token that never leaves the gate module.
+
+The accepted trade-offs are:
+- A process killed between the file write and the transaction leaves one file with no row and no owner. This window is a known limit owned by DT-067 (recovery of uploads left behind by a kill); the upload row is written together with the job, which keeps a refusal free of leftovers, at the price of this window.
+- The upload row is written together with the job, so the states `receiving` and `rejected` exist in the table but are not used yet; a refused file leaves no row at all.
+- Not in this delivery: `listJobs`, `cancelJob` and an upload reader. Acceptance criterion A6 stays open for them; the minimal end-to-end product reads a job by its id, and a job runs to its end or its deadline.
+- Not in this delivery: upload history (a row written before the file, with rejected and receiving states). Acceptance criterion A5 stays open for it; a refused file leaves no row.
+- A3 deviates: an omitted source language is refused with source_language_required, because detection is not in this delivery.
+- Not in this delivery: detection of the source language. A request without one is refused before anything is stored with `source_language_required` (400), because the job would otherwise fail later in prepare.
+- Only the Markdown format and file uploads are wired in; the extension directories for source kinds, request fields and renditions, the read side and the quarantine state machine are later tickets.
 
 ### Branding and the interface
 
@@ -355,11 +426,41 @@ The check compares, as multisets and so independent of order, the numbers, unit 
 
 Numbers are read by the convention of each side's language from one table (English `.` decimal and `,` thousands, Ukrainian `,` decimal and space thousands, German `,` decimal and `.` thousands) and compared by value; a source number copied unchanged into the target is accepted; a pair with a language outside the table compares numbers as written. Unit symbols must survive as symbols; spelled forms are not recognised, so `km` answered as the Ukrainian word for kilometre is refused. This is the default of the ticket and stays until the quality run says it rejects many good translations.
 
+Number matching is polynomial whatever a user puts in one unit: a source number may be satisfied by a copied spelling (several target tokens when the target convention splits it, such as `0.234` read as `0` and `234` in Ukrainian) or by an equal value. One deterministic pass first turns each multi-token copied spelling into a single composite target unit (longest first, then leftmost, overlapping candidates dropped); the rest is a bipartite matching by augmenting paths, and acceptance needs every source number and every target token matched. A pinned timing test runs the worst 150-character unit (25 copies of `0.234`, faithful and corrupted) and a 200-number document, both under 200 ms. Known limit of the deterministic pass: where one target spelling could be read either as a copied composite or as separate tokens that other source numbers need, the composite wins.
+
+Known limits of the number and URL check, each fails closed:
+- A composite copied spelling wins over separate tokens: when one target spelling could be read as a copied composite or as separate tokens that other source numbers need, a faithful text of that shape may be refused and the block kept as source.
+- Whitespace right after `](` in a link target is not read as a link destination by the extractor; the writer's exact protected-span check still guards link targets.
+- The unit symbol K (kelvin) is not checked, because a bare `K` is too ambiguous to read as a unit.
+- A leading decimal separator (`.5`, `,5`) belongs to the number's raw text in every locale; it has a numeric value only under the convention's own decimal sign, so a copied spelling matches itself and a localized one matches by value.
+
 Length ratio: the thresholds are absolute, floor 0.6 and ceiling 1.6, judged only for an input of at least 40 characters, with an empty answer refused at any size. They are working values and marked unverified in the config slice `packages/config/src/slices/translate.ts`, the only place that defines them (with the low-confidence share, 0.2). The record 0019 proposes fractions of a per-pair reference ratio, but says the method to establish that reference is not measured, so this ticket keeps the absolute bounds of the research report. The ratio only catches fragments and runaway repetition that keep every digit; the digits check is the main guard (176 of 183 failing rows of the sweep).
 
 Known limits, kept visible in the specs: a spurious word between kept digits (`NIST AI 100- 1`) passes, and a word added next to a kept number (`port 3000 seconds`) passes.
 
-`attachTranslation` of the document model still takes any string. Stages must attach through `attachAccepted`; closing the model's own entry point belongs to a change of that package.
+A translation enters a document only as an `AcceptedTranslation`. The document model no longer exports its raw `attachTranslation` from its main entry; it is exported only from the subpath `@document-translator/document-model/unchecked`, and the only production importer of that subpath is `attachAccepted`. A spec in the package reads every production file of the repository and fails when another one imports it. Building a document with `createDocument` from stored translations (the reader of a saved document) stays open, because it restores values that were stored earlier.
+
+A signed number keeps its sign. U+2212 is always the sign of the number that follows it, also after a letter (an `x`, then U+2212, then `10`); a hyphen-minus is a sign when it follows the start, whitespace, an opening bracket, a quote or an operator, and a hyphen after a letter, digit or closing bracket is range or identifier punctuation. Any whitespace (space, NBSP, thin space) may stand between the sign and the digits, and a `+` against a `-` before the same digits is a changed number. A number's value is compared as an exact decimal string with no floating point: insignificant trailing fractional zeros and insignificant leading integer zeros drop (`1.50` and `01.50` equal `1,5`). A target number satisfies at most one source number, and the check looks for the assignment that satisfies the most source numbers (a copied spelling never costs another number its match; the search is bounded per group of numbers that compete for the same target tokens). A URL keeps a closing parenthesis its own path opened, and a URL inside explicit delimiters (an autolink `<...>`, a Markdown link target) keeps every character it holds, a final `!` or `?` included.
+
+Units: the separator between a number and its unit symbol is any run of whitespace (space, NBSP, thin space, narrow NBSP). The unit list holds the pressure (Pa, kPa, hPa, MPa, GPa, bar, mbar, psi, atm, Torr, mmHg, inHg), force, electrical, energy, volume and temperature (degree C, F, K) symbols with their prefixes. Known limit: units outside the list are not checked, and a bare K (kelvin without a degree sign) is not in it; an unlisted symbol changed or dropped passes.
+
+Enforcement of the checked door: the import-graph spec over the production files (`boundary.spec.ts`) is the guard of the `unchecked` subpath. A direct import of that subpath, or of `createDocument` with stored translations, is exactly what the spec forbids for production code; the document model cannot depend on the accepted-translation package (the check needs the document model, so the reverse dependency would be a cycle), so the document model cannot enforce acceptance itself. The reader of a saved document restores values that were stored earlier and stays open on purpose. The thresholds have no default: `startThresholds` reads all four at start-up and a missing one stops the start naming the variable; `.env.example` still carries the working values.
+
+### The engine stand-in is a dependency-free container that takes the engine's name
+
+The stand-in is one Node file in a `node:24-alpine` image, pinned by digest like the other Node images. It answers `GET /health`, `GET /languages`, `GET /spec`, `POST /translate` and `POST /detect` with the language list and the software version of the stub engine, and answers a translation with the input behind the marker `[stand-in <target> <native>] `, where `<native>` is the target's own short name (the Cyrillic letters U+0443 U+043A for `uk`, `de` for `de`, `en` for `en`, the code itself for any other), so that an answer for a Cyrillic target passes the product's script check of accepted translations. The same input and target always give the same output. A translation waits 2 ms per 100 characters of input (at most 2 s), because the adapter contract test aborts a large request 20 ms after it started and a stand-in that answers every size at once would finish first.
+
+The compose override `compose/overrides/engine-stand-in.yml` adds the service under the network alias `translate-engine`, so `TRANSLATE_ENGINE_URL` is unchanged, and puts the real engine in the profile `real-engine`, so it does not start. The stand-in publishes no port and sits on `engine-internal` only; the control routes under `/_stand-in/` are therefore reachable from the services on that network and from nowhere else. The control routes are not authenticated: the network is the only protection, which is why the override never maps a port.
+
+A failure is scripted with `POST /_stand-in/script` (a status from 400 to 599 with an optional `Retry-After`, a hung response, or a delay, each for a number of matching requests). Scripts live in memory and are lost when the stand-in restarts.
+
+The request log is a file of JSON lines on the volume `engine-stand-in-data`. It survives a restart of the container; a line cut off by a kill is dropped when the file is read. Every engine route is logged, including the health probes, so a reader that counts translations filters with `?path=/translate`. A request body is stored only when it is at most 4096 characters long.
+
+The adapter contract test is the test file of the engine package, run unchanged. Its jest config replaces the one module that starts the real engine with a module that builds and starts the stand-in container, so a change of the contract that the stand-in does not follow turns the run red.
+
+The API has no translation route yet, so the stack script sends the fixture to the engine address from inside the API container instead of through the API. `stack.sh` therefore claims only that the stand-in starts under the engine alias and answers the fixture with exactly `[stand-in uk <native>] <fixture>`, with the native name of `uk` as above, and that the default stack lists no stand-in. A2 (the fixture through the public API) is proven by the conductor's end-to-end run of the integrated stack, which is outside this branch.
+
+The stack script generates its compose project name per run (epoch, process id and random digits) and refuses `STACK_PROJECT`, so two runs never share a project and the cleanup only ever targets its own; as a second guard it refuses a project that already has a container or a volume, and registers its project-wide cleanup only after that check. When the log file ends in a torn line, the stand-in terminates it with a newline at start, so the records appended afterwards parse after the next restart.
 
 ### Plans and the limits of an account
 
@@ -401,7 +502,7 @@ entry gate: no findings
 - Speech recognition for videos without captions. The service translates captions that exist.
 - A hosted fallback translation engine for weak language pairs. The engine runs locally, and a weak pair is reported to the user as weak.
 - Linking one's own video through the official YouTube API with the owner's consent. It is the answer to the cloud address problem and is a separate piece of work: an OAuth consent flow and a registered application.
-- Chat about a translated document. It is outside the brief; the model stage the brief requires is the improvement of flagged blocks. TODO(placeholder): confirm at submission whether chat shipped.
+- Chat about a translated document. It is outside the brief; the model stage the brief requires is the improvement of flagged blocks. Chat did not ship: the gateway accepts the stage `chat`, and no route or worker code calls it.
 - Changing glossaries beyond the choice between the system glossary and the account's own: adding a term straight into a shared glossary, changing a value in one's own copy that keeps following the original, and approval of additions by an administrator. Described as backlog tickets.
 - Paid plans. Limits belong to the account's plan and the settings screen shows them; the button to get more is present and inert. The page behind it and a monthly subscription are backlog tickets.
 - The administrator application beyond its first screen. Accounts and roles, jobs, usage and cost, the system glossary and settings are backlog tickets, and they wait for a market study: without it there is no basis for choosing what the usage screen should count.
@@ -409,7 +510,11 @@ entry gate: no findings
 - A market study of this product: competitors and why the market would care. A backlog ticket.
 - Translation by page ranges for PDF. Measured: nearly the same output at twice the time, and a killed run leaves nothing to resume, so a PDF is one unit of recovery and a repeat is made cheap by the memo of engine requests.
 
-This list is updated before submission with anything else that did not fit, with the reason for each. TODO(placeholder): final pass over this list.
+The list above was written for the full product, and several of its items describe a decision with no code behind it in this delivery: the rejection of scanned PDFs, the personal access token, the plan limits shown in an interface, the administrator screens. The part below, "Scope of this delivery", is the list of what is cut, and it takes precedence.
+
+### Scope of this delivery
+
+This delivery is the smallest product that works from end to end: a signed-in account uploads a Markdown file to `POST /jobs` with an idempotency key and a target language and a source language, a worker translates it unit by unit with the local engine through the memo, every answer passes the acceptance check or the block keeps its source text, and the account downloads Markdown that is byte-identical to the input outside the translated text. Everything else on the backlog was cut for the same reason, the deadline and the minimal end-to-end scope: the web interface, PDF, subtitle and video input, the MCP server and personal access tokens, the administrator application, paid plans, load tests, the language model stage that improves flagged blocks (the gateway of the model-gateway record exists and is not called), source language detection, steps after the engine, listing and cancelling jobs, the separate upload route, the OpenAPI file and its drift check, and the upload history states. Each cut is recorded where it was taken, in the records of the translation stage, the REST API and the one intake function.
 
 ## Numbers
 
@@ -417,19 +522,19 @@ The rule for this section: a number is written here only when the command that p
 
 ### Cost per document
 
-Not measured yet. TODO(placeholder): model cost per document from the ledger for the three reference documents (a Markdown transcript, a short PDF, a long PDF), with the number of model calls, the tokens, the share of blocks served from the memo, and the command that prints it.
+Not measured. No run of three reference documents was made, so there is no figure for model calls, tokens or the share of blocks served from the memo. In this delivery a job makes no model call, because the model stage is not wired; the engine runs locally, and each engine call is written to the ledger.
 
 ### p95 latency
 
-Not measured yet. TODO(placeholder): p95 of the time from accepted upload to finished job per document type, and p95 of the API routes under an open load model, with the load profile, the machine and the command.
+Not measured. The load test was cut, so there is no p95 of the time from accepted upload to finished job and none for the API routes. The job deadlines in the section below are computed from assumed base values, not taken from a run.
 
 ### Translation quality
 
-Not measured yet. TODO(placeholder): the one chosen metric with its number, the dataset size, and what the metric cannot tell.
+Not measured. No quality metric was chosen or run on a dataset. What exists is a per-answer acceptance check (numbers, units, identifiers, URLs, code spans, placeholders, Markdown structure, script and length ratio) and a job-level figure, the share of translatable blocks that failed the check and kept their source text. Neither says whether an accepted translation is good.
 
 ### What was measured before any product code
 
-These come from probes run before the build and are the reasons for several decisions above. TODO(placeholder): the probe scripts and raw outputs are being moved under `docs/research/`; each line below then gets the path of its run. The research reports were fact-checked by a second model. Most of the lines below come from later probe runs that a second model has not checked. The numbers were traced back to the raw outputs by a separate review, except for the three lines on shutdown, database client defaults and the test suite, which come from the latest probe and have not had that review yet.
+These come from probes run before the build and are the reasons for several decisions above. The probe scripts are under `tools/probes/` and the reports under `docs/research/`. The figures are the ones those probes recorded, taken on a development machine that was not idle; they were not repeated for this delivery.
 
 - A worker killed with SIGKILL: the queue hands the same job to another worker 6 seconds later with the test settings, and the ledger ends with one reservation and one settlement.
 - Shutdown with open progress streams: on both HTTP adapters the server does not finish closing and has to be killed at 30 seconds. Completing the streams before shutdown lets a request in flight finish and the process exit in about 4 seconds, in 3 of 3 runs. Forcing connections closed cuts the request in flight, so it is not used.
@@ -442,7 +547,7 @@ These come from probes run before the build and are the reasons for several deci
 
 ### Answers the brief asks for with numbers
 
-TODO(placeholder), each from a recorded run: how much faster a repeated or restarted job is than a first run; what dominates the cost of a document; what happens at the seams between blocks when a document is larger than a model's context window; how long adding a new input format takes and which files it touches.
+None of the four was measured: how much faster a repeated or restarted job is than a first run, what dominates the cost of a document, what happens at the seams between blocks when a document is larger than a model's context window, and how long adding an input format takes. What the code gives for each: a repeated unit is served from the memo without an engine call; units are at most 150 characters and never overlap, and no model reads a whole document, so a context window does not apply; a new format is one directory under `packages/formats/src/adapters/` with the exported conformance suite, and nothing was timed.
 
 ### Deadlines, leases and ceilings
 
@@ -458,15 +563,45 @@ The base values are assumptions until a run measures them. The per-page allowanc
 
 ## Risks that remain
 
-TODO(placeholder): written at submission from what the kill tests, the file attacks and the load run showed. Known today: the translation engine and the PDF engine are third-party projects pinned by digest, and a PDF job repeats its layout work after a kill.
+The translation engine is a third-party project pinned by digest. Its model checksums were recorded from the first download, so they show that the files did not change since, not that they are the files the model authors published, and the engine reports no model version, so a changed model file under the same digest would not change the memo key. The engine returned a nonsense answer on 8 of 572 lines in the probe; the check catches such an answer when the source holds numbers, addresses or placeholders, and a plain sentence answered with garbage passes.
+- The acceptance check has known holes: a spurious word between kept digits and a word added next to a kept number pass, and a unit symbol outside the list, or a bare `K`, is not checked. The length ratio bounds (0.6 and 1.6) are working values that no quality run has tested.
+- A block that fails the check keeps its source text in the downloaded file. The job still succeeds. The status carries the count of such blocks and a low-confidence flag, and the blocks and their reasons are only in a job event, not in the API.
+- The model stage is not wired, so `improved_blocks` in the status is always 0, and the status links to an `improvements` route that does not exist.
+- The Markdown reader is a hand-written subset of CommonMark and has not been run against the CommonMark examples. Exotic nesting of quotes and lists may be classified differently, and the writer is what keeps the output safe: it refuses a translation that changes a code span, a link target or another protected span, and it never offers code, HTML, front matter or definitions for translation.
+- A file is read and parsed inside the API process under a size cap, a nesting cap and a time cap. There is no quarantine and no sandbox, and no inspection of the file beyond the type, size and format-reader checks.
+- A process killed between writing the upload and committing the job leaves a file with no row and no owner. Nothing removes it; only temporary files are cleaned at start.
+- Files live on one host with no replication, no backup and no measured power-cut behaviour; losing the host loses them.
+- A second identical job can reuse a rejected unit answer from the memo before the first job removes it. The second job rejects the block the same way, so the output is not wrong, and it may cost one more engine call.
+- Only English, Ukrainian and German are installed in the engine, and only Markdown is read. A request without a source language is refused.
+- Every duration is an assumption until a run measures it, and no load run exists, so the behaviour under many concurrent jobs is not known.
 
 ## Where the work stopped
 
-TODO(placeholder): written at submission: the last ticket finished, the tickets left open and the state each was left in.
+The last piece finished is the two-phase intake of a file, the one function behind `POST /jobs`. What exists and is wired from end to end: accounts with sessions, `POST /jobs`, `GET /jobs/:id` and `GET /jobs/:id/output`, the intake, the queue and worker with the prepare, unit and finalize stages, the memo, the ledger, the acceptance check, the Markdown adapter, the local translation engine and its stand-in for tests, and the health routes.
+- Not wired: the model gateway. The worker builds it at start-up and no code calls it, so no job spends model money, and no block is improved.
+- Not built, with nothing in the repository but a placeholder or nothing at all: the web application is a scaffold whose home page shows the API health and an example user list, the administrator application is one placeholder page, and there is no MCP server, no PDF, subtitle or video adapter, no paid plan beyond the limits a plan row holds, and no load test.
+- Not in the API: listing jobs, cancelling a job, a separate upload route, the improvements route the status points to, and a committed OpenAPI file with a drift check. The interactive API description is served at `/docs`, and it is generated from the running code.
+- Not in the intake: source language detection (a request without a source language is refused with `source_language_required`), the upload history states `receiving` and `rejected` (they exist in the table and nothing writes them, and a refused file leaves no row), and steps after the engine (the memo key carries a fixed `no-hint` glossary).
+- The status shows the source language and who named it, the unit counts and the low-confidence figures; it does not list the flagged blocks.
 
 ## With three more weeks
 
-TODO(placeholder): rewrite before submission from what was actually left out. The list as it stands:
+The cut list, in the order it would be taken up:
+1. Wire the model stage: call the gateway for the blocks the check flagged, keep the cap and the ledger entries, fill `improved_blocks` and add the improvements route the status already points to.
+2. Detect the source language, so a request may leave it out.
+3. Run a load test, and measure the cost per document and the latency, so that the three numbers above stop being empty and the deadlines rest on a run.
+4. List jobs and cancel a job.
+5. Write the upload history states (`receiving`, `rejected`) and recover the files a kill leaves behind.
+6. Add the separate upload route.
+7. Commit the OpenAPI file and add the check that fails when it drifts from the code.
+8. Add steps after the engine, such as repair of known engine faults and terminology.
+9. Build the web application: sign-in, upload, progress, download.
+10. Add the PDF adapter with the PDF engine.
+11. Add subtitle and video input.
+12. Build the MCP server and personal access tokens.
+13. Build the administrator application.
+14. Add paid plans and payments.
+Further work that is not on the cut list, in no priority order:
 
 1. The OAuth flow of the MCP specification next to the personal token.
 2. Linking one's own YouTube video through the official API, which removes the dependence on fetching captions from a server address.

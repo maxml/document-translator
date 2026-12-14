@@ -4,17 +4,25 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "commonjs",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.js --maxWorkers=2"
   },
   "dependencies": {
-    "@document-translator/document-model": "workspace:^1.0.0"
+    "@document-translator/document-model": "workspace:^1.0.0",
+    "@document-translator/shared-types": "workspace:^1.0.0"
   },
   "devDependencies": {
     "@swc/jest": "0.2.39",

@@ -23,7 +23,6 @@ export const KINDS = [
       'Setup',
       'What I delegated',
       'What I decided myself',
-      'What I wrote myself',
       'Where I overruled the AI',
       'Where the AI overruled itself or was corrected by evidence',
       'Failures worth recording',

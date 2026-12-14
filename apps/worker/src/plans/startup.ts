@@ -1,4 +1,4 @@
-import { loadDeadlines } from '@document-translator/config';
+import { loadDeadlines, resolveDatabaseUrl } from '@document-translator/config';
 import { assertPlansWithinCeilings, createPlans } from '@document-translator/plans';
 
 export const order = 100;
@@ -19,4 +19,9 @@ export async function startup(options: {
   } finally {
     await plans.close();
   }
+}
+
+/** Entry point the worker calls for every start-up hook: no arguments, configuration comes from the environment. */
+export async function run(): Promise<void> {
+  await startup({ databaseUrl: resolveDatabaseUrl(process.env) });
 }

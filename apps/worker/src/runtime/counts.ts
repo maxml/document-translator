@@ -1,3 +1,4 @@
+import { QueueError } from '@document-translator/queue';
 import type { HeldAttempt, Queue } from '@document-translator/queue';
 import type { Claims } from '@document-translator/queue/liveness';
 
@@ -137,7 +138,7 @@ export async function recordFailure(
         throw new Error('unexpected shape of the unit row');
       }
       n = failureCount;
-    } else if (jobId !== undefined) {
+    } else if (jobExists) {
       const countRows = await tx.$queryRaw`
         SELECT count(*)::int AS n
         FROM job_events
@@ -151,7 +152,31 @@ export async function recordFailure(
       }
       n = previous + 1;
     } else {
-      n = held.retryCount + 1;
+      // No unit row and no job row to keep the count: the runtime keeps it on the item itself, one
+      // step per failure the handler reported. The queue library's retry count counts deliveries
+      // (kills, expiries, releases) and never enters a failure count.
+      const itemRows = await tx.$queryRaw`
+        UPDATE pgboss.job
+        SET data = jsonb_set(
+          data,
+          '{runtimeFailureCount}',
+          to_jsonb(coalesce((data->>'runtimeFailureCount')::int, 0) + 1)
+        )
+        WHERE name = ${held.kind}
+          AND id = ${held.itemId}::uuid
+          AND state = 'active'
+          AND retry_count = ${held.retryCount}::int
+        RETURNING (data->>'runtimeFailureCount')::int AS failure_count
+      `;
+      const itemCount = itemRows[0]?.failure_count;
+      if (typeof itemCount !== 'number') {
+        throw new QueueError(
+          'stale_attempt',
+          `attempt ${held.retryCount} of item ${held.itemId} is no longer held`,
+          { heldRetryCount: held.retryCount, currentRetryCount: null, itemId: held.itemId },
+        );
+      }
+      n = itemCount;
     }
 
     if (jobExists && !isTerminalJob(jobState)) {

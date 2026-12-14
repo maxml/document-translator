@@ -1,6 +1,7 @@
 import type { Block, Document } from '@document-translator/document-model';
 import { FormatError } from '../../errors';
 import type { MarkdownLocator, MarkdownMeta } from './parse';
+import { splitLines, translatedText } from './translation';
 
 function isMeta(value: unknown, blocks: number): value is MarkdownMeta {
   const meta = value as MarkdownMeta | undefined;
@@ -29,18 +30,14 @@ function isLocator(value: unknown): value is MarkdownLocator {
 /** The text a block is written with: the translation made safe for the place it goes to, or the source text. */
 function bodyOf(block: Block, locator: MarkdownLocator, language: string | undefined): string {
   const translation = language !== undefined && block.translatable ? block.translations[language] : undefined;
-  let text = translation === undefined ? block.text : translation.trim();
-  if (translation !== undefined && text === '') text = block.text;
-  if (block.kind === 'code') return text;
-  if (translation !== undefined) {
-    if (locator.oneLine) text = text.replace(/\s*\r?\n\s*/g, ' ');
-    if (locator.cell) text = text.replace(/(\\.)|\|/g, (match, escaped: string | undefined) => (escaped ? match : '\\|'));
-  }
-  const lines = text.split('\n');
-  let out = lines[0]!;
-  for (let k = 1; k < lines.length; k++) {
-    const prefix = locator.prefixes[k - 1] ?? locator.fallback;
-    out += `\n${prefix}${lines[k]}`;
+  if (block.kind === 'code') return block.text;
+  const text = translation === undefined ? block.text : translatedText(block, locator, translation);
+  // every line ending (`\n`, `\r\n`, `\r`) starts a line that carries the margin of the source line at that place
+  const parts = splitLines(text);
+  let out = parts[0]!;
+  for (let p = 2; p < parts.length; p += 2) {
+    const prefix = locator.prefixes[p / 2 - 1] ?? locator.fallback;
+    out += `${parts[p - 1]}${prefix}${parts[p]}`;
   }
   return out;
 }

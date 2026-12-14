@@ -77,14 +77,20 @@ Package: api
 | @document-translator/auth | workspace:^1.0.0 | runtime |
 | @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/engine | workspace:^1.0.0 | runtime |
+| @document-translator/intake | workspace:^1.0.0 | runtime |
 | @document-translator/logger | workspace:^1.0.0 | runtime |
 | @document-translator/plans | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | runtime |
 | @document-translator/shared-types | workspace:^1.0.0 | runtime |
+| @document-translator/storage | workspace:^1.0.0 | runtime |
 | @document-translator/telemetry | workspace:^1.0.0 | runtime |
 | @document-translator/testing | workspace:^1.0.0 | development |
+| @fastify/multipart | ^10.1.9 | runtime |
 | @fastify/static | ^10.1.12 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
+| @nestjs/idempotency | ^1.0.0 | runtime |
 | @nestjs/platform-fastify | ^12.6.3 | runtime |
 | @nestjs/swagger | ^12.1.3 | runtime |
 | @opentelemetry/api | ^1.10.0 | runtime |
@@ -156,10 +162,16 @@ Package: worker
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/accepted-translation | workspace:^1.0.0 | runtime |
 | @document-translator/config | workspace:^1.0.0 | runtime |
 | @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/engine | workspace:^1.0.0 | runtime |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @document-translator/llm | workspace:^1.0.0 | runtime |
+| @document-translator/memo | workspace:^1.0.0 | runtime |
 | @document-translator/plans | workspace:^1.0.0 | runtime |
 | @document-translator/queue | workspace:^1.0.0 | runtime |
+| @document-translator/storage | workspace:^1.0.0 | runtime |
 | @document-translator/translate | workspace:^1.0.0 | runtime |
 | @nestjs/common | ^12.6.3 | runtime |
 | @nestjs/core | ^12.6.3 | runtime |
@@ -177,7 +189,10 @@ Package: worker
 
 Package: @document-translator/accepted-translation
 
-No dependencies.
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
 
 ## packages/auth
 
@@ -233,6 +248,7 @@ Package: @document-translator/engine
 
 | Package | Version | Kind |
 | --- | --- | --- |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @types/jest | ^30.0.0 | development |
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
@@ -245,16 +261,55 @@ Package: @document-translator/formats
 | Package | Version | Kind |
 | --- | --- | --- |
 | @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
 | @swc/jest | 0.2.39 | development |
 | @types/jest | ^30.0.0 | development |
 | @types/node | 26.6.11 | development |
 | jest | ^30.5.2 | development |
+
+## packages/intake
+
+Package: @document-translator/intake
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/auth | workspace:^1.0.0 | runtime |
+| @document-translator/config | workspace:^1.0.0 | runtime |
+| @document-translator/db | workspace:^1.0.0 | runtime |
+| @document-translator/document-model | workspace:^1.0.0 | runtime |
+| @document-translator/formats | workspace:^1.0.0 | runtime |
+| @document-translator/plans | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | runtime |
+| @document-translator/shared-types | workspace:^1.0.0 | runtime |
+| @document-translator/storage | workspace:^1.0.0 | runtime |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| @types/pg | 8.23.1 | development |
+| jest | ^30.5.2 | development |
+| pg | 8.23.1 | development |
 
 ## packages/ledger
 
 Package: @document-translator/ledger
 
 No dependencies.
+
+## packages/llm
+
+Package: @document-translator/llm
+
+| Package | Version | Kind |
+| --- | --- | --- |
+| @document-translator/config | workspace:^1.0.0 | development |
+| @document-translator/db | workspace:^1.0.0 | development |
+| @document-translator/ledger | workspace:^1.0.0 | runtime |
+| @document-translator/queue | workspace:^1.0.0 | development |
+| @swc/jest | 0.2.39 | development |
+| @types/jest | ^30.0.0 | development |
+| @types/node | 26.6.11 | development |
+| jest | ^30.5.2 | development |
+| openai | 7.72.0 | runtime |
 
 ## packages/logger
 

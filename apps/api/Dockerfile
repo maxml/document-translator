@@ -15,7 +15,10 @@ RUN pnpm --filter api build
 # Pruned production deployment: prod-only node_modules with the workspace deps
 # (shared-types, auth) injected, no devDependencies and no repo source. `dist`
 # is gitignored, so pnpm deploy omits it; it is copied explicitly below.
-RUN pnpm --filter api deploy --prod /out
+# --ignore-scripts: deploy installs the injected workspace copies (db) in the pnpm store,
+# where their postinstall `prisma generate` cannot see the repo's tsconfig.base.json. The db
+# client is already generated and compiled into its dist by the build step above.
+RUN pnpm --filter api deploy --prod --ignore-scripts /out
 # Generate the Prisma client into the deployed node_modules. The schema ships
 # with the deployment and prisma is a runtime dependency.
 RUN cd /out && node_modules/.bin/prisma generate
@@ -26,6 +29,10 @@ RUN apk add --no-cache openssl
 # API writes nothing under /app at runtime (uploads go to a mounted storage
 # volume, logs to stdout), so a compromised process cannot rewrite its own code.
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+# The two file store roots (STORAGE_UPLOAD_ROOT and STORAGE_RESULT_ROOT of .env.example) exist and belong to the
+# runtime user. A named volume mounted over them takes this ownership on its first use, so the store can create
+# its directories there. A different root in .env must be mounted and writable by UID 10001 as well.
+RUN mkdir -p /data/uploads /data/results && chown -R app:app /data
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000

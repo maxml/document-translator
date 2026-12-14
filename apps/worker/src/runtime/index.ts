@@ -141,7 +141,7 @@ export function startRuntime(options: RuntimeOptions): Runtime {
           new Promise<void>((resolve) => {
             timer = setTimeout(
               resolve,
-              deadlines.base.STOP_GRACE_PERIOD_S * 1000,
+              deadlines.shutdownWindowS * 1000,
             );
           }),
         ]);

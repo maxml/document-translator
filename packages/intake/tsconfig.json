@@ -1,0 +1,26 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "noEmit": true,
+    "esModuleInterop": true,
+    "types": ["node", "jest"],
+    "paths": {
+      "@document-translator/shared-types/errors/*": ["../shared-types/src/errors/*"],
+      "@document-translator/auth": ["../auth/src/auth-error.ts"],
+      "@document-translator/db": ["../db/src/index.ts"],
+      "@document-translator/config": ["../config/src/index.ts"],
+      "@document-translator/ledger": ["../ledger/src/index.ts"],
+      "@document-translator/shared-types": ["../shared-types/src/index.ts"],
+      "@document-translator/plans": ["../plans/src/index.ts"],
+      "@document-translator/queue": ["../queue/src/index.ts"],
+      "@document-translator/storage": ["../storage/src/index.ts"],
+      "@document-translator/formats": ["../formats/src/index.ts"],
+      "@document-translator/document-model": ["../document-model/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules", "**/*.spec.ts"]
+}

@@ -61,6 +61,61 @@ describe('migrate compose fragment', () => {
     expect(result.status).toBe(0);
   });
 
+  describe('the URL of the migration step', () => {
+    const urlFor = (env: Record<string, string>): string => {
+      const result = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', `import { migratorUrl } from ${JSON.stringify(path.join(repoRoot, 'packages/db/bin/migrator-url.mjs'))}; process.stdout.write(migratorUrl(JSON.parse(process.env.TEST_ENV)));`],
+        { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', TEST_ENV: JSON.stringify(env) } },
+      );
+      expect(result.stderr).toBe('');
+      return result.stdout;
+    };
+    // The components Compose loads from the example file, with the password of the failure case.
+    const shipped = (): Record<string, string> => {
+      const env: Record<string, string> = {};
+      for (const line of readFileSync(path.join(repoRoot, '.env.example'), 'utf8').split('\n')) {
+        const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line.trim());
+        if (m !== null) env[m[1]!] = m[2]!;
+      }
+      return env;
+    };
+
+    it('compose passes the components, not a URL with the raw password in it', () => {
+      const command = joined(migrate().command);
+      expect(command).not.toContain('MIGRATOR_DB_PASSWORD');
+      expect(command).not.toContain('DATABASE_URL');
+      expect(command).toContain('bin/migrate.mjs');
+    });
+
+    it('a password with @, / and : round-trips literally to host postgres and database document_translator', () => {
+      const env = { ...shipped(), MIGRATOR_DB_PASSWORD: 'p@ss/w:rd' };
+      delete env.DATABASE_URL;
+      const url = new URL(urlFor(env));
+      expect(url.hostname).toBe('postgres');
+      expect(url.port).toBe('5432');
+      expect(url.pathname).toBe('/document_translator');
+      expect(url.username).toBe('migrator');
+      expect(decodeURIComponent(url.password)).toBe('p@ss/w:rd');
+    });
+
+    it('an application DATABASE_URL in the shared .env never selects the role of the migration step', () => {
+      // What the container sees: the example file, then the operator's .env (here with the application URL the API
+      // and the worker accept), then the service's own `environment`, which Compose applies last.
+      const operator = { DATABASE_URL: 'postgresql://app:secret@postgres:5432/document_translator' };
+      const own = migrate().environment ?? {};
+      const seen = { ...shipped(), ...operator, ...Object.fromEntries(Object.entries(own).map(([k, v]) => [k, String(v ?? '')])) };
+      const url = new URL(urlFor(seen));
+      expect(url.username).toBe('migrator');
+      expect(url.hostname).toBe('postgres');
+    });
+
+    it('an explicit DATABASE_URL still wins, and without components the URL is empty', () => {
+      expect(urlFor({ ...shipped(), DATABASE_URL: 'postgres://x:y@h:1/d' })).toBe('postgres://x:y@h:1/d');
+      expect(urlFor({})).toBe('');
+    });
+  });
+
   it('the API and the worker still wait for the migrator', () => {
     for (const file of ['api.yml', 'worker.yml']) {
       const services: Obj = load(file).services ?? {};

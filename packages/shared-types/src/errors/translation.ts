@@ -1,7 +1,7 @@
 import messages from './translation.messages.json';
 
+// `source_language_required` belongs to the intake catalogue (one declaration per code); prepare uses it too.
 export const TRANSLATION_ERROR_CODES = [
-  'source_language_required',
   'empty_document',
   'translation_output_failed',
 ] as const;

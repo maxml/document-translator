@@ -23,7 +23,7 @@ export type HeldAttempt = {
 
 export type HandlerModule = {
   kind: string;
-  /** Deadline in seconds. */
+  /** Deadline in seconds. A function reads the item's data only: it never waits for the database or anything else. */
   deadline: number | ((data: any) => number);
   handle(held: HeldAttempt, signal: AbortSignal): Promise<void> | void;
 };

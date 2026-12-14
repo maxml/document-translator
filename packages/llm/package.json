@@ -1,0 +1,43 @@
+{
+  "name": "@document-translator/llm",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "nx": {
+    "implicitDependencies": [
+      "!worker"
+    ]
+  },
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": "./testing.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.js --maxWorkers=2"
+  },
+  "dependencies": {
+    "@document-translator/ledger": "workspace:^1.0.0",
+    "openai": "7.72.0"
+  },
+  "devDependencies": {
+    "@document-translator/config": "workspace:^1.0.0",
+    "@document-translator/db": "workspace:^1.0.0",
+    "@document-translator/queue": "workspace:^1.0.0",
+    "@swc/jest": "0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "26.6.11",
+    "jest": "^30.5.2"
+  }
+}
