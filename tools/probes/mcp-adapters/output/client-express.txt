@@ -1,0 +1,9 @@
+no token: status 401, challenge Bearer
+wrong token: status 401, challenge Bearer
+blocked account token: status 401, challenge Bearer
+foreign origin with a valid token: status 403
+initialize with a valid token: server probe-mcp 1.0.0
+tools listed: whoami
+tool call, first account: {"account":"account-alice","echo":"one"}
+tool call, second account: {"account":"account-bob","echo":"two"}
+unknown method: status 200, json-rpc error code -32601

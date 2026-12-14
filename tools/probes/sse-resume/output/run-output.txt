@@ -1,0 +1,77 @@
+### probe: sse-resume
+date: 2026-12-14T09:43:59Z
+node: v24.14.1
+load: 83.64
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load above 20, waiting 10s before: probe
+load average at start: 19.58
+retry delays of the web app formula for 1, 2 and 10 failures: 3000, 6000, 10000 ms
+job: 30 events in the log, the last one terminal; status resource GET /jobs/1; stream GET /jobs/1/events
+### A. the status resource across dropped connections
+A1 polling, the first 2 requests have their connection destroyed: requests 3, failed 2, final state seen: succeeded
+A2 polling, the server process killed once and started again on its log file (stopped by recorded pid and start time): requests 3, failed 1, final state seen: succeeded
+### B. the stream with an event log
+B1 stream dropped after 7 events and again after 9, reconnecting with Last-Event-ID: connections 3, ids received 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30
+B1 contiguous: yes, events received 30 of 30, duplicates 0
+B2 server process killed and started again on a durable log (stopped by recorded pid and start time): connections 6
+B2 contiguous: yes, events received 30 of 30, duplicates 0
+B3 mutation, the server ignores Last-Event-ID, stream dropped after 7 events: ids received 1 2 3 4 5 6 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30
+B3 contiguous: no, events received 36 of 30, duplicates 6
+### C. cost: requests and delay from the end of the job to the client seeing it
+C1 polling every 1.5 s, 8 jobs of 3.0 to 4.3 s: requests per job 4.0, mean delay to see the final state 850 ms, largest 1307 ms
+C2 stream, the same 8 jobs: requests per job 1.0, mean delay to see the final state 8 ms, largest 25 ms
+C3 mean job length 3.7 s; the polling interval bounds the delay at 1500 ms plus the answer time
+### done
+### result: every step exited 0

@@ -1,0 +1,64 @@
+load average at start: 19.89
+node v24.14.1
+server: started
+client library: @modelcontextprotocol/client 2.5.0
+library exports SUPPORTED_PROTOCOL_VERSIONS: 2025-11-25 2025-06-18 2025-03-26 2024-11-05 2024-10-07
+library LATEST_PROTOCOL_VERSION: 2025-11-25; DEFAULT_NEGOTIATED_PROTOCOL_VERSION: 2025-03-26
+library modern era (server/discover) starts at: 2026-07-28
+--- era 2025-11-25 (legacy, initialize)
+era 2025-11-25 row 1 no token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2025-11-25 row 2 unknown token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2025-11-25 row 3 blocked account token: expected 403 account_blocked, got 403 account_blocked ok
+era 2025-11-25 row 4 hostile origin, valid token: expected 403, got 403 ok
+era 2025-11-25 row 5 official client initialize, valid token: expected negotiated 2025-11-25, got negotiated 2025-11-25 ok
+era 2025-11-25 row 6 official client lists tools: expected get_translation,list_translations,translate_document, got get_translation,list_translations,translate_document ok
+era 2025-11-25 row 7 tool call result decoded, matched by id: expected id 7007 account acct-alice, got id 7007 account acct-alice ok
+era 2025-11-25 row 8 second account gets its own identity: expected acct-bob, got acct-bob ok
+--- era 2025-06-18 (legacy, initialize)
+era 2025-06-18 row 1 no token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2025-06-18 row 2 unknown token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2025-06-18 row 3 blocked account token: expected 403 account_blocked, got 403 account_blocked ok
+era 2025-06-18 row 4 hostile origin, valid token: expected 403, got 403 ok
+era 2025-06-18 row 5 official client initialize, valid token: expected negotiated 2025-06-18, got negotiated 2025-06-18 ok
+era 2025-06-18 row 6 official client lists tools: expected get_translation,list_translations,translate_document, got get_translation,list_translations,translate_document ok
+era 2025-06-18 row 7 tool call result decoded, matched by id: expected id 7007 account acct-alice, got id 7007 account acct-alice ok
+era 2025-06-18 row 8 second account gets its own identity: expected acct-bob, got acct-bob ok
+--- era 2025-03-26 (legacy, initialize)
+era 2025-03-26 row 1 no token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2025-03-26 row 2 unknown token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2025-03-26 row 3 blocked account token: expected 403 account_blocked, got 403 account_blocked ok
+era 2025-03-26 row 4 hostile origin, valid token: expected 403, got 403 ok
+era 2025-03-26 row 5 official client initialize, valid token: expected negotiated 2025-03-26, got negotiated 2025-03-26 ok
+era 2025-03-26 row 6 official client lists tools: expected get_translation,list_translations,translate_document, got get_translation,list_translations,translate_document ok
+era 2025-03-26 row 7 tool call result decoded, matched by id: expected id 7007 account acct-alice, got id 7007 account acct-alice ok
+era 2025-03-26 row 8 second account gets its own identity: expected acct-bob, got acct-bob ok
+--- era 2024-11-05 (legacy, initialize)
+era 2024-11-05 row 1 no token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2024-11-05 row 2 unknown token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2024-11-05 row 3 blocked account token: expected 403 account_blocked, got 403 account_blocked ok
+era 2024-11-05 row 4 hostile origin, valid token: expected 403, got 403 ok
+era 2024-11-05 row 5 official client initialize, valid token: expected negotiated 2024-11-05, got negotiated 2024-11-05 ok
+era 2024-11-05 row 6 official client lists tools: expected get_translation,list_translations,translate_document, got get_translation,list_translations,translate_document ok
+era 2024-11-05 row 7 tool call result decoded, matched by id: expected id 7007 account acct-alice, got id 7007 account acct-alice ok
+era 2024-11-05 row 8 second account gets its own identity: expected acct-bob, got acct-bob ok
+--- era 2024-10-07 (legacy, initialize)
+era 2024-10-07 row 1 no token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2024-10-07 row 2 unknown token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2024-10-07 row 3 blocked account token: expected 403 account_blocked, got 403 account_blocked ok
+era 2024-10-07 row 4 hostile origin, valid token: expected 403, got 403 ok
+era 2024-10-07 row 5 official client initialize, valid token: expected negotiated 2024-10-07, got negotiated 2024-10-07 ok
+era 2024-10-07 row 6 official client lists tools: expected get_translation,list_translations,translate_document, got get_translation,list_translations,translate_document ok
+era 2024-10-07 row 7 tool call result decoded, matched by id: expected id 7007 account acct-alice, got id 7007 account acct-alice ok
+era 2024-10-07 row 8 second account gets its own identity: expected acct-bob, got acct-bob ok
+--- era 2026-07-28 (modern, server/discover)
+era 2026-07-28 row 1 no token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2026-07-28 row 2 unknown token: expected 401 challenge=Bearer, got 401 challenge=Bearer ok
+era 2026-07-28 row 3 blocked account token: expected 403 account_blocked, got 403 account_blocked ok
+era 2026-07-28 row 4 hostile origin, valid token: expected 403, got 403 ok
+era 2026-07-28 row 5 official client initialize, valid token: expected negotiated 2026-07-28, got negotiated 2026-07-28 ok
+era 2026-07-28 row 6 official client lists tools: expected get_translation,list_translations,translate_document, got get_translation,list_translations,translate_document ok
+era 2026-07-28 row 7 tool call result decoded, matched by id: expected id 7007 account acct-alice, got id 7007 account acct-alice ok
+era 2026-07-28 row 8 second account gets its own identity: expected acct-bob, got acct-bob ok
+rows differing from their expectation: 0
+client exit code: 0
+server: stopped by recorded pid and start time

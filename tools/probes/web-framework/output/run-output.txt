@@ -1,0 +1,30 @@
+installed versions (registry read 2026-12-14):
+  eta 4.6.1
+  fastify 5.12.9
+  next 16.5.1
+  react 19.3.1
+  react-dom 19.3.1
+  vite 8.4.3
+probe web-framework, started 2026-12-14, node v24.14.1, load average 33.02 at start
+next: protected page without a session cookie: status 307, location /sign-in, script tags in body 0, refused before any script runs: yes
+next: same page with the check in the browser only, without a session cookie: status 200, script tags in body 10, refused before any script runs: no
+next: protected page with a session cookie: status 200
+next: client JavaScript of the protected page: 7 files and 3 inline scripts, 576559 bytes, 178305 bytes gzipped
+next: event stream: 4 events with a session cookie, status 401 without one
+next: build time: 30.0 seconds, load average 33.02 before and 31.17 after
+spa: protected page without a session cookie: status 307, location /sign-in, script tags in body 0, refused before any script runs: yes
+spa: same page with the check in the browser only, without a session cookie: status 200, script tags in body 1, refused before any script runs: no
+spa: protected page with a session cookie: status 200
+spa: client JavaScript of the protected page: 1 files and 0 inline scripts, 219981 bytes, 68108 bytes gzipped
+spa: event stream: 4 events with a session cookie, status 401 without one
+spa: build time: 4.2 seconds, load average 31.17 before and 31.17 after
+templates: protected page without a session cookie: status 307, location /sign-in, script tags in body 0, refused before any script runs: yes
+templates: same page with the check in the browser only: not built in this option
+templates: protected page with a session cookie: status 200
+templates: client JavaScript of the protected page: 0 files and 1 inline scripts, 222 bytes, 169 bytes gzipped
+templates: event stream: 4 events with a session cookie, status 401 without one
+templates: build time: 0.0 seconds, there is no build step
+stopped pid 1265148 by record (start time 34416894)
+stopped pid 1266138 by record (start time 34417405)
+stopped pid 1266423 by record (start time 34417557)
+finished, load average 31.02
