@@ -11,7 +11,8 @@ const ALLOWED = [
   /^\.\/translator\.tools$/,
   /^@nestjs\/(common|mcp)$/,
   /^@modelcontextprotocol\/server$/,
-  /^@document-translator\/(auth|storage)$/,
+  // shared-types holds the error catalogue the problem module reads too; the door only reads the words of a code.
+  /^@document-translator\/(auth|storage|shared-types)$/,
   /^node:(stream|crypto)$/,
   /^zod$/,
 ];
