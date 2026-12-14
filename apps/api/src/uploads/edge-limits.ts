@@ -74,7 +74,8 @@ function refuse(request: IncomingMessage, response: ServerResponse, limits: Edge
 export function installEdgeLimits(server: Server, limits: EdgeLimits): void {
   server.headersTimeout = limits.headerTimeoutMs;
   server.requestTimeout = limits.requestTimeoutMs;
-  server.connectionsCheckingInterval = limits.checkIntervalMs;
+  // Node keeps this as a public field read when the server starts listening; @types/node does not declare it.
+  (server as Server & { connectionsCheckingInterval: number }).connectionsCheckingInterval = limits.checkIntervalMs;
 
   const listeners = server.listeners('request') as Array<(request: IncomingMessage, response: ServerResponse) => void>;
   if (listeners.length === 0) throw new Error('the HTTP adapter registered no request listener');
