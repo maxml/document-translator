@@ -6,7 +6,7 @@
 // tools/probes/chrf/run.sh (committed output under tools/probes/chrf/output/), and tools/eval/chrf.spec.mjs fails when
 // any difference reaches 0.001. An earlier version averaged the F-score of each order instead of averaging precision and
 // recall first and removed white space with the JavaScript whitespace class; it agreed with sacrebleu to one decimal on
-// the golden rows and differed by up to 2.6 points on short or repetitive text. tools/eval/sacrebleu-check.py is the
+// the golden rows and differed by up to 53.6 points on the fixed inputs of the probe (2.6 on a plain prefix pair). tools/eval/sacrebleu-check.py is the
 // older one-decimal check of the saved engine run. The one deliberate difference is the NFC normalisation below.
 
 export const MAX_ORDER = 6;
