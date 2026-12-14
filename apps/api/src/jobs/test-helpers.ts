@@ -10,6 +10,7 @@ import { createFileStore, newStorageKey, type FileStore } from '@document-transl
 import type { AppDatabase } from '../db';
 import { startPlansFixture, type PlansFixture } from '../../../../packages/plans/testing';
 import { ProblemError } from '../problem';
+import type { EdgeLimits } from '../common/edge-limits';
 import { intakeHolder } from './intake.holder';
 import type { IntakeAccount, IntakeFileRequest, IntakePort, IntakeRefusal, IntakeStatus, OutputDescriptor, RecentJob } from './intake.port';
 import { listRecentJobs, readStatus } from './real-intake';
@@ -129,7 +130,7 @@ async function quietly(work: () => Promise<unknown>): Promise<void> {
   try { await work(); } catch { /* closing twice is fine */ }
 }
 
-export async function startJobsFixture(): Promise<JobsFixture> {
+export async function startJobsFixture(options: { edge?: Partial<EdgeLimits> } = {}): Promise<JobsFixture> {
   const fixture = await startPlansFixture();
   const dir = await mkdtemp(join(tmpdir(), 'dt-jobs-'));
   process.env.DATABASE_URL = fixture.db.appUrl;
@@ -144,6 +145,7 @@ export async function startJobsFixture(): Promise<JobsFixture> {
   const { buildServer } = require('../server');
   const app: NestFastifyApplication = await buildServer({
     database, auth, origins, corsOrigin: `${origins.user},${origins.admin}`, logLevel: 'silent', env: {}, plans: fixture.plans,
+    ...(options.edge === undefined ? {} : { edge: options.edge }),
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = String(await app.getUrl()).replace('[::1]', '127.0.0.1');

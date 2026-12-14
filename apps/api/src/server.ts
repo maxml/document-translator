@@ -14,6 +14,7 @@ import { AuthErrorFilter } from './auth/auth-error.filter';
 import { ensureFirstAdminFromEnv } from './auth/first-admin';
 import multipart from '@fastify/multipart';
 import { uploadCeilingBytes } from './jobs/upload-limit';
+import { edgeLimitsFrom, installEdgeLimits, type EdgeLimits } from './common/edge-limits';
 
 export interface BuildServerDeps {
   database: AppDatabase;
@@ -35,6 +36,8 @@ export interface BuildServerDeps {
    * is set. Tests inject an instance backed by an in-memory reader.
    */
   metrics?: AppMetrics;
+  /** Overrides of the edge limits; the rest come from UPLOAD_MAX_BYTES and the deadlines module. Tests use small values. */
+  edge?: Partial<EdgeLimits>;
 }
 
 
@@ -106,6 +109,8 @@ export async function buildServer(deps: BuildServerDeps): Promise<NestFastifyApp
 
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
+  // Below the framework: stop reading an oversized or endless body and cut slow headers and slow bodies (DT-055).
+  installEdgeLimits(app.getHttpServer(), { ...edgeLimitsFrom(deps.env ?? process.env), ...deps.edge });
   try {
     await ensureFirstAdminFromEnv(deps.auth, deps.env ?? process.env, deps.logger);
   } catch (error) {

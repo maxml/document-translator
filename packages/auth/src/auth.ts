@@ -68,7 +68,7 @@ export function createAuth(options: CreateAuthOptions): Auth {
   const store: AccountStore = createAccountStore(options.databaseUrl);
   const hasher = options.passwordHasher ?? defaultPasswordHasher;
   const rateLimiter = new LoginRateLimiter(options.loginRate, now);
-  const blockCheckIntervalMs = options.blockCheckIntervalMs ?? 15000;
+  const blockCheckIntervalMs = options.blockCheckIntervalMs ?? 0;
   const sessionTtlMs = options.sessionTtlMs ?? 7 * 24 * 60 * 60 * 1000;
   const blockedCache = new Map<string, number>();
   let dummyHash: string | undefined;
